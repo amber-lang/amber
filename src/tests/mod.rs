@@ -243,4 +243,50 @@ not output
     fn test_extract_targeted_output_missing_family_panics() {
         extract_targeted_output("// Output [bash]\n// 1\n", "ksh");
     }
+
+    #[test]
+    fn test_type_has_generic() {
+        use crate::modules::types::Type;
+
+        assert!(Type::Generic.has_generic());
+        assert!(Type::array_of(Type::Generic).has_generic());
+        assert!(Type::Union(vec![Type::Int, Type::Generic]).has_generic());
+        assert!(!Type::Int.has_generic());
+        assert!(!Type::array_of(Type::Int).has_generic());
+        assert!(!Type::Union(vec![Type::Int, Type::Text]).has_generic());
+    }
+
+    #[test]
+    fn test_export_variable_with_explicit_type_compiles() {
+        for code in [
+            "pub const arr = [Int]",
+            "#[allow_public_mutable]\npub let arr = [Int]",
+            "pub const arr = [1, 2]",
+        ] {
+            let compiler =
+                AmberCompiler::new(code.to_string(), None, CompilerOptions::default());
+            assert!(
+                compiler.compile().is_ok(),
+                "expected code to compile:\n{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_export_variable_with_generic_type_errors() {
+        for code in [
+            "pub const arr = []",
+            "#[allow_public_mutable]\npub let arr = []",
+        ] {
+            let compiler =
+                AmberCompiler::new(code.to_string(), None, CompilerOptions::default());
+            let err = compiler
+                .compile()
+                .expect_err("expected generic export to fail");
+            assert_eq!(
+                err.message.as_deref(),
+                Some("Cannot export variable 'arr' with an unknown type")
+            );
+        }
+    }
 }

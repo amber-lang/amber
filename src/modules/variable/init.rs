@@ -92,7 +92,15 @@ impl TypeCheckModule for VariableInit {
         handle_identifier_name(meta, &self.name, self.tok.clone())?;
         handle_symbol_scope_declaration(meta, &self.name, self.tok.clone())?;
 
-        let var = VariableDecl::new(self.name.clone(), self.expr.get_type())
+        let expr_type = self.expr.get_type();
+        if self.is_public && expr_type.has_generic() {
+            return error!(meta, self.tok.clone() => {
+                message: format!("Cannot export variable '{}' with an unknown type", self.name),
+                comment: "To export this variable, give it an explicit type"
+            });
+        }
+
+        let var = VariableDecl::new(self.name.clone(), expr_type)
             .with_warn(
                 VariableDeclWarn::from_token(meta, self.tok.clone())
                     .warn_when_unmodified(!self.is_const && !meta.is_global_scope())
