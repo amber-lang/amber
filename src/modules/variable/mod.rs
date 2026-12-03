@@ -19,11 +19,12 @@ pub fn variable_name_extensions() -> Vec<char> {
     vec!['_']
 }
 
-/// Reserved identifiers that are not registered through `AutoKeyword`:
-/// type names, literals and the `and` / `or` operators. The other binary
-/// operator names (`add`, `eq`, ...) stay usable as identifiers.
+/// Reserved identifiers the registry below doesn't provide: the data types and
+/// the `true` / `false` / `null` literals, which aren't registered through
+/// `AutoKeyword`, and `and` / `or`, which are registered as `binary_op` but,
+/// unlike `add` or `eq`, are written as words in Amber source.
 const EXTRA_RESERVED_KEYWORDS: &[&str] = &[
-    "Bool", "Null", "Number", "Text", "and", "false", "null", "or", "true",
+    "Bool", "Int", "Null", "Num", "Text", "and", "false", "null", "or", "true",
 ];
 
 /// Every keyword registered through `AutoKeyword` (except binary operators)
@@ -31,14 +32,11 @@ const EXTRA_RESERVED_KEYWORDS: &[&str] = &[
 pub fn variable_name_keywords() -> &'static [&'static str] {
     static KEYWORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
     KEYWORDS.get_or_init(|| {
-        let mut keywords: Vec<&'static str> = iter_keywords()
+        iter_keywords()
             .filter(|kw| kw.kind != KeywordKind::BinaryOp)
             .map(|kw| kw.keyword)
             .chain(EXTRA_RESERVED_KEYWORDS.iter().copied())
-            .collect();
-        keywords.sort_unstable();
-        keywords.dedup();
-        keywords
+            .collect()
     })
 }
 

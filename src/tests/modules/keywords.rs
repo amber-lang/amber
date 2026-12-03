@@ -133,7 +133,7 @@ mod reserved_identifier_tests {
             assert!(reserved.contains(&name), "'{name}' is not reserved");
         }
         for name in [
-            "Bool", "Null", "Number", "Text", "and", "or", "true", "false", "null",
+            "Bool", "Int", "Null", "Num", "Text", "and", "or", "true", "false", "null",
         ] {
             assert!(reserved.contains(&name), "'{name}' is not reserved");
         }
