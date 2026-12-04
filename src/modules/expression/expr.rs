@@ -145,7 +145,7 @@ impl ExprType {
             ExprType::Array(v) => v.flow(),
             ExprType::Text(v) => v.flow(),
             ExprType::Command(v) => v.flow(),
-            ExprType::FunctionInvocation(v) => v.flow(),
+            ExprType::FunctionCall(v) => v.flow(),
             ExprType::LinesInvocation(v) => v.flow(),
             ExprType::Ls(v) => v.flow(),
             _ => FlowSummary::default(),
