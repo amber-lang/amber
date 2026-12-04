@@ -159,7 +159,7 @@ impl TranslateModule for Ternary {
                 let true_type = true_expr.get_type();
                 let cond = self.cond.translate(meta).with_condition(true);
                 let id = meta.gen_value_id();
-                let is_local = meta.fun_meta.is_some();
+                let is_local = meta.is_fun_ctx();
 
                 let mut translate_branch = |expr: &Expr| {
                     let (mut stmts, value) = meta.capture_stmt_queue(|meta| expr.translate(meta));
