@@ -19,10 +19,7 @@ pub fn variable_name_extensions() -> Vec<char> {
     vec!['_']
 }
 
-/// Reserved identifiers the registry below doesn't provide: the data types and
-/// the `true` / `false` / `null` literals, which aren't registered through
-/// `AutoKeyword`, and `and` / `or`, which are registered as `binary_op` but,
-/// unlike `add` or `eq`, are written as words in Amber source.
+/// Reserved words missing from the `AutoKeyword` registry: types, literals and word operators
 const EXTRA_RESERVED_KEYWORDS: &[&str] = &[
     "Bool", "Int", "Null", "Num", "Text", "and", "false", "null", "or", "true",
 ];
