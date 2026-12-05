@@ -1,0 +1,5 @@
+// Output
+// Cannot export variable 'arr' with an unknown type
+
+#[allow_public_mutable]
+pub let arr = []
