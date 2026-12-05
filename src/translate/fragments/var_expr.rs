@@ -300,10 +300,12 @@ impl VarExprFragment {
                 }
             }
             ShellType::Ash => {
-                // length-related logic is also included in render_deref_variable() for convenience
-                if self.is_quoted && (self.is_ref || self.kind.is_array()) {
-                        self.render_deref_variable(meta, prefix, &name, &suffix)
-                } else if !self.is_quoted && self.kind.is_array() && self.is_ref {
+                let is_array = self.kind.is_array();
+                // we only need dereference if:
+                // - variable is a reference or an array
+                // - variable is iterator (unquoted for word splitting) but an array reference
+                if (is_array || self.is_ref) && self.is_quoted || self.is_ref && is_array {
+                    // length-related logic is also included in render_deref_variable() for convenience
                     self.render_deref_variable(meta, prefix, &name, &suffix)
                 } else {
                     format!("{quote}{dollar}{{{prefix}{name}{suffix}}}{quote}")

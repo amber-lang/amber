@@ -171,7 +171,7 @@ impl VarStmtFragment {
                     assignment_parts.push(String::from("\n"));
                     
                     // render statement for each element
-                    let _ = array_keys.values.iter().for_each(|element| {
+                    array_keys.values.iter().for_each(|element| {
                         curr_index += 1;
                         assignment_parts.push(
                             format!("{indent}{var_name}_{curr_index}={}\n", element.clone().to_string(meta))

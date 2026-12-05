@@ -191,26 +191,23 @@ impl TranslateModule for IterLoop {
             None => fragments!("done"),
         };
 
-        match (self.iter_index.as_ref(), self.iter_index_global_id) {
-            (Some(index), global_id) => {
-                let indent = TranslateMetadata::single_indent();
-                let index = get_variable_name(index, global_id);
-                if matches!(meta.target.shell, ShellType::Ash) {
-                    // since ash array implementation iterates over indexes directly, 
-                    // we rebind the index variable to the element variable 
-                    // before it gets rewritten back to the actual element value.
-                    modifier = Some(raw_fragment!(
-                        "{indent}{index}=\"${{{iter_name_str}}}\";\n{indent}{}", 
-                        modifier.unwrap().to_string(meta)
-                    ));
+        if let (Some(index), global_id) = (self.iter_index.as_ref(), self.iter_index_global_id) {
+            let indent = TranslateMetadata::single_indent();
+            let index = get_variable_name(index, global_id);
+            if matches!(meta.target.shell, ShellType::Ash) {
+                // since ash array implementation iterates over indexes directly, 
+                // we rebind the index variable to the element variable 
+                // before it gets rewritten back to the actual element value.
+                modifier = Some(raw_fragment!(
+                    "{indent}{index}=\"${{{iter_name_str}}}\";\n{indent}{}", 
+                    modifier.unwrap().to_string(meta)
+                ));
                 } else {
-                    meta.stmt_queue.push_back(
-                        raw_fragment!("{index}=0;")
-                    );
-                    post_modifier = Some(raw_fragment!("{indent}(( {index}++ )) || true"));
-                }
+                meta.stmt_queue.push_back(
+                    raw_fragment!("{index}=0;")
+                );
+                post_modifier = Some(raw_fragment!("{indent}(( {index}++ )) || true"));
             }
-            _ => ()
         }
         BlockFragment::new(
                 vec![
