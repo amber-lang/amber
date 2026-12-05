@@ -1,4 +1,4 @@
-use crate::eval_context;
+use crate::{eval_context, raw_fragment};
 use crate::modules::prelude::*;
 use crate::modules::types::Type;
 use crate::utils::ShellType;
@@ -135,9 +135,15 @@ impl VarStmtFragment {
                     meta.eval_ctx = true;
                     value = self.value.with_quotes(false).to_string(meta);
                     meta.eval_ctx = is_eval;
+                    // we have to generate index statement separately,
+                    // because otherwise we will either have outdated value when expanding directly
+                    // (because everything is in one command),
+                    // or shell error when trying to expand the append index inside eval as part of variable name
+                    meta.stmt_queue.push_back(
+                        raw_fragment!("eval \"__append_idx=\\\"\\$(({dollar}{{{var_name}##* }}+1))\\\"\"")
+                    );
                     assignment_parts.extend(
                         [
-                            format!("__append_idx={quotes}{dollar}(({dollar}{{{var_name}##* }}+1)){quotes}\n"),
                             // avoid nested eval statements
                             if meta.eval_ctx {
                                 format!("{var_name}_${{__append_idx}}={value}\n")
