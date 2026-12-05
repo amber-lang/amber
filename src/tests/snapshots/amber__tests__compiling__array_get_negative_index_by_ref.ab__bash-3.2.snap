@@ -11,12 +11,12 @@ expression: ast
 test_index__0_v0() {
     local byref_3="${1}"
     for (( index_4=-4; index_4 <= -1; index_4++ )); do
-        eval "local byref_3_deref_3_array=(\"\${${byref_3}[@]}\")"
-        echo "Value at ${index_4}: \"${byref_3_deref_3_array[${index_4}]?"Index out of bounds (at unknown:9:42)"}\""
+        eval "local byref_3_deref=(\"\${${byref_3}[@]}\")"
+        echo "Value at ${index_4}: \"${byref_3_deref[${index_4}]?"Index out of bounds (at unknown:9:42)"}\""
 done
 }
 
-left_comp=("${__EXEC_SHELL_VERSION[@]}")
+left_comp=("${EXEC_SHELL_VERSION[@]}")
 array_1=(4 3)
 right_comp=("${array_1[@]}")
 comp="$(
