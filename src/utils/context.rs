@@ -50,6 +50,7 @@ pub struct VariableDecl {
     pub is_const: bool,
     pub is_used: bool,
     pub is_modified: bool,
+    pub needs_array_reconstruct: bool,
     pub is_public: bool,
     pub warn: Option<VariableDeclWarn>,
 }
@@ -65,6 +66,7 @@ impl VariableDecl {
             is_used: false,
             is_modified: false,
             is_public: false,
+            needs_array_reconstruct: true,
             warn: None,
         }
     }

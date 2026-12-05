@@ -10,6 +10,7 @@ use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
 use crate::translate::fragments::get_variable_name;
 use crate::translate::module::TranslateModule;
+use crate::utils::ShellType;
 use crate::utils::context::{Context, VariableDecl, VariableDeclWarn};
 use crate::utils::metadata::{ParserMetadata, TranslateMetadata};
 use crate::{fragments, raw_fragment};
@@ -82,6 +83,13 @@ impl TranslateModule for IterLoop {
         let fifo_var = format!("__AMBER_FIFO_{}", meta.gen_value_id());
         let pid_var = format!("__AMBER_PID_{}", meta.gen_value_id());
 
+        // empty modifier statement to be inserted between loop suffix and the running block.
+        // reserved for modifying key/index before any code is executed.
+        // currently only used in ash target to set initial index variable to actual key value
+        let mut modifier = None::<FragmentKind>;
+        // runs after the code block
+        let mut post_modifier = None::<FragmentKind>;
+
         let for_loop_prefix = match iter_lines.clone() {
             // NOTE: The same read-loop pattern also exists in lines.rs (LinesInvocation::translate).
             // If you change this, update that one too.
@@ -133,13 +141,40 @@ impl TranslateModule for IterLoop {
                 )
                 .to_frag()
             }
+            None if matches!(meta.target.shell, ShellType::Ash) && matches!(self.iter_expr.kind, Type::Array(_)) => {
+                // we use unquoted array variable and default word splitting to automatically iterate over indexes
+                // ${array} -> 0 1 2 3 4 5 ...
+                let mut iterator = self.iter_expr.translate(meta).with_quotes(false);
+                
+                if let FragmentKind::VarExpr(var) = iterator.clone() {
+                    let mut var_name = var.get_name();
+                    // if the variable is a reference to array,
+                    // we need a different dereference variable to get the keys instead of values
+                    if var.is_ref {
+                        iterator = raw_fragment!("${{{var_name}_keys}}");
+                        meta.stmt_queue.push_back(
+                            raw_fragment!("eval \"{var_name}_keys=\\\"\\${{${var_name}}}\\\"\"")
+                        );
+                        var_name = format!("${{{var_name}}}");
+                    }
+                    modifier = Some(raw_fragment!("eval \"{iter_name_str}=\\\"\\${{{var_name}_${{{iter_name_str}}}}}\\\"\""));
+                }
+                fragments!(
+                    "for ",
+                    iter_name,
+                    " in ",
+                    iterator,
+                    "; do"
+                )
+            }
             None => fragments!(
-                "for ",
-                iter_name,
-                " in ",
-                self.iter_expr.translate(meta),
-                "; do"
-            ),
+                    "for ",
+                    iter_name,
+                    " in ",
+                    self.iter_expr.translate(meta),
+                    "; do"
+                )
+            
         };
 
         let for_loop_suffix = match iter_lines {
@@ -156,28 +191,35 @@ impl TranslateModule for IterLoop {
             None => fragments!("done"),
         };
 
-        match (self.iter_index.as_ref(), self.iter_index_global_id) {
-            (Some(index), global_id) => {
-                let indent = TranslateMetadata::single_indent();
-                let index = get_variable_name(index, global_id);
-                BlockFragment::new(
-                    vec![
-                        RawFragment::from(format!("{index}=0;")).to_frag(),
-                        for_loop_prefix,
-                        self.block.translate(meta),
-                        RawFragment::from(format!("{indent}(( {index}++ )) || true")).to_frag(),
-                        for_loop_suffix,
-                    ],
-                    false,
-                )
-                .to_frag()
+        if let (Some(index), global_id) = (self.iter_index.as_ref(), self.iter_index_global_id) {
+            let indent = TranslateMetadata::single_indent();
+            let index = get_variable_name(index, global_id);
+            if matches!(meta.target.shell, ShellType::Ash) {
+                // since ash array implementation iterates over indexes directly, 
+                // we rebind the index variable to the element variable 
+                // before it gets rewritten back to the actual element value.
+                modifier = Some(raw_fragment!(
+                    "{indent}{index}=\"${{{iter_name_str}}}\";\n{indent}{}", 
+                    modifier.unwrap().to_string(meta)
+                ));
+                } else {
+                meta.stmt_queue.push_back(
+                    raw_fragment!("{index}=0;")
+                );
+                post_modifier = Some(raw_fragment!("{indent}(( {index}++ )) || true"));
             }
-            _ => BlockFragment::new(
-                vec![for_loop_prefix, self.block.translate(meta), for_loop_suffix],
+        }
+        BlockFragment::new(
+                vec![
+                    for_loop_prefix,
+                    modifier.unwrap_or_default(),
+                    self.block.translate(meta),
+                    post_modifier.unwrap_or_default(),
+                    for_loop_suffix
+                ],
                 false,
             )
-            .to_frag(),
-        }
+            .to_frag()
     }
 }
 

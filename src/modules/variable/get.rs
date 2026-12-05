@@ -10,6 +10,7 @@ pub struct VariableGet {
     kind: Type,
     global_id: Option<usize>,
     is_ref: bool,
+    needs_array_reconstruct: bool,
     tok: Option<Token>,
 }
 
@@ -28,6 +29,7 @@ impl SyntaxModule<ParserMetadata> for VariableGet {
             kind: Type::Null,
             global_id: None,
             is_ref: false,
+            needs_array_reconstruct: false,
             tok: None,
         }
     }
@@ -45,7 +47,11 @@ impl TypeCheckModule for VariableGet {
         self.global_id = variable.global_id;
         self.name.clone_from(&variable.name);
         self.is_ref = variable.is_ref;
-        self.kind = variable.kind.clone();
+        self.kind = variable.kind;
+        if self.kind.is_array() {
+            self.needs_array_reconstruct = variable.needs_array_reconstruct;
+            meta.mark_var_reconstruct(&self.name.used, false);
+        }
         Ok(())
     }
 }
@@ -54,6 +60,7 @@ impl TranslateModule for VariableGet {
     fn translate(&self, _meta: &mut TranslateMetadata) -> FragmentKind {
         VarExprFragment::new(&self.name.declared, self.get_type())
             .with_global_id(self.global_id)
+            .with_array_reconstruct(self.needs_array_reconstruct)
             .with_ref(self.is_ref)
             .to_frag()
     }
