@@ -50,7 +50,7 @@ impl TypeCheckModule for VariableGet {
         self.kind = variable.kind;
         if self.kind.is_array() {
             self.needs_array_reconstruct = variable.needs_array_reconstruct;
-            meta.mark_var_reconstruct(&self.name, false);
+            meta.mark_var_reconstruct(&self.name.used, false);
         }
         Ok(())
     }
