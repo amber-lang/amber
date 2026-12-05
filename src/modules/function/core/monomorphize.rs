@@ -113,6 +113,17 @@ impl<'a> Monomorphizer<'a> {
             self.signature.returns.clone()
         };
 
+        if returns != Type::Null && !block.terminates_control_flow() {
+            return error!(
+                self.meta,
+                self.fun_call_tok.clone(),
+                format!(
+                    "Function '{}' with return type '{}' must return a value on all execution paths",
+                    self.signature.name.used, returns
+                )
+            );
+        }
+
         match persistence {
             // Used for a warm-up typecheck mainly checking for general issues such as unused variables.
             Persistence::Discard => Ok(ResolvedCall {

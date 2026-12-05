@@ -127,3 +127,5 @@ impl TranslateModule for ShorthandAdd {
 }
 
 crate::impl_documentation_noop!(ShorthandAdd);
+
+crate::impl_flow!(ShorthandAdd, expr);
