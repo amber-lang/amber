@@ -207,6 +207,12 @@ impl TranslateModule for Ls {
                 "while read -r __ls_line; do {}+=(\"${{__ls_line}}\"); done < <(",
                 var_expr.get_name()
             ),
+            // since ash or POSIX shell does not have arrays at all, we improvise
+            ShellType::Ash => raw_fragment!(
+                "while read -r __ls_line; do {}=\"${{{}}}${{__ls_line}}\"; done < <(",
+                var_expr.get_name(),
+                var_expr.get_name()
+            )
         };
         meta.stmt_queue.extend([
             ListFragment::new(

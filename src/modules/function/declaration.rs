@@ -127,7 +127,7 @@ impl FunctionDeclaration {
                                 .with_ref(false)
                                 .with_array_ref(true)
                                 .with_declared(false)
-                        } else if meta.target.shell.is_bash_legacy() {
+                        } else if matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Ash)  {
                             VarStmtFragment::new(&name, kind.clone(), val.to_frag())
                                 .with_local(true)
                                 .with_optimization_when_unused(false)

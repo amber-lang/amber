@@ -27,6 +27,7 @@ pub enum ShellType {
     BashLegacy,
     Zsh,
     Ksh,
+    Ash
 }
 
 impl fmt::Display for ShellType {
@@ -44,6 +45,7 @@ impl FromStr for ShellType {
             "bash-3.2" => Ok(ShellType::BashLegacy),
             "zsh" => Ok(ShellType::Zsh),
             "ksh" => Ok(ShellType::Ksh),
+            "ash" | "dash" | "sh" => Ok(ShellType::Ash),
             _ => Err(format!(
                 "invalid shell target '{value}', expected one of: bash, bash-4.3, bash-3.2, zsh, ksh"
             )),
@@ -58,6 +60,7 @@ impl ShellType {
             ShellType::BashLegacy => "bash-3.2",
             ShellType::Zsh => "zsh",
             ShellType::Ksh => "ksh",
+            ShellType::Ash => "ash"
         }
     }
 
@@ -66,6 +69,7 @@ impl ShellType {
             ShellType::BashModern | ShellType::BashLegacy => "bash",
             ShellType::Zsh => "zsh",
             ShellType::Ksh => "ksh",
+            ShellType::Ash => "ash"
         }
     }
 
