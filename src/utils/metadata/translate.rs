@@ -89,6 +89,8 @@ pub struct TranslateMetadata {
     pub stmt_queue: VecDeque<FragmentKind>,
     /// The metadata of the function signature that is currently being translated.
     pub fun_frag_sig: Option<FunctionFragmentSignature>,
+    /// Handlers that run after the current assignment.
+    pub deferred_queue: VecDeque<FragmentKind>,
     /// Used to determine the value or array being evaluated.
     pub value_id: usize,
     /// Determines whether the current context is a context in bash's `eval`.
@@ -109,6 +111,9 @@ pub struct TranslateMetadata {
     /// Determines whether the current context is an expression context.
     #[context]
     pub expr_ctx: bool,
+    /// Whether the expression is the whole right-hand side of an assignment.
+    #[context]
+    pub assign_ctx: bool,
     /// Determines whether the compiler is in test mode.
     pub test_mode: bool,
     /// The name of the test to run.
@@ -133,6 +138,7 @@ impl TranslateMetadata {
             fun_cache: meta.fun_cache,
             fun_frag_sig: None,
             stmt_queue: VecDeque::new(),
+            deferred_queue: VecDeque::new(),
             value_id: 0,
             eval_ctx: false,
             silenced: false,
@@ -141,6 +147,7 @@ impl TranslateMetadata {
             indent: -1,
             minify: options.minify,
             expr_ctx: false,
+            assign_ctx: false,
             test_mode: options.test_mode,
             test_name: options.test_name.clone(),
             sudo_used: false,

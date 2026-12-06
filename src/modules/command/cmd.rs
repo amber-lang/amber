@@ -6,6 +6,7 @@ use crate::modules::expression::interpolated_region::{
 use crate::modules::expression::literal::text::TextPart;
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
+use crate::raw_fragment;
 use heraclitus_compiler::prelude::*;
 
 #[derive(Debug, Clone)]
@@ -125,12 +126,43 @@ impl Command {
         self.failure_handler.translate_check(meta)
     }
 
-    fn translate_as_expr(&self, command: FragmentKind, meta: &mut TranslateMetadata) -> FragmentKind {
-        let handler = self.failure_handler.translate(meta);
+    fn translate_as_expr(
+        &self,
+        command: FragmentKind,
+        meta: &mut TranslateMetadata,
+    ) -> FragmentKind {
+        if meta.assign_ctx && !self.failure_handler.is_question_mark {
+            let (status_name, check) = self.failure_handler.deferred_check(meta);
+            meta.stmt_queue
+                .push_back(self.failure_handler.status_declaration(meta, &status_name));
+            let id = meta.gen_value_id();
+            let value = SubprocessFragment::new(command).to_frag();
+            let var_stmt = VarStmtFragment::new("command", Type::Text, value)
+                .with_global_id(id)
+                .with_ephemeral(true)
+                .with_local(meta.fun_frag_sig.is_some());
+            let var_expr = VarExprFragment::from_stmt(&var_stmt);
+            let suffix = raw_fragment!("&& {status_name}=0 || {status_name}=$?");
+            meta.stmt_queue.push_back(
+                ListFragment::new(vec![var_stmt.to_frag(), suffix])
+                    .with_spaces()
+                    .to_frag(),
+            );
+            meta.deferred_queue.push_back(check);
+            return var_expr.to_frag();
+        }
         let id = meta.gen_value_id();
         let value = SubprocessFragment::new(command).to_frag();
-        let var_stmt = VarStmtFragment::new("command", Type::Text, value).with_global_id(id);
-        let var_expr = meta.push_ephemeral_variable(var_stmt);
+        let var_stmt = VarStmtFragment::new("command", Type::Text, value)
+            .with_global_id(id)
+            .with_ephemeral(true)
+            .with_local(meta.fun_frag_sig.is_some());
+        let var_expr = VarExprFragment::from_stmt(&var_stmt);
+        meta.stmt_queue.push_back(
+            self.failure_handler
+                .translate_inline_capture(var_stmt.to_frag()),
+        );
+        let handler = self.failure_handler.translate_check(meta);
         meta.stmt_queue.push_back(handler);
         var_expr.to_frag()
     }
