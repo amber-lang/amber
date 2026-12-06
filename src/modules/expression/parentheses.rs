@@ -16,6 +16,10 @@ pub struct Parentheses {
 }
 
 impl Parentheses {
+    pub fn inner(&self) -> &Expr {
+        &self.value
+    }
+
     pub fn analyze_control_flow(&self) -> BoolAnalysis {
         self.value.analyze_control_flow()
     }
@@ -23,7 +27,6 @@ impl Parentheses {
     pub fn extract_facts(&self) -> (HashMap<String, Type>, HashMap<String, Type>) {
         self.value.extract_facts()
     }
-
 }
 
 impl Typed for Parentheses {

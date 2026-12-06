@@ -199,7 +199,7 @@ impl TranslateModule for FunctionCall {
             let suppress = meta.gen_suppress().to_frag();
             let args = izip!(&self.args, &self.refs)
                 .map(|(arg, is_ref)| {
-                    let fragment = arg.translate(meta);
+                    let fragment = meta.with_assign_ctx(false, |meta| arg.translate(meta));
                     FunctionCallFragment::prepare_argument(
                         meta,
                         fragment,
@@ -217,15 +217,26 @@ impl TranslateModule for FunctionCall {
             meta.stmt_queue.push_back(call_stmt);
         });
         let has_handler = self.is_failable && self.failure_handler.is_parsed;
-        // Capture the status right after the call, before anything else resets `$?`
-        if has_handler {
-            let capture = FailureHandler::status_variable_stmt().to_frag();
+        let deferred = if has_handler && meta.assign_ctx && !self.failure_handler.is_question_mark {
+            Some(self.failure_handler.deferred_check(meta))
+        } else {
+            None
+        };
+        if let Some((name, _)) = &deferred {
+            // The call has run, so declare its saved status without resetting `$?` first.
+            let capture = VarStmtFragment::new(name, Type::Int, fragments!("$?"))
+                .with_local(meta.fun_frag_sig.is_some())
+                .with_optimization_when_unused(false)
+                .to_frag();
             meta.stmt_queue.push_back(capture);
+        } else if has_handler {
+            meta.stmt_queue
+                .push_back(FailureHandler::status_variable_stmt().to_frag());
         }
         let result = self.translate_return_value(meta);
-        // The handler goes after the return value is copied to the callsite variable,
-        // because a nested in handler call of the same function would overwrite the return variable
-        if has_handler {
+        if let Some((_, check)) = deferred {
+            meta.deferred_queue.push_back(check);
+        } else if has_handler {
             let check = self.failure_handler.translate_check(meta);
             meta.stmt_queue.push_back(check);
         }

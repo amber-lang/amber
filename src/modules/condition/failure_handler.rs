@@ -261,6 +261,33 @@ impl TranslateModule for FailureHandler {
 }
 
 impl FailureHandler {
+    /// Saves each deferred handler's status independently of nested calls.
+    pub fn deferred_check(&self, meta: &mut TranslateMetadata) -> (String, FragmentKind) {
+        let name = format!("__status_{}", meta.gen_value_id());
+        let restore = VarStmtFragment::new(
+            STATUS_VARIABLE,
+            Type::Int,
+            VarExprFragment::new(&name, Type::Int).to_frag(),
+        )
+        .to_frag();
+        let check = self.translate_check(meta);
+        (
+            name,
+            BlockFragment::new(vec![restore, check], false).to_frag(),
+        )
+    }
+
+    pub fn status_declaration(&self, meta: &TranslateMetadata, name: &str) -> FragmentKind {
+        if meta.fun_frag_sig.is_some() {
+            VarStmtFragment::new(name, Type::Int, fragments!("0"))
+                .with_local(true)
+                .with_optimization_when_unused(false)
+                .to_frag()
+        } else {
+            FragmentKind::Empty
+        }
+    }
+
     /// Creates a `__status=$?` variable statement fragment
     pub fn status_variable_stmt() -> VarStmtFragment {
         VarStmtFragment::new(STATUS_VARIABLE, Type::Int, fragments!("$?"))
