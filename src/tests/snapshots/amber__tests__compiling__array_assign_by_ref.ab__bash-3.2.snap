@@ -9,8 +9,8 @@ expression: ast
 test_func__0_v0() {
     local a_2="${1}"
     eval "${a_2}[2]=42"
-    eval "local a_2_deref_1_array=(\"\${${a_2}[@]}\")"
-    echo "${a_2_deref_1_array[*]}"
+    eval "local a_2_deref=(\"\${${a_2}[@]}\")"
+    echo "${a_2_deref[*]}"
 }
 
 array_0=(1 2 3 4 5)
