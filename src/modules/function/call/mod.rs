@@ -269,3 +269,4 @@ impl FunctionCall {
 }
 
 crate::impl_documentation_noop!(FunctionCall);
+crate::impl_flow!(FunctionCall, args, failure_handler);

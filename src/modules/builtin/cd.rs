@@ -109,3 +109,5 @@ impl TranslateModule for Cd {
 }
 
 crate::impl_documentation_noop!(Cd);
+
+crate::impl_flow!(Cd, value, failure_handler);
