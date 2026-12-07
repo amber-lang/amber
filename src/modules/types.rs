@@ -102,6 +102,16 @@ impl Type {
         }
     }
 
+    /// Returns true if this type is or contains an unresolved generic type.
+    pub fn has_generic(&self) -> bool {
+        match self {
+            Type::Generic => true,
+            Type::Array(inner) => inner.has_generic(),
+            Type::Union(types) => types.iter().any(Type::has_generic),
+            _ => false,
+        }
+    }
+
     // Checks if two types can possibly intersect
     pub fn can_intersect(&self, other: &Type) -> bool {
         match (self, other) {
