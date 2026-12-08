@@ -2,6 +2,5 @@
 source: src/tests/optimizing.rs
 expression: output
 ---
-command_0="$(touch file.txt)"
-: "${command_0}"
+command_1="$(touch file.txt)" && __status_0=0 || __status_0=$?
 echo "The \`file.txt\` must be created even if \`a\` is not used"
