@@ -64,16 +64,10 @@ impl TypeCheckModule for Return {
     }
 }
 
-impl TranslateModule for Return {
-    fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        self.translate_with_handler(meta, None)
-    }
-}
-
 impl Return {
     /// Runs the failure handler after the value is evaluated, but before it is
     /// written to the return binding
-    pub fn translate_with_handler(
+    pub fn translate(
         &self,
         meta: &mut TranslateMetadata,
         handler: Option<&FailureHandler>,

@@ -87,7 +87,9 @@ impl FailureHandler {
         let expr: &Expr = match value {
             StmtType::Expr(expr) => expr,
             StmtType::VariableInit(stmt) => &stmt.expr,
+            StmtType::VariableInitDestruct(stmt) => &stmt.expr,
             StmtType::VariableSet(stmt) => &stmt.expr,
+            StmtType::VariableSetDestruct(stmt) => &stmt.expr,
             StmtType::ShorthandAdd(stmt) => &stmt.expr,
             StmtType::ShorthandSub(stmt) => &stmt.expr,
             StmtType::ShorthandMul(stmt) => &stmt.expr,
@@ -257,6 +259,16 @@ impl FailureHandler {
         ListFragment::new(vec![command, status_suffix])
             .with_spaces()
             .to_frag()
+    }
+
+    /// Runs the code only when the handled operation has succeeded
+    pub fn translate_on_success(value: FragmentKind) -> FragmentKind {
+        let status = VarExprFragment::new(STATUS_VARIABLE, Type::Int).to_frag();
+        BlockFragment::new(vec![
+            fragments!("if [ ", status, " = 0 ]; then"),
+            BlockFragment::new(vec![value], true).with_condition(true).to_frag(),
+            fragments!("fi"),
+        ], false).to_frag()
     }
 
     /// Returns only the code that reacts to the captured status variable

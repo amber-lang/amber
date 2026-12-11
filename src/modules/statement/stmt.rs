@@ -38,6 +38,7 @@ pub enum StmtType {
     #[dispatch(translate_discard)]
     Expr(Expr),
     VariableInit(VariableInit),
+    #[dispatch(translate_handler)]
     VariableInitDestruct(VariableInitDestruct),
     VariableSet(VariableSet),
     VariableSetDestruct(VariableSetDestruct),
@@ -54,6 +55,7 @@ pub enum StmtType {
     Break(Break),
     Continue(Continue),
     FunctionDeclaration(FunctionDeclaration),
+    #[dispatch(translate_handler)]
     Return(Return),
     Fail(Fail),
     Import(Import),
@@ -89,12 +91,6 @@ impl Statement {
         let tok = meta.get_current_token();
         if peek_handler_keyword(meta).is_none() {
             return Ok(());
-        }
-        if let Some(StmtType::VariableInitDestruct(_) | StmtType::VariableSetDestruct(_)) = self.value {
-            return error!(meta, tok => {
-                message: "Failure handler blocks cannot be used in destructuring",
-                comment: "A failed operation leaves nothing to destructure. Assign the result to a variable first, or use '?'"
-            });
         }
         if self.value.as_ref().and_then(FailureHandler::stmt_can_fail).is_none() {
             return error!(meta, tok => {
@@ -212,14 +208,24 @@ impl TranslateModule for Statement {
         let value = self.value.as_ref().unwrap();
         let handler = self.handler.as_ref()
             .filter(|_| FailureHandler::stmt_can_fail(value) == Some(true));
-        // `return` runs the handler itself, before the function returns
-        // due to recursion related side effects
-        if let StmtType::Return(ret) = value {
-            return ret.translate_with_handler(meta, handler);
-        }
-        let value = value.translate(meta);
+
+        let value = match value {
+            // Return has to handle failure before the actual return happens
+            StmtType::Return(ret) => return ret.translate(meta, handler),
+            // Declarations must happen even when the destructuring is skipped
+            StmtType::VariableInitDestruct(init) => return init.translate(meta, handler),
+            _ => value.translate(meta)
+        };
+
         match handler {
             Some(handler) => {
+                // A failed operation leaves nothing to assign
+                // let existing variables keep their values
+                let value = if self.reassigns_variable() {
+                    FailureHandler::translate_on_success(value)
+                } else {
+                    value
+                };
                 let check = handler.translate_check(meta);
                 BlockFragment::new(vec![value, check], false).to_frag()
             }
@@ -235,6 +241,14 @@ impl DocumentationModule for Statement {
 }
 
 impl Statement {
+    /// Whether the statement writes to an already existing variable
+    fn reassigns_variable(&self) -> bool {
+        matches!(self.value,
+            Some(StmtType::VariableSet(_) | StmtType::VariableSetDestruct(_)
+            | StmtType::ShorthandAdd(_) | StmtType::ShorthandSub(_) | StmtType::ShorthandMul(_)
+            | StmtType::ShorthandDiv(_) | StmtType::ShorthandModulo(_)))
+    }
+
     pub fn terminates_control_flow(&self) -> bool {
         match &self.value {
             Some(StmtType::Return(_)) => true,

@@ -4,6 +4,8 @@
 // handled mul
 // handled mod 0
 // 10
+// kept 10
+// succeeded 100
 
 fun ten(): Int? {
     $ true $?
@@ -32,4 +34,11 @@ main {
         }
     }
     echo(number)
+    // A failed operation leaves the variable unchanged, so nothing is divided by an empty value
+    number /= failing() failed {
+        echo("kept {number}")
+    }
+    number *= ten() succeeded {
+        echo("succeeded {number}")
+    }
 }

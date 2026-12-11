@@ -2,9 +2,19 @@
 // fallback
 // 7
 // succeeded with hello
+// kept initial
+// kept 1 2
+// succeeded with 3 4
 
 fun failing(): Int? {
     fail 1
+}
+
+fun pair(ok: Bool): [Int]? {
+    if not ok {
+        fail 1
+    }
+    return [3, 4]
 }
 
 main {
@@ -22,5 +32,18 @@ main {
     let greeting = ""
     greeting = $ echo "hello" $ succeeded {
         echo("succeeded with {greeting}")
+    }
+    // A failed operation leaves the variable unchanged
+    let kept = "initial"
+    kept = $ exit 1 $ failed {
+        echo("kept {kept}")
+    }
+    let a = 1
+    let b = 2
+    [a, b] = pair(false) failed {
+        echo("kept {a} {b}")
+    }
+    [a, b] = pair(true) succeeded {
+        echo("succeeded with {a} {b}")
     }
 }
