@@ -1,6 +1,6 @@
 // Output
 // failed
-// succeeded skipped
+// succeeded skipped, listed 0
 // propagated
 
 fun list(): [Text]? {
@@ -15,7 +15,7 @@ main {
     const b = suppress ls("/amber_nonexistent_dir") succeeded {
         echo("succeeded ran")
     }
-    echo("succeeded skipped")
+    echo("succeeded skipped, listed {len(a) + len(b)}")
     list() failed {
         echo("propagated")
     }
