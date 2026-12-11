@@ -1,6 +1,6 @@
 use crate::fragments;
 use crate::modules::command::modifier::CommandModifier;
-use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::Expr;
 
 use crate::modules::prelude::*;
@@ -15,7 +15,7 @@ pub struct Mv {
     source: Box<Expr>,
     destination: Box<Expr>,
     modifier: CommandModifier,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
 }
 
 impl SyntaxModule<ParserMetadata> for Mv {
@@ -25,7 +25,7 @@ impl SyntaxModule<ParserMetadata> for Mv {
         Mv {
             source: Box::new(Expr::new()),
             destination: Box::new(Expr::new()),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
             modifier: CommandModifier::new_expr(),
         }
     }
@@ -52,17 +52,7 @@ impl SyntaxModule<ParserMetadata> for Mv {
             }
 
             // Handle optional failure handler (failed/succeeded/exited blocks)
-            if let Err(e) = syntax(meta, &mut self.failure_handler) {
-                match e {
-                    Failure::Quiet(pos) => {
-                        return error_pos!(meta, pos => {
-                            message: "The `mv` command can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                            comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                        });
-                    },
-                    _ => return Err(e)
-                }
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
             Ok(())
         })
     }
@@ -73,7 +63,6 @@ impl TypeCheckModule for Mv {
         self.modifier.use_modifiers(meta, |_, meta| {
             self.source.typecheck(meta)?;
             self.destination.typecheck(meta)?;
-            self.failure_handler.typecheck(meta)?;
 
             let source_type = self.source.get_type();
             if source_type != Type::Text {
@@ -102,7 +91,7 @@ impl TranslateModule for Mv {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let source = self.source.translate(meta);
         let destination = self.destination.translate(meta);
-        let handler = self.failure_handler.translate(meta);
+        let handler = self.propagation.translate(meta);
         let sudo_prefix = meta.with_sudoed(self.modifier.is_sudo || meta.sudoed, |meta| {
             meta.gen_sudo_prefix().to_frag()
         });

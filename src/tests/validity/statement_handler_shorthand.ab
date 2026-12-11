@@ -1,0 +1,44 @@
+// Output
+// ab
+// handled sub
+// handled mul
+// handled mod 0
+// 10
+// kept 10
+// succeeded 100
+
+fun ten(): Int? {
+    $ true $?
+    return 10
+}
+
+fun failing(): Int? {
+    fail 1
+}
+
+main {
+    let text = "a"
+    text += $ echo "b" $ failed {
+        echo("not reached")
+    }
+    echo(text)
+    let number = ten() failed { number = 0 }
+    number -= failing() failed { echo("handled sub") }
+    number *= failing() failed { echo("handled mul") }
+    number = 100
+    number /= ten() failed { echo("not reached") }
+    number %= ten() succeeded { echo("handled mod {number}") }
+    number += failing() exited(code) {
+        if code != 0 {
+            number = 10
+        }
+    }
+    echo(number)
+    // A failed operation leaves the variable unchanged, so nothing is divided by an empty value
+    number /= failing() failed {
+        echo("kept {number}")
+    }
+    number *= ten() succeeded {
+        echo("succeeded {number}")
+    }
+}

@@ -1,0 +1,22 @@
+// Output
+// nested
+// result: original
+// from handler
+
+fun f(n: Num): Text {
+    if n == 0 {
+        return "nested"
+    }
+    return $ echo original $ succeeded {
+        echo(f(0))
+    }
+}
+
+fun g(): Text {
+    return $ false $ failed {
+        return "from handler"
+    }
+}
+
+echo("result: {f(1)}")
+echo(g())

@@ -13,7 +13,7 @@ use amber_meta::AutoKeyword;
 #[derive(Debug, Clone)]
 pub struct VariableInit {
     name: String,
-    expr: Box<Expr>,
+    pub expr: Box<Expr>,
     global_id: Option<usize>,
     is_const: bool,
     is_public: bool,

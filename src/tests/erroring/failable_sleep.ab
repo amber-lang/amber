@@ -1,5 +1,5 @@
 // Output
-// The `sleep` builtin can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.
+// This expression can potentially fail but is left unhandled
 
 main {
     sleep(1)

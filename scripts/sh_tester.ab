@@ -25,9 +25,12 @@ const include_path = trust env_var_get("INCLUDE_PATH")
 const exclude_path = trust env_var_get("EXCLUDE_PATH")
 
 main {
-    const path = temp_dir != "" then temp_dir else temp_dir_create("amber.sc.tests.XXXXX") failed {
-        echo("Failed to create temporary directory")
-        exit(1)
+    let path = temp_dir
+    if path == "" {
+        path = temp_dir_create("amber.sc.tests.XXXXX") failed {
+            echo("Failed to create temporary directory")
+            exit(1)
+        }
     }
     echo("Using {path}")
 

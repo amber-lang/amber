@@ -1,5 +1,5 @@
 use crate::modules::command::modifier::CommandModifier;
-use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::Expr;
 
 use crate::modules::prelude::*;
@@ -17,7 +17,7 @@ pub struct Ls {
     all: Box<Option<Expr>>,
     recursive: Box<Option<Expr>>,
     modifier: CommandModifier,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
 }
 
 impl Typed for Ls {
@@ -35,7 +35,7 @@ impl SyntaxModule<ParserMetadata> for Ls {
             all: Box::new(None),
             recursive: Box::new(None),
             modifier: CommandModifier::new_expr(),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
         }
     }
 
@@ -60,17 +60,7 @@ impl SyntaxModule<ParserMetadata> for Ls {
             }
             token(meta, ")")?;
 
-            if let Err(e) = syntax(meta, &mut self.failure_handler) {
-                match e {
-                    Failure::Quiet(pos) => {
-                        return error_pos!(meta, pos => {
-                            message: "The `ls` command can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                            comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                        });
-                    }
-                    _ => return Err(e),
-                }
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
 
             if let Some(silent_position) = &this.silent_position {
                 if this.is_silent {
@@ -123,7 +113,6 @@ impl TypeCheckModule for Ls {
         }
       }
 
-      self.failure_handler.typecheck(meta)?;
       Ok(())
     })
     }
@@ -132,7 +121,6 @@ impl TypeCheckModule for Ls {
 impl TranslateModule for Ls {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let id = meta.gen_value_id();
-        let handler = self.failure_handler.translate(meta);
         let path_fragment = match &*self.value {
             Some(path_expr) => path_expr.translate(meta),
             None => FragmentKind::Raw(RawFragment::new(".")),
@@ -189,50 +177,51 @@ impl TranslateModule for Ls {
             meta.gen_sudo_prefix().to_frag()
         });
 
+        // `ls` runs outside of a subshell so that its status can be captured
+        // Splitting the unquoted path only on newlines keeps spaces while expanding globs
+        let listing = ListFragment::new(vec![
+            raw_fragment!("IFS=$'\\n';"),
+            sudo_prefix,
+            fragments!("LC_ALL=C ls -1"),
+            all_frag,
+            recursive_frag,
+            path_expr.to_frag().with_quotes(false),
+            suppress,
+        ])
+        .with_spaces()
+        .to_frag();
+        let output_stmt = VarStmtFragment::new(
+            "__ls_output",
+            Type::Text,
+            SubprocessFragment::new(listing).to_frag(),
+        )
+        .with_global_id(meta.gen_value_id());
+        let output = meta.push_ephemeral_variable(output_stmt);
+        let handler = self.propagation.translate(meta);
+        meta.stmt_queue.push_back(handler);
+
         let var_stmt =
             VarStmtFragment::new("__ls", Type::array_of(Type::Text), FragmentKind::Empty)
                 .with_global_id(id);
         let var_expr = meta.push_ephemeral_variable(var_stmt);
-        let read_command = match meta.target.shell {
-            ShellType::BashModern | ShellType::BashLegacy => raw_fragment!(
-                "LC_ALL=C IFS=$'\\n' read -rd '' -a {} < <(",
-                var_expr.get_name()
+        let array = var_expr.get_name();
+        let output = output.to_frag();
+        // Splits the output into lines. Nothing is read when there is no output,
+        // as the here-string would add an empty line
+        let read_lines = match meta.target.shell {
+            ShellType::BashModern | ShellType::BashLegacy => fragments!(
+                "[ -n ", output.clone(), " ] && ", raw_fragment!("IFS=$'\\n' read -rd '' -a {array} <<<"), output
             ),
-            ShellType::Zsh => raw_fragment!(
-                "LC_ALL=C IFS=$'\\n' read -rd '' -A {} < <(",
-                var_expr.get_name()
+            // zsh leaves an empty element for the end of the input, which is removed
+            ShellType::Zsh => fragments!(
+                "[ -n ", output.clone(), " ] && { ", raw_fragment!("IFS=$'\\n' read -rd '' -A {array} <<<"), output, raw_fragment!("; {array}[-1]=(); }}")
             ),
             // ksh is bad at splitting newlines
-            ShellType::Ksh => raw_fragment!(
-                "while read -r __ls_line; do {}+=(\"${{__ls_line}}\"); done < <(",
-                var_expr.get_name()
+            ShellType::Ksh => fragments!(
+                "[ -n ", output.clone(), " ] && ", raw_fragment!("while read -r __ls_line; do {array}+=(\"${{__ls_line}}\"); done <<<"), output
             ),
         };
-        meta.stmt_queue.extend([
-            ListFragment::new(
-                vec![
-                    read_command,
-                    raw_fragment!("IFS=$'\\n';"),
-                    sudo_prefix,
-                    fragments!("LC_ALL=C ls -1"),
-                    all_frag,
-                    recursive_frag,
-                    path_expr.to_frag().with_quotes(false),
-                    suppress
-                ]
-            )
-                .with_spaces()
-                .to_frag(),
-            handler,
-            fragments!(");"),
-        ]);
-        if matches!(&meta.target.shell, ShellType::Zsh) {
-            meta.stmt_queue.extend([fragments!(raw_fragment!(
-                // in ZSH, null characters are appended to the array, it's the simplest option to remove them
-                "{}[-1]=();",
-                var_expr.get_name()
-            ))])
-        }
+        meta.stmt_queue.push_back(read_lines);
         var_expr.to_frag()
     }
 }

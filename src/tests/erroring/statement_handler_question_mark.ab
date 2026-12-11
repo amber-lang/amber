@@ -1,0 +1,9 @@
+// Output
+// Cannot use both '?' and 'failed' for the same operation
+
+main {
+    let value = $ exit 1 $? failed {
+        echo("failed")
+    }
+    echo(value)
+}
