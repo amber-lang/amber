@@ -1,0 +1,22 @@
+// Output
+// rm failed
+// cd failed
+// mv succeeded
+// trusted
+
+main {
+    suppress rm("/nonexistent/amber/file") failed {
+        echo("rm failed")
+    }
+    suppress cd("/nonexistent/amber/dir") failed {
+        echo("cd failed")
+    }
+    const dir = trust $ mktemp -d $
+    trust touch("{dir}/a")
+    mv("{dir}/a", "{dir}/b") succeeded {
+        echo("mv succeeded")
+    }
+    trust rm(dir, true)
+    trust suppress rm("/nonexistent/amber/file")
+    echo("trusted")
+}

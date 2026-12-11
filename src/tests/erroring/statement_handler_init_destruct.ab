@@ -1,0 +1,14 @@
+// Output
+// Failure handler blocks cannot be used in destructuring
+
+fun pair(): [Int]? {
+    $ true $?
+    return [1, 2]
+}
+
+main {
+    let [a, b] = pair() failed {
+        echo("failed")
+    }
+    echo(a + b)
+}

@@ -1,0 +1,26 @@
+// Output
+// fallback
+// 42
+// code 3
+// 1
+
+fun failing(): Int? {
+    fail 3
+}
+
+main {
+    // The handler runs after the variable is written, so it can overwrite it
+    let text = $ exit 1 $ failed {
+        text = "fallback"
+    }
+    echo(text)
+    let number = failing() failed {
+        number = 42
+    }
+    echo(number)
+    let result = failing() failed(code) {
+        echo("code {code}")
+        result = 1
+    }
+    echo(result)
+}

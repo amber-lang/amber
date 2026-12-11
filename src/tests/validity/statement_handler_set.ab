@@ -1,0 +1,26 @@
+// Output
+// fallback
+// 7
+// succeeded with hello
+
+fun failing(): Int? {
+    fail 1
+}
+
+main {
+    // Regression test for #1191: the handler must not be overwritten by the assignment
+    let text = "initial"
+    text = $ exit 1 $ failed {
+        text = "fallback"
+    }
+    echo(text)
+    let number = 0
+    number = failing() failed {
+        number = 7
+    }
+    echo(number)
+    let greeting = ""
+    greeting = $ echo "hello" $ succeeded {
+        echo("succeeded with {greeting}")
+    }
+}

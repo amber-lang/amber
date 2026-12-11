@@ -10,6 +10,6 @@ fun foo() {
     echo("This should never happen")
 }
 
-echo(foo() failed {
+foo() failed {
     echo("Failed with error {status()}")
-})
+}

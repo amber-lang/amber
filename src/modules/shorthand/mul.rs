@@ -13,7 +13,7 @@ use super::shorthand_typecheck_allowed_types;
 #[derive(Debug, Clone)]
 pub struct ShorthandMul {
     name: SymbolName,
-    expr: Box<Expr>,
+    pub expr: Box<Expr>,
     kind: Type,
     global_id: Option<usize>,
     is_ref: bool,

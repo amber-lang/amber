@@ -1,6 +1,6 @@
 use crate::fragments;
 use crate::modules::command::modifier::CommandModifier;
-use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
 use crate::modules::typecheck::TypeCheckModule;
@@ -15,7 +15,7 @@ use heraclitus_compiler::prelude::*;
 pub struct Await {
     pids: Expr,
     modifier: CommandModifier,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
 }
 
 impl SyntaxModule<ParserMetadata> for Await {
@@ -25,7 +25,7 @@ impl SyntaxModule<ParserMetadata> for Await {
         Await {
             pids: Expr::new(),
             modifier: CommandModifier::new_expr(),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
         }
     }
 
@@ -37,17 +37,7 @@ impl SyntaxModule<ParserMetadata> for Await {
             syntax(meta, &mut self.pids)?;
             token(meta, ")")?;
 
-            if let Err(e) = syntax(meta, &mut self.failure_handler) {
-                match e {
-                    Failure::Quiet(pos) => {
-                        return error_pos!(meta, pos => {
-                            message: "The `await` command can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                            comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                        });
-                    }
-                    _ => return Err(e),
-                }
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
             Ok(())
         })
     }
@@ -65,7 +55,6 @@ impl TypeCheckModule for Await {
                     comment: format!("Given type: {}, expected type: {} or {}", pids_type, Type::Int, Type::array_of(Type::Int))
                 });
             }
-            self.failure_handler.typecheck(meta)?;
             Ok(())
         })
     }
@@ -74,7 +63,7 @@ impl TypeCheckModule for Await {
 impl TranslateModule for Await {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let pids = self.pids.translate(meta);
-        let handler = self.failure_handler.translate(meta);
+        let handler = self.propagation.translate(meta);
         let sudo_prefix = meta.with_sudoed(self.modifier.is_sudo || meta.sudoed, |meta| {
             meta.gen_sudo_prefix().to_frag()
         });

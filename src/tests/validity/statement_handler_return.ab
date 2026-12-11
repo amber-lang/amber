@@ -1,0 +1,23 @@
+// Output
+// handled 1
+// fallback
+// value
+
+fun read_value(): Text {
+    // The handler runs before returning
+    return $ exit 1 $ failed(code) {
+        echo("handled {code}")
+        return "fallback"
+    }
+}
+
+fun read_ok(): Text {
+    return $ echo "value" $ failed {
+        return "not reached"
+    }
+}
+
+main {
+    echo(read_value())
+    echo(read_ok())
+}

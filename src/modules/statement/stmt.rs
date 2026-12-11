@@ -7,6 +7,7 @@ use crate::modules::builtin::{
 };
 use crate::modules::command::cmd::Command;
 use crate::modules::command::modifier::CommandModifier;
+use crate::modules::condition::failure_handler::{peek_handler_keyword, FailureHandler};
 use crate::modules::condition::{ifchain::IfChain, ifcond::IfCondition};
 use crate::modules::expression::expr::Expr;
 use crate::modules::function::{declaration::FunctionDeclaration, fail::Fail, ret::Return};
@@ -79,9 +80,34 @@ pub enum StmtType {
 #[derive(Debug, Clone)]
 pub struct Statement {
     pub value: Option<StmtType>,
+    handler: Option<FailureHandler>,
 }
 
 impl Statement {
+    /// Parses the handler block that may follow the value
+    fn parse_handler(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        let tok = meta.get_current_token();
+        if peek_handler_keyword(meta).is_none() {
+            return Ok(());
+        }
+        if let Some(StmtType::VariableInitDestruct(_) | StmtType::VariableSetDestruct(_)) = self.value {
+            return error!(meta, tok => {
+                message: "Failure handler blocks cannot be used in destructuring",
+                comment: "A failed operation leaves nothing to destructure. Assign the result to a variable first, or use '?'"
+            });
+        }
+        if self.value.as_ref().and_then(FailureHandler::stmt_can_fail).is_none() {
+            return error!(meta, tok => {
+                message: "Failure handler blocks can only follow a command, a function call or a builtin that can fail",
+                comment: "The handler block must directly follow the operation that can fail"
+            });
+        }
+        let mut handler = FailureHandler::new();
+        syntax(meta, &mut handler)?;
+        self.handler = Some(handler);
+        Ok(())
+    }
+
     pub fn get_docs_item_name(&self) -> Option<String> {
         match &self.value {
             Some(StmtType::FunctionDeclaration(inner)) => Some(inner.name.clone()),
@@ -94,11 +120,18 @@ impl SyntaxModule<ParserMetadata> for Statement {
     syntax_name!("Statement");
 
     fn new() -> Self {
-        Statement { value: None }
+        Statement { value: None, handler: None }
     }
 
-    #[allow(unused_assignments)]
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        self.parse_value(meta)?;
+        self.parse_handler(meta)
+    }
+}
+
+impl Statement {
+    #[allow(unused_assignments)]
+    fn parse_value(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         // Order matters here
         parse_statement!(
             [
@@ -166,13 +199,28 @@ impl SyntaxModule<ParserMetadata> for Statement {
 
 impl TypeCheckModule for Statement {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        self.value.as_mut().unwrap().typecheck(meta)
+        self.value.as_mut().unwrap().typecheck(meta)?;
+        if let Some(handler) = &mut self.handler {
+            handler.typecheck(meta)?;
+        }
+        Ok(())
     }
 }
 
 impl TranslateModule for Statement {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        self.value.as_ref().unwrap().translate(meta)
+        let value = self.value.as_ref().unwrap().translate(meta);
+        let check = match &self.handler {
+            Some(handler) if self.value.as_ref().and_then(FailureHandler::stmt_can_fail) == Some(true) => handler.translate_check(meta),
+            _ => return value,
+        };
+        // `return` must run the handler before it returns, so it goes after
+        // the queued write of the return value
+        if let Some(StmtType::Return(_)) = self.value {
+            meta.stmt_queue.push_back(check);
+            return value;
+        }
+        BlockFragment::new(vec![value, check], false).to_frag()
     }
 }
 
