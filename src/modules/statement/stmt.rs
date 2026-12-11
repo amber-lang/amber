@@ -209,18 +209,22 @@ impl TypeCheckModule for Statement {
 
 impl TranslateModule for Statement {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        let value = self.value.as_ref().unwrap().translate(meta);
-        let check = match &self.handler {
-            Some(handler) if self.value.as_ref().and_then(FailureHandler::stmt_can_fail) == Some(true) => handler.translate_check(meta),
-            _ => return value,
-        };
-        // `return` must run the handler before it returns, so it goes after
-        // the queued write of the return value
-        if let Some(StmtType::Return(_)) = self.value {
-            meta.stmt_queue.push_back(check);
-            return value;
+        let value = self.value.as_ref().unwrap();
+        let handler = self.handler.as_ref()
+            .filter(|_| FailureHandler::stmt_can_fail(value) == Some(true));
+        // `return` runs the handler itself, before the function returns
+        // due to recursion related side effects
+        if let StmtType::Return(ret) = value {
+            return ret.translate_with_handler(meta, handler);
         }
-        BlockFragment::new(vec![value, check], false).to_frag()
+        let value = value.translate(meta);
+        match handler {
+            Some(handler) => {
+                let check = handler.translate_check(meta);
+                BlockFragment::new(vec![value, check], false).to_frag()
+            }
+            None => value,
+        }
     }
 }
 

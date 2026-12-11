@@ -1,0 +1,22 @@
+// Output
+// failed
+// succeeded skipped
+// propagated
+
+fun list(): [Text]? {
+    const files = suppress ls("/amber_nonexistent_dir")?
+    return files
+}
+
+main {
+    const a = suppress ls("/amber_nonexistent_dir") failed {
+        echo("failed")
+    }
+    const b = suppress ls("/amber_nonexistent_dir") succeeded {
+        echo("succeeded ran")
+    }
+    echo("succeeded skipped")
+    list() failed {
+        echo("propagated")
+    }
+}

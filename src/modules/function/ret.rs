@@ -1,4 +1,5 @@
 use crate::fragments;
+use crate::modules::condition::failure_handler::FailureHandler;
 use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
@@ -65,12 +66,34 @@ impl TypeCheckModule for Return {
 
 impl TranslateModule for Return {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        self.translate_with_handler(meta, None)
+    }
+}
+
+impl Return {
+    /// Runs the failure handler after the value is evaluated, but before it is
+    /// written to the return binding
+    pub fn translate_with_handler(
+        &self,
+        meta: &mut TranslateMetadata,
+        handler: Option<&FailureHandler>,
+    ) -> FragmentKind {
         let fun = meta
             .fun_frag_sig
             .as_ref()
             .expect("Function name and return type not set");
         let fun_name = return_variable_name(&fun.name, fun.declaration_id, fun.variant_id);
-        let result = self.expr.translate(meta);
+        let mut result = self.expr.translate(meta);
+        if let Some(handler) = handler {
+            // The handler may call this function and overwrite the return
+            // binding, so the value waits in a local until the handler is done
+            let id = meta.gen_value_id();
+            let pending =
+                VarStmtFragment::new("__ret", self.expr.get_type(), result).with_global_id(id);
+            result = meta.push_ephemeral_variable(pending).to_frag();
+            let check = handler.translate_check(meta);
+            meta.stmt_queue.push_back(check);
+        }
         // Returning a call to the same function already writes the callee's
         // result into this function's return binding, so the re-assignment
         // would be a self-assignment (ShellCheck SC2269).

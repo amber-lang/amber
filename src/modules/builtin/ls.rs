@@ -205,20 +205,20 @@ impl TranslateModule for Ls {
                 .with_global_id(id);
         let var_expr = meta.push_ephemeral_variable(var_stmt);
         let array = var_expr.get_name();
-        let output = output.get_name();
+        let output = output.to_frag();
         // Splits the output into lines. Nothing is read when there is no output,
         // as the here-string would add an empty line
         let read_lines = match meta.target.shell {
-            ShellType::BashModern | ShellType::BashLegacy => raw_fragment!(
-                "[ -n \"${{{output}}}\" ] && IFS=$'\\n' read -rd '' -a {array} <<<\"${{{output}}}\""
+            ShellType::BashModern | ShellType::BashLegacy => fragments!(
+                "[ -n ", output.clone(), " ] && ", raw_fragment!("IFS=$'\\n' read -rd '' -a {array} <<<"), output
             ),
             // zsh leaves an empty element for the end of the input, which is removed
-            ShellType::Zsh => raw_fragment!(
-                "[ -n \"${{{output}}}\" ] && {{ IFS=$'\\n' read -rd '' -A {array} <<<\"${{{output}}}\"; {array}[-1]=(); }}"
+            ShellType::Zsh => fragments!(
+                "[ -n ", output.clone(), " ] && { ", raw_fragment!("IFS=$'\\n' read -rd '' -A {array} <<<"), output, raw_fragment!("; {array}[-1]=(); }}")
             ),
             // ksh is bad at splitting newlines
-            ShellType::Ksh => raw_fragment!(
-                "[ -n \"${{{output}}}\" ] && while read -r __ls_line; do {array}+=(\"${{__ls_line}}\"); done <<<\"${{{output}}}\""
+            ShellType::Ksh => fragments!(
+                "[ -n ", output.clone(), " ] && ", raw_fragment!("while read -r __ls_line; do {array}+=(\"${{__ls_line}}\"); done <<<"), output
             ),
         };
         meta.stmt_queue.push_back(read_lines);
