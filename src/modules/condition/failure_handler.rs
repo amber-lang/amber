@@ -266,7 +266,10 @@ impl FailureHandler {
         let status = VarExprFragment::new(STATUS_VARIABLE, Type::Int).to_frag();
         BlockFragment::new(vec![
             fragments!("if [ ", status, " = 0 ]; then"),
-            BlockFragment::new(vec![value], true).with_condition(true).to_frag(),
+            BlockFragment::new(vec![value], true)
+                .with_condition(true)
+                .with_needs_noop(true)
+                .to_frag(),
             fragments!("fi"),
         ], false).to_frag()
     }

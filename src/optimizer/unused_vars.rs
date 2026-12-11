@@ -5,6 +5,7 @@
 use amber_meta::ContextManager;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use crate::modules::expression::literal::status::STATUS_VARIABLE;
 use crate::modules::prelude::*;
 use crate::translate::fragments::interpolable::InterpolablePart;
 use crate::translate::fragments::var_expr::VarIndexValue;
@@ -226,8 +227,11 @@ fn insert_unread_touches(
                     } else {
                         name
                     };
+                    // The touch resets `$?`, so it goes after a status capture
+                    let next = block.statements.get(index + 1);
+                    let offset = if next.is_some_and(is_status_capture) { 2 } else { 1 };
                     insertions.push((
-                        index + 1,
+                        index + offset,
                         RawFragment::from(format!(": \"${{{expansion}}}\"")).to_frag(),
                     ));
                 }
@@ -237,6 +241,11 @@ fn insert_unread_touches(
             block.statements.insert(index, touch);
         }
     }
+}
+
+/// Whether the statement captures the exit status of the previous one
+fn is_status_capture(statement: &FragmentKind) -> bool {
+    matches!(statement, FragmentKind::VarStmt(var_stmt) if var_stmt.get_name() == STATUS_VARIABLE)
 }
 
 fn remove_non_existing_variables(ast: &mut FragmentKind, meta: &mut UnusedVariablesMetadata) {

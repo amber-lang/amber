@@ -5,6 +5,7 @@
 // kept initial
 // kept 1 2
 // succeeded with 3 4
+// unread failed 2
 
 fun failing(): Int? {
     fail 1
@@ -45,5 +46,11 @@ main {
     }
     [a, b] = pair(true) succeeded {
         echo("succeeded with {a} {b}")
+    }
+    // The optimizer removes an assignment that is never read, which must
+    // neither leave an empty block nor reset the captured status
+    let unread = "initial"
+    unread = $ exit 2 $ failed(code) {
+        echo("unread failed {code}")
     }
 }
