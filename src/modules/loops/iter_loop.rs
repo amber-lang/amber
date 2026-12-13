@@ -81,6 +81,7 @@ impl TranslateModule for IterLoop {
                         variable.get_global_id(),
                     ),
                     format!("__AMBER_ARRAY_KEY_{}", meta.gen_value_id()),
+                    variable.is_ref(),
                 )),
                 _ => None,
             }
@@ -153,31 +154,54 @@ impl TranslateModule for IterLoop {
                 .to_frag()
             }
             None => match array_key_loop.as_ref() {
-                Some((array_name, key_name)) => {
+                Some((array_name, key_name, is_ref)) => {
                     let index = get_variable_name(
                         self.iter_index.as_ref().unwrap(),
                         self.iter_index_global_id,
                     );
-                    let key_iterator = match meta.target.shell {
-                        ShellType::BashModern | ShellType::BashLegacy | ShellType::Ksh => {
+                    let key_iterator = match (meta.target.shell, is_ref) {
+                        (ShellType::BashLegacy, true) => {
+                            let key_expansion = ["\\${!${", array_name, "}[@]}"].concat();
+                            format!(
+                                "for {key_name} in $(eval \"printf '%s\\\\n' \\\"{key_expansion}\\\"\"); do"
+                            )
+                        }
+                        (ShellType::BashModern, _)
+                        | (ShellType::BashLegacy, _)
+                        | (ShellType::Ksh, _) => {
                             format!("for {key_name} in \"${{!{array_name}[@]}}\"; do")
                         }
-                        ShellType::Zsh => {
-                            format!("for {key_name} in \"${{(k){array_name}}}\"; do")
+                        (ShellType::Zsh, true) => {
+                            format!(
+                                "for (( {key_name}=0; {key_name} < ${{#${{(P){array_name}}}[@]}}; {key_name}++ )); do"
+                            )
+                        }
+                        (ShellType::Zsh, false) => {
+                            // Under `emulate ksh`, Zsh arrays are dense and zero-based.
+                            // Enumerate their positions directly; `(k)` returns values for
+                            // indexed arrays, not their numeric indices.
+                            format!(
+                                "for (( {key_name}=0; {key_name} < ${{#{array_name}[@]}}; {key_name}++ )); do"
+                            )
                         }
                     };
-                    let source_index = match meta.target.shell {
-                        ShellType::Zsh => format!("{index}=$(({key_name} - 1))"),
-                        _ => format!("{index}={key_name}"),
+                    let source_index = format!("{index}=${{{key_name}}}");
+                    let source_value = match (meta.target.shell, is_ref) {
+                        (ShellType::BashLegacy, true) => {
+                            let value_expansion = ["\\${${", array_name, "}[${", key_name, "}]}"]
+                                .concat();
+                            format!("eval \"{iter_name_str}=\\\"{value_expansion}\\\"\"")
+                        }
+                        (ShellType::Zsh, true) => format!(
+                            "{iter_name_str}=\"${{${{(P){array_name}}}[${{{key_name}}}]}}\""
+                        ),
+                        _ => format!("{iter_name_str}=\"${{{array_name}[{key_name}]}}\""),
                     };
                     BlockFragment::new(
                         vec![
                             RawFragment::from(key_iterator).to_frag(),
                             RawFragment::from(source_index).to_frag(),
-                            RawFragment::from(format!(
-                                "{iter_name_str}=\"${{{array_name}[{key_name}]}}\""
-                            ))
-                            .to_frag(),
+                            RawFragment::from(source_value).to_frag(),
                         ],
                         false,
                     )

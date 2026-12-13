@@ -1,0 +1,22 @@
+// Output
+// 0:alpha
+// 1:beta
+// 3:delta
+// 0:alpha
+// 1:beta
+// 3:delta
+
+fun print_items(ref items: [Text]): Null {
+    for index, item in items {
+        echo("{index}:{item}")
+    }
+}
+
+let items = ["alpha", "beta"]
+items[3] = "delta"
+
+for index, item in items {
+    echo("{index}:{item}")
+}
+
+print_items(items)

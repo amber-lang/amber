@@ -69,4 +69,8 @@ impl VariableGet {
     pub fn get_global_id(&self) -> Option<usize> {
         self.global_id
     }
+
+    pub fn is_ref(&self) -> bool {
+        self.is_ref
+    }
 }
