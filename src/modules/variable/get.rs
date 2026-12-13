@@ -60,3 +60,13 @@ impl TranslateModule for VariableGet {
 }
 
 crate::impl_documentation_noop!(VariableGet);
+
+impl VariableGet {
+    pub fn get_declaration_name(&self) -> &str {
+        &self.name.declared
+    }
+
+    pub fn get_global_id(&self) -> Option<usize> {
+        self.global_id
+    }
+}

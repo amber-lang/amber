@@ -12,6 +12,7 @@ use crate::translate::fragments::get_variable_name;
 use crate::translate::module::TranslateModule;
 use crate::utils::context::{Context, VariableDecl, VariableDeclWarn};
 use crate::utils::metadata::{ParserMetadata, TranslateMetadata};
+use crate::utils::ShellType;
 use crate::{fragments, raw_fragment};
 
 #[derive(Debug, Clone, amber_meta::AutoKeyword)]
@@ -68,6 +69,24 @@ impl SyntaxModule<ParserMetadata> for IterLoop {
 impl TranslateModule for IterLoop {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let iter_lines = self.iterates_lines();
+
+        // A two-variable loop over an array variable needs the array's actual keys.
+        // Counting yielded values makes the index wrong after an element has been
+        // removed or an assignment has left a gap in the array.
+        let array_key_loop = if self.iter_index.is_some() && iter_lines.is_none() {
+            match self.iter_expr.value.as_ref() {
+                Some(ExprType::VariableGet(variable)) => Some((
+                    get_variable_name(
+                        variable.get_declaration_name(),
+                        variable.get_global_id(),
+                    ),
+                    format!("__AMBER_ARRAY_KEY_{}", meta.gen_value_id()),
+                )),
+                _ => None,
+            }
+        } else {
+            None
+        };
 
         // Optimize range loops
         if iter_lines.is_none() {
@@ -133,13 +152,45 @@ impl TranslateModule for IterLoop {
                 )
                 .to_frag()
             }
-            None => fragments!(
-                "for ",
-                iter_name,
-                " in ",
-                self.iter_expr.translate(meta),
-                "; do"
-            ),
+            None => match array_key_loop.as_ref() {
+                Some((array_name, key_name)) => {
+                    let index = get_variable_name(
+                        self.iter_index.as_ref().unwrap(),
+                        self.iter_index_global_id,
+                    );
+                    let key_iterator = match meta.target.shell {
+                        ShellType::BashModern | ShellType::BashLegacy | ShellType::Ksh => {
+                            format!("for {key_name} in \"${{!{array_name}[@]}}\"; do")
+                        }
+                        ShellType::Zsh => {
+                            format!("for {key_name} in \"${{(k){array_name}}}\"; do")
+                        }
+                    };
+                    let source_index = match meta.target.shell {
+                        ShellType::Zsh => format!("{index}=$(({key_name} - 1))"),
+                        _ => format!("{index}={key_name}"),
+                    };
+                    BlockFragment::new(
+                        vec![
+                            RawFragment::from(key_iterator).to_frag(),
+                            RawFragment::from(source_index).to_frag(),
+                            RawFragment::from(format!(
+                                "{iter_name_str}=\"${{{array_name}[{key_name}]}}\""
+                            ))
+                            .to_frag(),
+                        ],
+                        false,
+                    )
+                    .to_frag()
+                }
+                None => fragments!(
+                    "for ",
+                    iter_name,
+                    " in ",
+                    self.iter_expr.translate(meta),
+                    "; do"
+                ),
+            },
         };
 
         let for_loop_suffix = match iter_lines {
@@ -160,12 +211,21 @@ impl TranslateModule for IterLoop {
             (Some(index), global_id) => {
                 let indent = TranslateMetadata::single_indent();
                 let index = get_variable_name(index, global_id);
+                let index_update = if array_key_loop.is_some() {
+                    FragmentKind::Empty
+                } else {
+                    RawFragment::from(format!("{indent}(( {index}++ )) || true")).to_frag()
+                };
                 BlockFragment::new(
                     vec![
-                        RawFragment::from(format!("{index}=0;")).to_frag(),
+                        if array_key_loop.is_some() {
+                            FragmentKind::Empty
+                        } else {
+                            RawFragment::from(format!("{index}=0;")).to_frag()
+                        },
                         for_loop_prefix,
                         self.block.translate(meta),
-                        RawFragment::from(format!("{indent}(( {index}++ )) || true")).to_frag(),
+                        index_update,
                         for_loop_suffix,
                     ],
                     false,
