@@ -1,0 +1,9 @@
+// Output
+// 0:alpha
+// 1:beta
+
+let items = ["alpha", "beta"]
+for index, item in items {
+    echo("{index}:{item}")
+    items += ["added"]
+}

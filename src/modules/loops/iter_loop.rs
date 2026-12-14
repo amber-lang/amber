@@ -9,6 +9,7 @@ use crate::modules::prelude::{FragmentKind, RawFragment};
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
 use crate::translate::fragments::get_variable_name;
+use crate::translate::fragments::var_expr::VarExprFragment;
 use crate::translate::module::TranslateModule;
 use crate::utils::context::{Context, VariableDecl, VariableDeclWarn};
 use crate::utils::metadata::{ParserMetadata, TranslateMetadata};
@@ -87,6 +88,26 @@ impl TranslateModule for IterLoop {
             }
         } else {
             None
+        };
+        // Zsh uses an arithmetic loop, so save its initial array length before the body runs.
+        let array_key_bound =
+            if matches!(meta.target.shell, ShellType::Zsh) && array_key_loop.is_some() {
+                Some(format!("__AMBER_ARRAY_LEN_{}", meta.gen_value_id()))
+            } else {
+                None
+            };
+        // Keep a structured read so dead-code elimination retains the loop's source array.
+        let array_length = match self.iter_expr.value.as_ref() {
+            Some(ExprType::VariableGet(variable)) if array_key_loop.is_some() => {
+                Some(
+                    VarExprFragment::new(variable.get_declaration_name(), variable.get_type())
+                        .with_global_id(variable.get_global_id())
+                        .with_ref(variable.is_ref())
+                        .with_length_getter(true)
+                        .to_frag(),
+                )
+            }
+            _ => None,
         };
 
         // Optimize range loops
@@ -171,17 +192,13 @@ impl TranslateModule for IterLoop {
                         | (ShellType::Ksh, _) => {
                             format!("for {key_name} in \"${{!{array_name}[@]}}\"; do")
                         }
-                        (ShellType::Zsh, true) => {
-                            format!(
-                                "for (( {key_name}=0; {key_name} < ${{#${{(P){array_name}}}[@]}}; {key_name}++ )); do"
-                            )
-                        }
-                        (ShellType::Zsh, false) => {
+                        (ShellType::Zsh, _) => {
                             // Under `emulate ksh`, Zsh arrays are dense and zero-based.
                             // Enumerate their positions directly; `(k)` returns values for
                             // indexed arrays, not their numeric indices.
+                            let bound = array_key_bound.as_ref().unwrap();
                             format!(
-                                "for (( {key_name}=0; {key_name} < ${{#{array_name}[@]}}; {key_name}++ )); do"
+                                "for (( {key_name}=0; {key_name} < {bound}; {key_name}++ )); do"
                             )
                         }
                     };
@@ -197,15 +214,27 @@ impl TranslateModule for IterLoop {
                         ),
                         _ => format!("{iter_name_str}=\"${{{array_name}[{key_name}]}}\""),
                     };
-                    BlockFragment::new(
-                        vec![
-                            RawFragment::from(key_iterator).to_frag(),
-                            RawFragment::from(source_index).to_frag(),
-                            RawFragment::from(source_value).to_frag(),
-                        ],
-                        false,
-                    )
-                    .to_frag()
+                    let mut key_loop = Vec::new();
+                    let array_length = array_length.clone().unwrap();
+                    if let Some(bound) = &array_key_bound {
+                        if meta.fun_frag_sig.is_some() {
+                            key_loop.push(
+                                RawFragment::from(format!("local {key_name} {bound}")).to_frag(),
+                            );
+                        }
+                        key_loop.push(fragments!(
+                            RawFragment::from(format!("{bound}=")).to_frag(),
+                            array_length
+                        ));
+                    } else {
+                        key_loop.push(fragments!(": ", array_length));
+                    }
+                    key_loop.extend([
+                        RawFragment::from(key_iterator).to_frag(),
+                        RawFragment::from(source_index).to_frag(),
+                        RawFragment::from(source_value).to_frag(),
+                    ]);
+                    BlockFragment::new(key_loop, false).to_frag()
                 }
                 None => fragments!(
                     "for ",

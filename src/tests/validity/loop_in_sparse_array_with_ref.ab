@@ -1,4 +1,20 @@
-// Output
+// Output [bash]
+// 0:alpha
+// 1:beta
+// 3:delta
+// 0:alpha
+// 1:beta
+// 3:delta
+// Output [zsh]
+// 0:alpha
+// 1:beta
+// 2:
+// 3:delta
+// 0:alpha
+// 1:beta
+// 2:
+// 3:delta
+// Output [ksh]
 // 0:alpha
 // 1:beta
 // 3:delta
@@ -19,4 +35,6 @@ for index, item in items {
     echo("{index}:{item}")
 }
 
-print_items(items)
+let reference_items = ["alpha", "beta"]
+reference_items[3] = "delta"
+print_items(reference_items)
