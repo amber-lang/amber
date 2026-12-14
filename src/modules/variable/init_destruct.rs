@@ -2,6 +2,7 @@ use heraclitus_compiler::prelude::*;
 use std::collections::HashSet;
 
 use super::{handle_identifier_name, variable_name_extensions};
+use crate::modules::condition::failure_handler::FailureHandler;
 use crate::modules::expression::expr::Expr;
 use crate::modules::types::{Type, Typed};
 use crate::modules::{handle_symbol_scope_declaration, prelude::*};
@@ -14,7 +15,7 @@ use crate::utils::metadata::ParserMetadata;
 #[derive(Debug, Clone)]
 pub struct VariableInitDestruct {
     names: Vec<String>,
-    expr: Box<Expr>,
+    pub expr: Box<Expr>,
     global_ids: Vec<Option<usize>>,
     is_const: bool,
     is_public: bool,
@@ -139,47 +140,65 @@ impl TypeCheckModule for VariableInitDestruct {
     }
 }
 
-impl TranslateModule for VariableInitDestruct {
-    fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+impl VariableInitDestruct {
+    pub fn translate(
+        &self,
+        meta: &mut TranslateMetadata,
+        handler: Option<&FailureHandler>,
+    ) -> FragmentKind {
         let expr = self.expr.translate(meta);
+        let destructure = self.translate_destructure(meta, expr);
+        let Some(handler) = handler else {
+            return destructure;
+        };
+        // A failed operation leaves nothing to destructure, so the variables
+        // are declared empty and destructured only on success
+        let mut statements: Vec<FragmentKind> = (0..self.names.len())
+            .map(|index| self.declare_variable_fragment(meta, index, FragmentKind::Empty))
+            .collect();
+        statements.push(FailureHandler::translate_on_success(destructure));
+        statements.push(handler.translate_check(meta));
+        BlockFragment::new(statements, false).to_frag()
+    }
 
-        let mut fragments = vec![];
-
-        // Assign expression to temp array
-        let temp_array_name = format!("array_destruct_{}", meta.gen_value_id());
-        let assign_temp = VarStmtFragment::new(&temp_array_name, self.expr.get_type(), expr)
+    /// Stores the array in a temporary and declares a variable for each of its elements
+    fn translate_destructure(&self, meta: &mut TranslateMetadata, expr: FragmentKind) -> FragmentKind {
+        let temp_name = format!("array_destruct_{}", meta.gen_value_id());
+        let temp = VarStmtFragment::new(&temp_name, self.expr.get_type(), expr)
             .with_local(meta.is_fun_ctx())
             .with_optimization_when_unused(false);
-        fragments.push(assign_temp.clone().to_frag());
-
-        let inner_type = match self.expr.get_type() {
-            Type::Array(t) => *t,
-            _ => unreachable!("Type of expression is not an array in init destructuring"),
-        };
-
-        for (i, name) in self.names.iter().enumerate() {
-            let token = self.toks[i].clone().unwrap();
-            let var_position = PositionInfo::at_pos(
-                self.expr.get_position().path.as_deref(),
-                token.pos,
-                token.start,
-                token.word.chars().count(),
-            );
-            let position = format_position(Some(&var_position));
-
-            let assign_expr = VarExprFragment::from_stmt(&assign_temp)
-                .with_index_by_value(VarIndexValue::Index(raw_fragment!("{i}")))
-                .with_index_pos(position)
+        let mut statements = vec![temp.clone().to_frag()];
+        for index in 0..self.names.len() {
+            let element = VarExprFragment::from_stmt(&temp)
+                .with_index_by_value(VarIndexValue::Index(raw_fragment!("{index}")))
+                .with_index_pos(self.position_of(index))
                 .to_frag();
-
-            let assign_var = VarStmtFragment::new(name, inner_type.clone(), assign_expr)
-                .with_global_id(self.global_ids[i])
-                .with_local(meta.is_fun_ctx())
-                .to_frag();
-            fragments.push(assign_var);
+            statements.push(self.declare_variable_fragment(meta, index, element));
         }
+        BlockFragment::new(statements, false).to_frag()
+    }
 
-        BlockFragment::new(fragments, false).to_frag()
+    /// Declares the variable at the given index with a value
+    fn declare_variable_fragment(&self, meta: &TranslateMetadata, index: usize, value: FragmentKind) -> FragmentKind {
+        let Type::Array(inner_type) = self.expr.get_type() else {
+            unreachable!("Type of expression must be array in init descruct")
+        };
+        VarStmtFragment::new(&self.names[index], *inner_type, value)
+            .with_global_id(self.global_ids[index])
+            .with_local(meta.is_fun_ctx())
+            .to_frag()
+    }
+
+    /// Position of the variable at the given index, reported when its element is out of bounds
+    fn position_of(&self, index: usize) -> Option<String> {
+        let token = self.toks[index].as_ref().unwrap();
+        let position = PositionInfo::at_pos(
+            self.expr.get_position().path.as_deref(),
+            token.pos,
+            token.start,
+            token.word.chars().count(),
+        );
+        format_position(Some(&position))
     }
 }
 

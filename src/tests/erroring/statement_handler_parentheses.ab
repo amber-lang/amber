@@ -1,0 +1,13 @@
+// Output
+// Failure handler blocks can only follow a command, a function call or a builtin that can fail
+
+fun failing(): Text? {
+    fail 1
+}
+
+main {
+    let value = (failing()) failed {
+        echo("failed")
+    }
+    echo(value)
+}

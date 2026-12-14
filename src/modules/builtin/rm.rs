@@ -1,5 +1,5 @@
 use crate::modules::command::modifier::CommandModifier;
-use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::Expr;
 
 use crate::modules::prelude::*;
@@ -17,7 +17,7 @@ pub struct Rm {
     recursive: Box<Option<Expr>>,
     force: Box<Option<Expr>>,
     modifier: CommandModifier,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
 }
 
 impl SyntaxModule<ParserMetadata> for Rm {
@@ -29,7 +29,7 @@ impl SyntaxModule<ParserMetadata> for Rm {
             recursive: Box::new(None),
             force: Box::new(None),
             modifier: CommandModifier::new_expr(),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
         }
     }
 
@@ -51,17 +51,7 @@ impl SyntaxModule<ParserMetadata> for Rm {
             }
             token(meta, ")")?;
 
-            if let Err(e) = syntax(meta, &mut self.failure_handler) {
-                match e {
-                    Failure::Quiet(pos) => {
-                        return error_pos!(meta, pos => {
-                            message: "The `rm` command can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                            comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                        });
-                    }
-                    _ => return Err(e),
-                }
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
             Ok(())
         })
     }
@@ -98,7 +88,6 @@ impl TypeCheckModule for Rm {
                 });
                 }
             }
-            self.failure_handler.typecheck(meta)?;
             Ok(())
         })
     }
@@ -168,7 +157,7 @@ impl TranslateModule for Rm {
             meta.gen_sudo_prefix().to_frag()
         });
 
-        ListFragment::new(
+        let rm_cmd = ListFragment::new(
             vec![
                 sudo_prefix,
                 fragments!("rm"),
@@ -180,7 +169,8 @@ impl TranslateModule for Rm {
             ]
         )
         .with_spaces()
-        .to_frag()
+        .to_frag();
+        BlockFragment::new(vec![rm_cmd, self.propagation.translate(meta)], false).to_frag()
     }
 }
 

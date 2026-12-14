@@ -6,4 +6,4 @@ pub fun foo(): Num? {
     return 42
 }
 
-echo(foo() failed: echo("Succeeded"))
+foo() failed: echo("Succeeded")

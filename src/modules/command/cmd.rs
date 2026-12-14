@@ -1,5 +1,6 @@
 use super::modifier::CommandModifier;
 use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::interpolated_region::{
     parse_interpolated_region, InterpolatedRegionType,
 };
@@ -12,7 +13,7 @@ use heraclitus_compiler::prelude::*;
 pub struct Command {
     parts: Vec<TextPart>,
     modifier: CommandModifier,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
 }
 
 impl Typed for Command {
@@ -28,32 +29,16 @@ impl SyntaxModule<ParserMetadata> for Command {
         Command {
             parts: vec![],
             modifier: CommandModifier::new_expr(),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
         }
     }
 
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         syntax(meta, &mut self.modifier)?;
         self.modifier.use_modifiers(meta, |_this, meta| {
-            let tok = meta.get_current_token();
             self.parts = parse_interpolated_region(meta, &InterpolatedRegionType::Command)?;
-
-            // Set position for failure handler
-            let position = PositionInfo::from_between_tokens(meta, tok.clone(), meta.get_current_token());
-            self.failure_handler.set_position(position.clone());
-
-            // Try to parse failure handler (failed, succeeded, or exited)
-            match syntax(meta, &mut self.failure_handler) {
-                Ok(_) => Ok(()),
-                Err(Failure::Quiet(_)) => {
-                    // No failure handler found
-                    error!(meta, tok => {
-                        message: "The command can potentially fail. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                        comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                    })
-                },
-                Err(err) => Err(err)
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
+            Ok(())
         })
     }
 }
@@ -64,12 +49,11 @@ impl TypeCheckModule for Command {
             for part in self.parts.iter_mut() {
                 part.typecheck(meta)?;
             }
-            if modifier.is_trust && self.failure_handler.is_question_mark {
+            if modifier.is_trust && self.propagation.is_propagated() {
                 let tok = meta.get_current_token();
                 return error!(meta, tok, "The '?' operator cannot be used with the 'trust' modifier because 'trust' ignores failure while '?' propagates it");
             }
-
-            self.failure_handler.typecheck(meta)
+            Ok(())
         })
     }
 }
@@ -116,17 +100,17 @@ impl Command {
         // job-launch status anyway
         if Self::is_background(&command, meta) {
             meta.stmt_queue.push_back(command);
-            return self.failure_handler.translate(meta);
+            return self.propagation.translate(meta);
         }
         // Capture the status on the same line as the command so ShellCheck
         // does not flag it when the command is `echo` or `printf` (SC2320)
-        let combined = self.failure_handler.translate_inline_capture(command);
+        let combined = FailureHandler::translate_inline_capture(command);
         meta.stmt_queue.push_back(combined);
-        self.failure_handler.translate_check(meta)
+        self.propagation.translate_check(meta)
     }
 
     fn translate_as_expr(&self, command: FragmentKind, meta: &mut TranslateMetadata) -> FragmentKind {
-        let handler = self.failure_handler.translate(meta);
+        let handler = self.propagation.translate(meta);
         let id = meta.gen_value_id();
         let value = SubprocessFragment::new(command).to_frag();
         let var_stmt = VarStmtFragment::new("command", Type::Text, value).with_global_id(id);

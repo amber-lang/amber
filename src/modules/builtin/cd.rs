@@ -1,6 +1,7 @@
 use crate::fragments;
 use crate::modules::command::modifier::CommandModifier;
 use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::Expr;
 
 use crate::modules::prelude::*;
@@ -13,7 +14,7 @@ use heraclitus_compiler::prelude::*;
 pub struct Cd {
     value: Expr,
     modifier: CommandModifier,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
 }
 
 impl SyntaxModule<ParserMetadata> for Cd {
@@ -23,7 +24,7 @@ impl SyntaxModule<ParserMetadata> for Cd {
         Cd {
             value: Expr::new(),
             modifier: CommandModifier::new_expr(),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
         }
     }
 
@@ -44,17 +45,7 @@ impl SyntaxModule<ParserMetadata> for Cd {
                 syntax(meta, &mut self.value)?;
             }
 
-            if let Err(e) = syntax(meta, &mut self.failure_handler) {
-                match e {
-                    Failure::Quiet(pos) => {
-                        return error_pos!(meta, pos => {
-                            message: "The `cd` command can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                            comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                        });
-                    }
-                    _ => return Err(e),
-                }
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
             Ok(())
         })
     }
@@ -74,7 +65,6 @@ impl TypeCheckModule for Cd {
                 });
             }
 
-            self.failure_handler.typecheck(meta)?;
             Ok(())
         })
     }
@@ -96,15 +86,11 @@ impl TranslateModule for Cd {
             ListFragment::new(vec![sudo_prefix, fragments!("cd"), value, suppress, silent])
                 .with_spaces()
                 .to_frag();
-        if self.failure_handler.is_parsed {
-            // Capture the status on the same line as `cd`
-            // so ShellCheck recognises the exit guard (SC2164)
-            let combined = self.failure_handler.translate_inline_capture(cd_cmd);
-            let check = self.failure_handler.translate_check(meta);
-            BlockFragment::new(vec![combined, check], false).to_frag()
-        } else {
-            cd_cmd
-        }
+        // Capture the status on the same line as `cd`
+        // so ShellCheck recognises the exit guard (SC2164)
+        let combined = FailureHandler::translate_inline_capture(cd_cmd);
+        let check = self.propagation.translate_check(meta);
+        BlockFragment::new(vec![combined, check], false).to_frag()
     }
 }
 

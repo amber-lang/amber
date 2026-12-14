@@ -11,7 +11,7 @@ use heraclitus_compiler::prelude::*;
 #[derive(Debug, Clone)]
 pub struct VariableSet {
     name: SymbolName,
-    expr: Box<Expr>,
+    pub expr: Box<Expr>,
     global_id: Option<usize>,
     index: Option<Expr>,
     is_ref: bool,
