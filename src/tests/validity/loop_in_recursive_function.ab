@@ -5,7 +5,7 @@
 // 0:1:beta
 
 fun visit(depth: Num): Null {
-    let items = ["alpha", "beta"]
+    const items = ["alpha", "beta"]
     for index, item in items {
         echo("{depth}:{index}:{item}")
         if depth == 0 and index == 0 {

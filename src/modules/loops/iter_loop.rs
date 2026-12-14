@@ -77,10 +77,7 @@ impl TranslateModule for IterLoop {
         let array_key_loop = if self.iter_index.is_some() && iter_lines.is_none() {
             match self.iter_expr.value.as_ref() {
                 Some(ExprType::VariableGet(variable)) => Some((
-                    get_variable_name(
-                        variable.get_declaration_name(),
-                        variable.get_global_id(),
-                    ),
+                    get_variable_name(variable.get_declaration_name(), variable.get_global_id()),
                     format!("__AMBER_ARRAY_KEY_{}", meta.gen_value_id()),
                     variable.is_ref(),
                 )),
@@ -98,15 +95,13 @@ impl TranslateModule for IterLoop {
             };
         // Keep a structured read so dead-code elimination retains the loop's source array.
         let array_length = match self.iter_expr.value.as_ref() {
-            Some(ExprType::VariableGet(variable)) if array_key_loop.is_some() => {
-                Some(
-                    VarExprFragment::new(variable.get_declaration_name(), variable.get_type())
-                        .with_global_id(variable.get_global_id())
-                        .with_ref(variable.is_ref())
-                        .with_length_getter(true)
-                        .to_frag(),
-                )
-            }
+            Some(ExprType::VariableGet(variable)) if array_key_loop.is_some() => Some(
+                VarExprFragment::new(variable.get_declaration_name(), variable.get_type())
+                    .with_global_id(variable.get_global_id())
+                    .with_ref(variable.is_ref())
+                    .with_length_getter(true)
+                    .to_frag(),
+            ),
             _ => None,
         };
 
@@ -205,8 +200,8 @@ impl TranslateModule for IterLoop {
                     let source_index = format!("{index}=${{{key_name}}}");
                     let source_value = match (meta.target.shell, is_ref) {
                         (ShellType::BashLegacy, true) => {
-                            let value_expansion = ["\\${${", array_name, "}[${", key_name, "}]}"]
-                                .concat();
+                            let value_expansion =
+                                ["\\${${", array_name, "}[${", key_name, "}]}"].concat();
                             format!("eval \"{iter_name_str}=\\\"{value_expansion}\\\"\"")
                         }
                         (ShellType::Zsh, true) => format!(
