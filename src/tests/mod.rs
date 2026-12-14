@@ -264,7 +264,7 @@ not output
             "pub const arr = [1, 2]",
         ] {
             let compiler =
-                AmberCompiler::new(code.to_string(), None, CompilerOptions::default());
+                AmberCompiler::new(code.to_string(), SourcePath::Stdin, CompilerOptions::default());
             assert!(
                 compiler.compile().is_ok(),
                 "expected code to compile:\n{code}"
@@ -279,7 +279,7 @@ not output
             "#[allow_public_mutable]\npub let arr = []",
         ] {
             let compiler =
-                AmberCompiler::new(code.to_string(), None, CompilerOptions::default());
+                AmberCompiler::new(code.to_string(), SourcePath::Stdin, CompilerOptions::default());
             let err = compiler
                 .compile()
                 .expect_err("expected generic export to fail");
