@@ -33,6 +33,7 @@ pub struct UnusedVariablesMetadata {
     used_variables: HashSet<VarExprName>,
     /// Names of variables that appear outside of function bodies
     outer_variables: HashSet<VarStmtName>,
+    #[context]
     in_function: bool,
     #[context]
     pub is_var_rhs_ctx: bool,
@@ -467,10 +468,10 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
         }
         FragmentKind::Log(log) => find_unused_variables(&log.value, meta),
         FragmentKind::FunDecl(fun) => {
-            let was_in_function = std::mem::replace(&mut meta.in_function, true);
-            find_unused_variables(&fun.prologue, meta);
-            find_unused_variables(&fun.body, meta);
-            meta.in_function = was_in_function;
+            meta.with_in_function(true, |meta| {
+                find_unused_variables(&fun.prologue, meta);
+                find_unused_variables(&fun.body, meta);
+            });
         }
         // A variable read only as a call argument is still a variable in use
         FragmentKind::FunCall(fun) => {
