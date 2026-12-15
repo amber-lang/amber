@@ -58,14 +58,13 @@ impl IfCondition {
         meta.add_message(message);
     }
 
-    pub fn terminates_control_flow(&self) -> bool {
+    pub fn flow(&self) -> Flow {
+        let when_true = || self.true_block.as_deref().map_or(Flow::NEXT, Block::flow);
+        let when_false = || self.false_block.as_deref().map_or(Flow::NEXT, Block::flow);
         match self.cfa.known_value {
-            Some(true) => self.true_block.as_ref().map(|b| b.terminates_control_flow()).unwrap_or(false),
-            Some(false) => self.false_block.as_ref().map(|b| b.terminates_control_flow()).unwrap_or(false),
-            None => match (&self.true_block, &self.false_block) {
-                (Some(true_block), Some(false_block)) => true_block.terminates_control_flow() && false_block.terminates_control_flow(),
-                _ => false,
-            },
+            Some(true) => when_true(),
+            Some(false) => when_false(),
+            None => when_true() | when_false(),
         }
     }
 }

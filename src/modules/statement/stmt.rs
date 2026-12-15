@@ -206,8 +206,7 @@ impl TypeCheckModule for Statement {
 impl TranslateModule for Statement {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let value = self.value.as_ref().unwrap();
-        let handler = self.handler.as_ref()
-            .filter(|_| FailureHandler::stmt_can_fail(value) == Some(true));
+        let handler = self.active_handler(value);
 
         let value = match value {
             // Return has to handle failure before the actual return happens
@@ -249,18 +248,34 @@ impl Statement {
             | StmtType::ShorthandDiv(_) | StmtType::ShorthandModulo(_)))
     }
 
-    pub fn terminates_control_flow(&self) -> bool {
-        match &self.value {
-            Some(StmtType::Return(_)) => true,
-            Some(StmtType::Exit(_)) => true,
-            Some(StmtType::Fail(_)) => true,
-            Some(StmtType::IfCondition(if_cond)) => if_cond.terminates_control_flow(),
-            Some(StmtType::IfChain(if_chain)) => if_chain.terminates_control_flow(),
-            Some(StmtType::CommandModifier(cmd_mod)) => cmd_mod
-                .block
-                .as_ref()
-                .is_some_and(|b| b.terminates_control_flow()),
-            _ => false,
+    fn active_handler(&self, value: &StmtType) -> Option<&FailureHandler> {
+        self.handler
+            .as_ref()
+            .filter(|_| FailureHandler::stmt_can_fail(value) == Some(true))
+    }
+
+    pub fn flow(&self) -> Flow {
+        let value = self.value.as_ref().unwrap();
+        let handler = self
+            .active_handler(value)
+            .map_or(Flow::NEXT, FailureHandler::flow);
+        match value {
+            // The handler runs before the pending return value is committed.
+            StmtType::Return(_) => handler.then(Flow::RETURN),
+            StmtType::Exit(_) | StmtType::Fail(_) => Flow::RETURN,
+            StmtType::Break(_) => Flow::BREAK,
+            StmtType::Continue(_) => Flow::CONTINUE,
+            StmtType::IfCondition(cond) => cond.flow(),
+            StmtType::IfChain(chain) => chain.flow(),
+            StmtType::InfiniteLoop(stmt) => stmt.flow(),
+            StmtType::WhileLoop(stmt) => stmt.flow(),
+            StmtType::IterLoop(stmt) => stmt.block.flow().loop_outcomes(true),
+            StmtType::CommandModifier(cmd) => cmd.block.as_ref().map_or(Flow::NEXT, |b| b.flow()),
+            _ => handler,
         }
+    }
+
+    pub fn terminates_control_flow(&self) -> bool {
+        !self.flow().contains(Flow::NEXT)
     }
 }

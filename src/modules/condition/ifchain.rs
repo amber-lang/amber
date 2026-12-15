@@ -40,18 +40,18 @@ pub struct IfChain {
 crate::impl_documentation_noop!(IfChain);
 
 impl IfChain {
-    pub fn terminates_control_flow(&self) -> bool {
-        let mut all_previously_terminated = true;
+    pub fn flow(&self) -> Flow {
+        let mut flow = Flow::empty();
         for branch in &self.cond_blocks {
-            if branch.cfa.known_value == Some(true) {
-                return all_previously_terminated && branch.block.terminates_control_flow();
+            if branch.cfa.known_value == Some(false) {
+                continue;
             }
-            all_previously_terminated &= branch.block.terminates_control_flow();
+            flow |= branch.block.flow();
+            if branch.cfa.known_value == Some(true) {
+                return flow;
+            }
         }
-        match (&self.false_block, all_previously_terminated) {
-            (Some(branch), true) => branch.block.terminates_control_flow(),
-            _ => false,
-        }
+        flow | self.false_block.as_ref().map_or(Flow::NEXT, |b| b.block.flow())
     }
 
     fn warn_dead_code(meta: &mut ParserMetadata, pos: PositionInfo, reason: &str) {

@@ -1,0 +1,30 @@
+// Output
+// 1
+// 2
+// 3
+// 4
+// 5
+
+fun choose(first: Bool, second: Bool): Int {
+    if {
+        first { return 1 }
+        second { return 2 }
+        else { return 3 }
+    }
+}
+
+fun stop_or_return(stop: Bool): Int {
+    if stop { exit(1) } else { return 4 }
+}
+
+fun fail_or_return(stop: Bool): Int? {
+    if stop { fail 1 } else { return 5 }
+}
+
+main {
+    echo(choose(true, false))
+    echo(choose(false, true))
+    echo(choose(false, false))
+    echo(stop_or_return(false))
+    echo(fail_or_return(false)?)
+}

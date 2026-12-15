@@ -1,0 +1,12 @@
+// Output
+// Function 'value' can reach the end of its body without returning a value of type 'Int'
+
+#[allow_dead_code]
+fun value(flag: Bool): Int {
+    if {
+        flag { echo("no return") }
+        true { return 1 }
+    }
+}
+
+echo(value(true))

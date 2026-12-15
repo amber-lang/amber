@@ -1,0 +1,19 @@
+// Output
+// hello
+// fallback
+
+fun read(): Text {
+    const result = $ echo hello $ exited {
+        return result
+    }
+}
+
+fun interrupted(): Text {
+    loop {
+        return $ true $ exited { break }
+    }
+    return "fallback"
+}
+
+echo(read())
+echo(interrupted())
