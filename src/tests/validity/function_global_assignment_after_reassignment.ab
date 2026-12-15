@@ -1,0 +1,20 @@
+// Output
+// i=7
+// count=2
+
+let i = 0
+fun set_i() {
+    i = 7
+}
+i = 1
+set_i()
+echo("i={i}")
+
+let count = 0
+fun increment() {
+    count = count + 1
+}
+count = 0
+increment()
+increment()
+echo("count={count}")

@@ -110,8 +110,86 @@ impl UnusedVariablesMetadata {
 pub fn remove_unused_variables(ast: &mut FragmentKind) {
     let mut meta = UnusedVariablesMetadata::default();
     find_unused_variables(ast, &mut meta);
-    remove_non_existing_variables(ast, &mut meta);
+    let mut outer_variables = HashSet::new();
+    collect_variables_outside_functions(ast, &mut outer_variables);
+    remove_non_existing_variables(ast, &mut meta, &outer_variables, false);
     mark_unread_declarations(ast);
+}
+
+/// Names of variables that appear outside of function bodies. A function
+/// body runs whenever the function is called, not where it is declared, so
+/// the order of symbols cannot tell whether such a variable assigned inside
+/// a function is read later.
+fn collect_variables_outside_functions(ast: &FragmentKind, names: &mut HashSet<String>) {
+    match ast {
+        FragmentKind::Block(block) => {
+            for statement in block.statements.iter() {
+                collect_variables_outside_functions(statement, names);
+            }
+        }
+        FragmentKind::List(list) => {
+            for item in list.values.iter() {
+                collect_variables_outside_functions(item, names);
+            }
+        }
+        FragmentKind::Interpolable(interpolable) => {
+            for item in interpolable.parts.iter() {
+                if let InterpolablePart::Interp(frag) = item {
+                    collect_variables_outside_functions(frag, names);
+                }
+            }
+        }
+        FragmentKind::Arithmetic(arith) => {
+            if let Some(left) = &*arith.left {
+                collect_variables_outside_functions(left, names);
+            }
+            if let Some(right) = &*arith.right {
+                collect_variables_outside_functions(right, names);
+            }
+        }
+        FragmentKind::Condition(cond) => {
+            if let Some(left) = &*cond.left {
+                collect_variables_outside_functions(left, names);
+            }
+            if let Some(right) = &*cond.right {
+                collect_variables_outside_functions(right, names);
+            }
+        }
+        FragmentKind::VarStmt(var_stmt) => {
+            names.insert(var_stmt.get_name());
+            collect_variables_outside_functions(&var_stmt.value, names);
+            if let Some(index) = &var_stmt.index {
+                collect_variables_outside_functions(index, names);
+            }
+        }
+        FragmentKind::VarExpr(var_expr) => {
+            names.insert(var_expr.get_name());
+            if let Some(index) = &var_expr.index {
+                match index.as_ref() {
+                    VarIndexValue::Index(index) => {
+                        collect_variables_outside_functions(index, names)
+                    }
+                    VarIndexValue::Range(start, end) => {
+                        collect_variables_outside_functions(start, names);
+                        collect_variables_outside_functions(end, names);
+                    }
+                }
+            }
+        }
+        FragmentKind::Subprocess(subprocess) => {
+            collect_variables_outside_functions(&subprocess.fragment, names)
+        }
+        FragmentKind::Log(log) => collect_variables_outside_functions(&log.value, names),
+        FragmentKind::FunCall(fun) => {
+            for arg in fun.args.iter() {
+                collect_variables_outside_functions(arg, names);
+            }
+        }
+        FragmentKind::FunDecl(_)
+        | FragmentKind::Raw(_)
+        | FragmentKind::Comment(_)
+        | FragmentKind::Empty => {}
+    }
 }
 
 // ShellCheck counts only literal `${name}` expansions as variable uses.
@@ -248,11 +326,16 @@ fn is_status_capture(statement: &FragmentKind) -> bool {
     matches!(statement, FragmentKind::VarStmt(var_stmt) if var_stmt.get_name() == STATUS_VARIABLE)
 }
 
-fn remove_non_existing_variables(ast: &mut FragmentKind, meta: &mut UnusedVariablesMetadata) {
+fn remove_non_existing_variables(
+    ast: &mut FragmentKind,
+    meta: &mut UnusedVariablesMetadata,
+    outer_variables: &HashSet<String>,
+    in_function: bool,
+) {
     // A function definition has inner block that we check
     if let FragmentKind::FunDecl(fun) = ast {
-        remove_non_existing_variables(&mut fun.prologue, meta);
-        remove_non_existing_variables(&mut fun.body, meta);
+        remove_non_existing_variables(&mut fun.prologue, meta, outer_variables, true);
+        remove_non_existing_variables(&mut fun.body, meta, outer_variables, true);
         return;
     }
     if let FragmentKind::Block(block) = ast {
@@ -261,13 +344,16 @@ fn remove_non_existing_variables(ast: &mut FragmentKind, meta: &mut UnusedVariab
             if let FragmentKind::VarStmt(var_stmt) = statement {
                 if should_optimize_var_stmt(var_stmt) {
                     let name = var_stmt.get_name();
+                    // A global assigned in a function is visible after every
+                    // call of the function
+                    let is_outer_variable = in_function && outer_variables.contains(&name);
                     meta.move_to_var_stmt_init(&name);
-                    if !meta.is_var_used(name) {
+                    if !is_outer_variable && !meta.is_var_used(name) {
                         remove_indexes.push(index);
                     }
                 }
             } else {
-                remove_non_existing_variables(statement, meta);
+                remove_non_existing_variables(statement, meta, outer_variables, in_function);
             }
         }
         // Remove variables that are not used

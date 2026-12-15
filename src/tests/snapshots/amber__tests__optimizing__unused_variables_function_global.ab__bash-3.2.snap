@@ -1,0 +1,12 @@
+---
+source: src/tests/optimizing.rs
+expression: output
+---
+# set_i()
+set_i__0_v0() {
+    i_0=7
+}
+
+i_0=1
+set_i__0_v0 
+echo "${i_0}"
