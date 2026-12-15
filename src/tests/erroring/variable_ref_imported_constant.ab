@@ -1,5 +1,5 @@
 // Output
-// Cannot pass constant 'VALUE' as a reference
+// Cannot reassign constant 'x'
 
 import { VALUE } from "src/tests/validity/test_files/import_public_variable_source.ab"
 

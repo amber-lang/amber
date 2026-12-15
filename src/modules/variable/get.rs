@@ -21,16 +21,8 @@ impl Typed for VariableGet {
 }
 
 impl VariableGet {
-    pub fn is_variable_modified(&self) -> bool {
-        false
-    }
-
     pub fn is_const(&self) -> bool {
         self.is_const
-    }
-
-    pub fn token(&self) -> Option<Token> {
-        self.tok.clone()
     }
 }
 

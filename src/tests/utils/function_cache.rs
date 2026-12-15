@@ -35,18 +35,18 @@ mod function_cache_tests {
         cache.add_declaration(1, ctx, block);
 
         let instance = FunctionInstance {
-            variant_id: 0,
+            variant_id: cache.reserve_variant_id(1),
             args: vec![],
             args_global_ids: vec![],
             returns: Type::Null,
             block: Block::new(),
         };
 
-        let variant_idx = cache.add_instance(1, instance);
-        assert_eq!(variant_idx, 0);
+        cache.add_instance(1, instance);
 
         let instances = cache.get_instances_cloned(1).unwrap();
         assert_eq!(instances.len(), 1);
+        assert_eq!(instances[0].variant_id, 0);
     }
 
     #[test]

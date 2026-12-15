@@ -1,5 +1,4 @@
-use super::{cc_flags::CCFlags, function_interface::FunctionInterface};
-use crate::modules::function::declaration::FunctionDeclarationArgument;
+use super::cc_flags::CCFlags;
 use crate::modules::types::Type;
 use crate::{modules::expression::expr::Expr, utils::ParserMetadata};
 use amber_meta::ContextHelper;
@@ -23,31 +22,6 @@ pub struct FunctionDecl {
     pub is_public: bool,
     pub is_failable: bool,
     pub id: usize,
-}
-
-impl FunctionDecl {
-    pub fn into_interface(self) -> FunctionInterface {
-        let args = self
-            .args
-            .into_iter()
-            .map(|arg| FunctionDeclarationArgument {
-                name: arg.name,
-                kind: arg.kind,
-                optional: arg.optional,
-                is_ref: arg.is_ref,
-                tok: None,
-            })
-            .collect();
-
-        FunctionInterface {
-            id: Some(self.id),
-            name: self.name,
-            args,
-            returns: self.returns,
-            is_public: self.is_public,
-            is_failable: self.is_failable,
-        }
-    }
 }
 
 // Rule set for variable warnings

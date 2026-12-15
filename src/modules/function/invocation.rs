@@ -1,7 +1,7 @@
 use super::invocation_utils::*;
 use crate::modules::command::modifier::CommandModifier;
 use crate::modules::condition::failure_handler::FailureHandler;
-use crate::modules::expression::expr::{Expr, ExprType};
+use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
@@ -134,36 +134,9 @@ impl TypeCheckModule for FunctionInvocation {
                 }
             }
 
-            // Validate reference arguments (must be mutable variables)
-            validate_ref_arguments(meta, &function_unit, &self.args, self.name_tok.clone())?;
-
-            // Check for type inference on reference arguments
-            for (arg_expr, fun_arg) in izip!(&mut self.args, &function_unit.args) {
-                if fun_arg.is_ref {
-                    if let (Type::Array(inner), Type::Array(expected_inner)) = (arg_expr.get_type(), &fun_arg.kind) {
-                        if *inner == Type::Generic && **expected_inner != Type::Generic {
-                            if let Some(ExprType::VariableGet(var)) = &arg_expr.value {
-                                meta.update_var_type(&var.name, Type::array_of(*expected_inner.clone()));
-                                arg_expr.kind = Type::array_of(*expected_inner.clone());
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Validate arguments and get function variant
-            let types = self.args.iter().map(Expr::get_type).collect::<Vec<Type>>();
+            let args = resolve_arguments(meta, &function_unit, &mut self.args, self.name_tok.clone())?;
             self.refs = function_unit.args.iter().map(|arg| arg.is_ref).collect();
-            (self.kind, self.variant_id) = handle_function_parameters(meta, self.id, function_unit.clone(), &types, self.name_tok.clone())?;
-
-            // Mark variables passed as reference as modified and used
-            for (arg, is_ref) in izip!(self.args.iter(), self.refs.iter()) {
-                if *is_ref {
-                    if let Some(ExprType::VariableGet(var)) = &arg.value {
-                        meta.mark_var_modified(&var.name);
-                    }
-                }
-            }
+            (self.kind, self.variant_id) = handle_function_parameters(meta, self.id, function_unit.clone(), &args, self.name_tok.clone())?;
 
             // Handle failable function logic
             if modifier.is_trust && self.failure_handler.is_question_mark {

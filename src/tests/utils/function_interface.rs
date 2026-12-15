@@ -8,7 +8,6 @@ mod function_interface_tests {
     #[test]
     fn test_function_interface_into_fun_declaration() {
         let interface = FunctionInterface {
-            id: Some(1),
             name: "test_func".to_string(),
             args: vec![
                 FunctionDeclarationArgument {
@@ -35,7 +34,6 @@ mod function_interface_tests {
     #[test]
     fn test_function_interface_untyped_args() {
         let interface = FunctionInterface {
-            id: Some(1),
             name: "generic_func".to_string(),
             args: vec![
                 FunctionDeclarationArgument {

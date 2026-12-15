@@ -71,10 +71,11 @@ impl FunctionDeclaration {
     ) -> Option<FragmentKind> {
         if !self.args.is_empty() {
             let mut result = vec![];
-            for (index, (arg, kind, global_id)) in
+            for (index, (arg, actual, global_id)) in
                 izip!(self.args.iter(), &function.args, &function.args_global_ids).enumerate()
             {
                 let name = get_variable_name(&arg.name, *global_id);
+                let kind = &actual.kind;
                 match (arg.is_ref, kind) {
                     // Copy array arguments into a function-local array variable.
                     (false, Type::Array(_)) => {
@@ -444,7 +445,6 @@ impl TypeCheckModule for FunctionDeclaration {
                 meta,
                 self.name_token.clone(),
                 FunctionInterface {
-                    id: None,
                     name: self.name.clone(),
                     args: self.args.clone(),
                     returns: self.returns.clone(),
@@ -468,7 +468,8 @@ impl TranslateModule for FunctionDeclaration {
         // Get the variable prefix based on function name casing
         let prefix = meta.gen_variable_prefix(&self.name);
         // Translate each one of them
-        for (index, function) in blocks.iter().enumerate() {
+        for function in &blocks {
+            let index = function.variant_id;
             meta.fun_meta = Some(FunctionMetadata::new(
                 &self.name,
                 self.id,
@@ -478,7 +479,7 @@ impl TranslateModule for FunctionDeclaration {
 
             // Document in code function variant
             let argument_types = izip!(self.args.iter(), function.args.iter())
-                .map(|(arg, ty)| format!("{}: {}", arg.name, ty))
+                .map(|(arg, ty)| format!("{}: {}", arg.name, ty.kind))
                 .join(", ");
             let function_name = &self.name;
             result.push(raw_fragment!("# {function_name}({argument_types})"));

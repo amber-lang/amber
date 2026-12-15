@@ -1,5 +1,5 @@
 // Output
-// Cannot pass constant 'arr' as a reference
+// Cannot reassign constant 'items'
 
 fun fill(ref items: [Int]) {
     items += [1]

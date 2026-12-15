@@ -5,7 +5,7 @@ use crate::modules::block::Block;
 use crate::modules::types::Type;
 use crate::utils::TargetShell;
 use crate::utils::context::{Context, FunctionDecl, ScopeUnit, VariableDecl};
-use crate::utils::function_cache::FunctionCache;
+use crate::utils::function_cache::{FunctionCache, VariantArg};
 use crate::utils::function_interface::FunctionInterface;
 use crate::utils::import_cache::ImportCache;
 use amber_meta::ContextManager;
@@ -33,7 +33,7 @@ pub struct ParserMetadata {
     /// Show standard library usage in documentation
     pub doc_usage: bool,
     /// List of functions that are currently being parsed
-    pub parsing_functions: HashMap<(usize, Vec<Type>), usize>,
+    pub parsing_functions: HashMap<(usize, Vec<VariantArg>), usize>,
     /// List of test names found in the file
     pub test_names: Vec<String>,
     /// Stack of narrowed types for control flow analysis
@@ -242,19 +242,6 @@ impl ParserMetadata {
         }
         let scope = self.context.scopes.last_mut().unwrap();
         scope.add_var(var).then_some(global_id)
-    }
-
-    /// Adds a function instance to the cache
-    /// This function returns the id of the function instance variant
-    pub fn add_fun_instance(
-        &mut self,
-        fun: FunctionInterface,
-        args_global_ids: Vec<Option<usize>>,
-        block: Block,
-    ) -> usize {
-        let id = fun.id.expect("Function id is not set");
-        self.fun_cache
-            .add_instance(id, fun.into_fun_instance(args_global_ids, block))
     }
 
     /// Gets a function declaration from the current scope or any parent scope

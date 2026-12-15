@@ -5,6 +5,7 @@ use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
 use crate::raw_fragment;
 use crate::translate::module::TranslateModule;
+use crate::utils::function_cache::VariantArg;
 use crate::utils::{ParserMetadata, TranslateMetadata};
 use heraclitus_compiler::prelude::*;
 
@@ -80,8 +81,11 @@ impl TypeCheckModule for Nameof {
                                 "All function parameters have to be of concrete type"
                             );
                         }
-                        let args_types: Vec<Type> =
-                            fun_decl.args.iter().map(|arg| arg.kind.clone()).collect();
+                        let args_types: Vec<_> = fun_decl
+                            .args
+                            .iter()
+                            .map(|arg| VariantArg::by_type(arg.kind.clone()))
+                            .collect();
                         let fun_instance = meta
                             .fun_cache
                             .get_instances(fun_decl.id)

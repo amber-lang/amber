@@ -2,11 +2,27 @@ use super::context::Context;
 use crate::modules::{block::Block, types::Type};
 use std::collections::HashMap;
 
+/// Only references inherit constness. By-value parameters own a mutable copy.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct VariantArg {
+    pub kind: Type,
+    pub const_ref: bool,
+}
+
+impl VariantArg {
+    pub fn by_type(kind: Type) -> Self {
+        Self {
+            kind,
+            const_ref: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 /// This is a compiled function instance
 pub struct FunctionInstance {
     pub variant_id: usize,
-    pub args: Vec<Type>,
+    pub args: Vec<VariantArg>,
     pub args_global_ids: Vec<Option<usize>>,
     pub returns: Type,
     pub block: Block,
@@ -15,6 +31,7 @@ pub struct FunctionInstance {
 #[derive(Debug)]
 /// This is a cached data representing a function
 pub struct FunctionCacheEntry {
+    next_variant_id: usize,
     /// The monomorphic variants of the function
     pub instances: Vec<FunctionInstance>,
     /// The context that preserves the function's scope
@@ -41,6 +58,7 @@ impl FunctionCache {
         self.funs.insert(
             id,
             FunctionCacheEntry {
+                next_variant_id: 0,
                 instances: Vec::new(),
                 context,
                 block,
@@ -49,12 +67,17 @@ impl FunctionCache {
         );
     }
 
-    /// Adds a new function instance to the cache
-    pub fn add_instance(&mut self, id: usize, mut fun: FunctionInstance) -> usize {
-        let functions = self.funs.get_mut(&id).expect("Function not found in cache");
-        fun.variant_id = functions.instances.len();
-        functions.instances.push(fun);
-        functions.instances.len() - 1
+    // Recursive calls can finish a different specialization before their caller.
+    pub fn reserve_variant_id(&mut self, id: usize) -> usize {
+        let entry = self.funs.get_mut(&id).expect("Function not found in cache");
+        let variant_id = entry.next_variant_id;
+        entry.next_variant_id += 1;
+        variant_id
+    }
+
+    pub fn add_instance(&mut self, id: usize, fun: FunctionInstance) {
+        let entry = self.funs.get_mut(&id).expect("Function not found in cache");
+        entry.instances.push(fun);
     }
 
     /// Gets all the function instances of a function declaration

@@ -1,7 +1,8 @@
 use crate::modules::expression::expr::{Expr, ExprType};
 use crate::modules::typecheck::TypeCheckModule;
-use crate::modules::types::Type;
+use crate::modules::types::{Type, Typed};
 use crate::utils::context::{FunctionDecl, VariableDecl, VariableDeclWarn};
+use crate::utils::function_cache::{FunctionInstance, VariantArg};
 use crate::utils::{pluralize, ParserMetadata};
 use heraclitus_compiler::prelude::*;
 use itertools::izip;
@@ -28,7 +29,7 @@ fn ordinal_number(index: usize) -> String {
 pub fn run_function_with_args(
     meta: &mut ParserMetadata,
     mut fun: FunctionDecl,
-    args: &[Type],
+    args: &[VariantArg],
     tok: Option<Token>,
     persist: bool,
 ) -> Result<(Type, usize), Failure> {
@@ -60,6 +61,7 @@ pub fn run_function_with_args(
     // Check if the function argument types match
     if fun.is_args_typed {
         for (index, (arg, given_type)) in izip!(fun.args.iter(), args.iter()).enumerate() {
+            let given_type = &given_type.kind;
             let arg_name = &arg.name;
             let arg_type = &arg.kind;
             if !given_type.is_allowed_in(arg_type) {
@@ -86,7 +88,11 @@ pub fn run_function_with_args(
     }
 
     // Calculate the variant id
-    let variant_id = meta.fun_cache.get_instances(fun.id).unwrap().len();
+    let variant_id = if persist {
+        meta.fun_cache.reserve_variant_id(fun.id)
+    } else {
+        0
+    };
     meta.parsing_functions
         .insert((fun.id, args.to_vec()), variant_id);
 
@@ -117,8 +123,9 @@ pub fn run_function_with_args(
                 // Add the function itself to the scope to allow recursion
                 meta.context.scopes.last_mut().unwrap().add_fun(fun.clone());
 
-                for (kind, arg) in izip!(args, &fun.args) {
-                    let var = VariableDecl::new(arg.name.clone(), kind.clone())
+                for (actual, arg) in izip!(args, &fun.args) {
+                    let var = VariableDecl::new(arg.name.clone(), actual.kind.clone())
+                        .with_const(actual.const_ref)
                         .with_warn(VariableDeclWarn::from_token(meta, tok.clone()))
                         .with_ref(arg.is_ref);
                     args_global_ids.push(meta.add_var(var));
@@ -158,19 +165,19 @@ pub fn run_function_with_args(
     if let Type::Generic = fun.returns {
         fun.returns = context.fun_ret_type.clone().unwrap_or(Type::Null);
     };
-    // Set the new argument types
-    for (arg, new_type) in fun.args.iter_mut().zip(args.iter()) {
-        arg.kind = new_type.clone();
-    }
-    // Persist the new function instance
     if persist {
-        Ok((
-            fun.returns.clone(),
-            meta.add_fun_instance(fun.into_interface(), args_global_ids, block),
-        ))
-    } else {
-        Ok((fun.returns.clone(), 0))
+        meta.fun_cache.add_instance(
+            fun.id,
+            FunctionInstance {
+                variant_id,
+                args: args.to_vec(),
+                args_global_ids,
+                returns: fun.returns.clone(),
+                block,
+            },
+        );
     }
+    Ok((fun.returns, variant_id))
 }
 
 pub fn handle_function_reference(
@@ -192,54 +199,64 @@ pub fn handle_function_reference(
     }
 }
 
-pub fn validate_ref_arguments(
+/// Keep extra arguments so the arity check can report them.
+pub fn resolve_arguments(
     meta: &mut ParserMetadata,
     fun: &FunctionDecl,
-    args: &[Expr],
+    args: &mut [Expr],
     tok: Option<Token>,
-) -> SyntaxResult {
-    for (index, (arg, arg_expr)) in izip!(fun.args.iter(), args.iter()).enumerate() {
-        if !arg.is_ref {
+) -> Result<Vec<VariantArg>, Failure> {
+    let mut resolved = Vec::with_capacity(args.len());
+    for (index, expr) in args.iter_mut().enumerate() {
+        let Some(param) = fun.args.get(index).filter(|param| param.is_ref) else {
+            resolved.push(VariantArg::by_type(expr.get_type()));
             continue;
-        }
-        match &arg_expr.value {
-            Some(ExprType::VariableGet(var)) if !var.is_variable_modified() => {
-                if var.is_const() {
-                    let err_tok = var.token().or_else(|| tok.clone());
-                    return error!(
-                        meta,
-                        err_tok,
-                        format!("Cannot pass constant '{}' as a reference", var.name)
-                    );
-                }
-            }
-            _ => {
-                let arg_name = &arg.name;
-                let fun_name = &fun.name;
-                let ordinal = ordinal_number(index);
-                return error!(
-                    meta,
-                    tok,
-                    format!(
-                        "Cannot pass {ordinal} argument '{arg_name}' as a reference to the function '{fun_name}' because it is not a variable"
-                    )
-                );
+        };
+        let Some(ExprType::VariableGet(var)) = &expr.value else {
+            let arg_name = &param.name;
+            let fun_name = &fun.name;
+            let ordinal = ordinal_number(index);
+            return error!(
+                meta,
+                tok,
+                format!(
+                    "Cannot pass {ordinal} argument '{arg_name}' as a reference to the function '{fun_name}' because it is not a variable"
+                )
+            );
+        };
+
+        // Infer the element type of an empty array from the reference parameter.
+        if let (Type::Array(inner), Type::Array(expected)) = (&expr.kind, &param.kind) {
+            if **inner == Type::Generic && **expected != Type::Generic {
+                meta.update_var_type(&var.name, param.kind.clone());
+                expr.kind = param.kind.clone();
             }
         }
+        if !var.is_const() {
+            meta.mark_var_modified(&var.name);
+        }
+        resolved.push(VariantArg {
+            kind: expr.get_type(),
+            const_ref: var.is_const(),
+        });
     }
-    Ok(())
+    Ok(resolved)
 }
 
 pub fn handle_function_parameters(
     meta: &mut ParserMetadata,
     id: usize,
     fun: FunctionDecl,
-    args: &[Type],
+    args: &[VariantArg],
     tok: Option<Token>,
 ) -> Result<(Type, usize), Failure> {
     // On first invocation, run first-pass with declared types (or Generic) to emit correct warnings.
     if !meta.fun_cache.is_first_pass_done(id) {
-        let declared_types: Vec<Type> = fun.args.iter().map(|arg| arg.kind.clone()).collect();
+        let declared_types: Vec<_> = fun
+            .args
+            .iter()
+            .map(|arg| VariantArg::by_type(arg.kind.clone()))
+            .collect();
         // We set persist to false, because we don't want to cache the function instance
         let _ = meta.with_first_pass_ctx(true, |meta| {
             run_function_with_args(meta, fun.clone(), &declared_types, tok.clone(), false)
