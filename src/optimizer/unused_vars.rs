@@ -31,6 +31,9 @@ pub struct UnusedVariablesMetadata {
     symbols: VecDeque<SymbolType>,
     dependent_variables: Vec<VarExprName>,
     used_variables: HashSet<VarExprName>,
+    /// Names of variables that appear outside of function bodies
+    outer_variables: HashSet<VarStmtName>,
+    in_function: bool,
     #[context]
     pub is_var_rhs_ctx: bool,
 }
@@ -109,10 +112,9 @@ impl UnusedVariablesMetadata {
 
 pub fn remove_unused_variables(ast: &mut FragmentKind) {
     let mut meta = UnusedVariablesMetadata::default();
+    collect_variables_outside_functions(ast, &mut meta.outer_variables);
     find_unused_variables(ast, &mut meta);
-    let mut outer_variables = HashSet::new();
-    collect_variables_outside_functions(ast, &mut outer_variables);
-    remove_non_existing_variables(ast, &mut meta, &outer_variables, false);
+    remove_non_existing_variables(ast, &mut meta, false);
     mark_unread_declarations(ast);
 }
 
@@ -329,13 +331,12 @@ fn is_status_capture(statement: &FragmentKind) -> bool {
 fn remove_non_existing_variables(
     ast: &mut FragmentKind,
     meta: &mut UnusedVariablesMetadata,
-    outer_variables: &HashSet<String>,
     in_function: bool,
 ) {
     // A function definition has inner block that we check
     if let FragmentKind::FunDecl(fun) = ast {
-        remove_non_existing_variables(&mut fun.prologue, meta, outer_variables, true);
-        remove_non_existing_variables(&mut fun.body, meta, outer_variables, true);
+        remove_non_existing_variables(&mut fun.prologue, meta, true);
+        remove_non_existing_variables(&mut fun.body, meta, true);
         return;
     }
     if let FragmentKind::Block(block) = ast {
@@ -346,14 +347,17 @@ fn remove_non_existing_variables(
                     let name = var_stmt.get_name();
                     // A global assigned in a function is visible after every
                     // call of the function
-                    let is_outer_variable = in_function && outer_variables.contains(&name);
+                    let is_outer_variable = in_function && meta.outer_variables.contains(&name);
                     meta.move_to_var_stmt_init(&name);
-                    if !is_outer_variable && !meta.is_var_used(name) {
+                    // Always run the usage analysis: it records the variable as
+                    // used, which keeps its later assignments alive
+                    let is_used = meta.is_var_used(name);
+                    if !is_outer_variable && !is_used {
                         remove_indexes.push(index);
                     }
                 }
             } else {
-                remove_non_existing_variables(statement, meta, outer_variables, in_function);
+                remove_non_existing_variables(statement, meta, in_function);
             }
         }
         // Remove variables that are not used
@@ -423,8 +427,17 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
                 })
                 .unwrap();
                 let dependencies = std::mem::take(&mut meta.dependent_variables);
+                let name = var_stmt.get_name();
+                // A global assigned in a function is always kept, so the
+                // variables its value depends on are read
+                if meta.in_function && meta.outer_variables.contains(&name) {
+                    for dependency in dependencies.iter() {
+                        meta.symbols
+                            .push_back(SymbolType::Expression(dependency.clone()));
+                    }
+                }
                 meta.symbols
-                    .push_back(SymbolType::Statement(var_stmt.get_name(), dependencies));
+                    .push_back(SymbolType::Statement(name, dependencies));
             } else {
                 find_unused_variables(&var_stmt.value, meta);
                 if let Some(index) = &var_stmt.index {
@@ -454,8 +467,10 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
         }
         FragmentKind::Log(log) => find_unused_variables(&log.value, meta),
         FragmentKind::FunDecl(fun) => {
+            let was_in_function = std::mem::replace(&mut meta.in_function, true);
             find_unused_variables(&fun.prologue, meta);
             find_unused_variables(&fun.body, meta);
+            meta.in_function = was_in_function;
         }
         // A variable read only as a call argument is still a variable in use
         FragmentKind::FunCall(fun) => {

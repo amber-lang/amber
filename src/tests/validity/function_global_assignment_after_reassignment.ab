@@ -1,6 +1,7 @@
 // Output
 // i=7
 // count=2
+// g=7
 
 let i = 0
 fun set_i() {
@@ -18,3 +19,13 @@ count = 0
 increment()
 increment()
 echo("count={count}")
+
+let g = 0
+fun set_g() {
+    const y = 7
+    const x = y
+    g = x
+}
+g = 1
+set_g()
+echo("g={g}")
