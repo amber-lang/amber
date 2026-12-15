@@ -1,0 +1,4 @@
+// Output
+// Cannot export variable 'arr' with an unknown type
+
+pub const arr = []

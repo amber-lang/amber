@@ -1,2 +1,2 @@
 #[allow_public_mutable]
-pub let arr = []
+pub let arr = [Int]
