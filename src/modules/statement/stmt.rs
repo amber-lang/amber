@@ -7,6 +7,7 @@ use crate::modules::builtin::{
 };
 use crate::modules::command::cmd::Command;
 use crate::modules::command::modifier::CommandModifier;
+use crate::modules::condition::failure_handler::{peek_handler_keyword, FailureHandler};
 use crate::modules::condition::{ifchain::IfChain, ifcond::IfCondition};
 use crate::modules::expression::expr::Expr;
 use crate::modules::function::{declaration::FunctionDeclaration, fail::Fail, ret::Return};
@@ -37,6 +38,7 @@ pub enum StmtType {
     #[dispatch(translate_discard)]
     Expr(Expr),
     VariableInit(VariableInit),
+    #[dispatch(translate_handler)]
     VariableInitDestruct(VariableInitDestruct),
     VariableSet(VariableSet),
     VariableSetDestruct(VariableSetDestruct),
@@ -53,6 +55,7 @@ pub enum StmtType {
     Break(Break),
     Continue(Continue),
     FunctionDeclaration(FunctionDeclaration),
+    #[dispatch(translate_handler)]
     Return(Return),
     Fail(Fail),
     Import(Import),
@@ -79,9 +82,28 @@ pub enum StmtType {
 #[derive(Debug, Clone)]
 pub struct Statement {
     pub value: Option<StmtType>,
+    handler: Option<FailureHandler>,
 }
 
 impl Statement {
+    /// Parses the handler block that may follow the value
+    fn parse_handler(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        let tok = meta.get_current_token();
+        if peek_handler_keyword(meta).is_none() {
+            return Ok(());
+        }
+        if self.value.as_ref().and_then(FailureHandler::stmt_can_fail).is_none() {
+            return error!(meta, tok => {
+                message: "Failure handler blocks can only follow a command, a function call or a builtin that can fail",
+                comment: "The handler block must directly follow the operation that can fail"
+            });
+        }
+        let mut handler = FailureHandler::new();
+        syntax(meta, &mut handler)?;
+        self.handler = Some(handler);
+        Ok(())
+    }
+
     pub fn get_docs_item_name(&self) -> Option<String> {
         match &self.value {
             Some(StmtType::FunctionDeclaration(inner)) => Some(inner.name.clone()),
@@ -94,11 +116,18 @@ impl SyntaxModule<ParserMetadata> for Statement {
     syntax_name!("Statement");
 
     fn new() -> Self {
-        Statement { value: None }
+        Statement { value: None, handler: None }
     }
 
-    #[allow(unused_assignments)]
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        self.parse_value(meta)?;
+        self.parse_handler(meta)
+    }
+}
+
+impl Statement {
+    #[allow(unused_assignments)]
+    fn parse_value(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         // Order matters here
         parse_statement!(
             [
@@ -166,13 +195,42 @@ impl SyntaxModule<ParserMetadata> for Statement {
 
 impl TypeCheckModule for Statement {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        self.value.as_mut().unwrap().typecheck(meta)
+        self.value.as_mut().unwrap().typecheck(meta)?;
+        if let Some(handler) = &mut self.handler {
+            handler.typecheck(meta)?;
+        }
+        Ok(())
     }
 }
 
 impl TranslateModule for Statement {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        self.value.as_ref().unwrap().translate(meta)
+        let value = self.value.as_ref().unwrap();
+        let handler = self.handler.as_ref()
+            .filter(|_| FailureHandler::stmt_can_fail(value) == Some(true));
+
+        let value = match value {
+            // Return has to handle failure before the actual return happens
+            StmtType::Return(ret) => return ret.translate(meta, handler),
+            // Declarations must happen even when the destructuring is skipped
+            StmtType::VariableInitDestruct(init) => return init.translate(meta, handler),
+            _ => value.translate(meta)
+        };
+
+        match handler {
+            Some(handler) => {
+                // A failed operation leaves nothing to assign
+                // let existing variables keep their values
+                let value = if self.reassigns_variable() {
+                    FailureHandler::translate_on_success(value)
+                } else {
+                    value
+                };
+                let check = handler.translate_check(meta);
+                BlockFragment::new(vec![value, check], false).to_frag()
+            }
+            None => value,
+        }
     }
 }
 
@@ -183,6 +241,14 @@ impl DocumentationModule for Statement {
 }
 
 impl Statement {
+    /// Whether the statement writes to an already existing variable
+    fn reassigns_variable(&self) -> bool {
+        matches!(self.value,
+            Some(StmtType::VariableSet(_) | StmtType::VariableSetDestruct(_)
+            | StmtType::ShorthandAdd(_) | StmtType::ShorthandSub(_) | StmtType::ShorthandMul(_)
+            | StmtType::ShorthandDiv(_) | StmtType::ShorthandModulo(_)))
+    }
+
     pub fn terminates_control_flow(&self) -> bool {
         match &self.value {
             Some(StmtType::Return(_)) => true,

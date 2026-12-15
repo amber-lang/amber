@@ -1,5 +1,5 @@
 use super::{handle_variable_reference, prevent_constant_mutation, variable_name_extensions};
-use crate::modules::prelude::*;
+use crate::modules::{SymbolName, prelude::*};
 use crate::modules::types::{Type, Typed};
 use crate::raw_fragment;
 use crate::translate::fragments::var_expr::{format_position, VarIndexValue};
@@ -9,8 +9,8 @@ use heraclitus_compiler::prelude::*;
 
 #[derive(Debug, Clone)]
 pub struct VariableSetDestruct {
-    names: Vec<String>,
-    expr: Box<Expr>,
+    names: Vec<SymbolName>,
+    pub expr: Box<Expr>,
     global_ids: Vec<Option<usize>>,
     is_refs: Vec<bool>,
     var_types: Vec<Type>,
@@ -36,7 +36,7 @@ impl SyntaxModule<ParserMetadata> for VariableSetDestruct {
         loop {
             let tok = meta.get_current_token();
             let name = variable(meta, variable_name_extensions())?;
-            self.names.push(name);
+            self.names.push(SymbolName::new(name));
             self.toks.push(tok);
 
             if token(meta, ",").is_err() {
@@ -77,20 +77,21 @@ impl TypeCheckModule for VariableSetDestruct {
             }
         };
 
-        for (name, tok) in self.names.iter().zip(self.toks.iter()) {
-            let variable = handle_variable_reference(meta, tok, name)?;
+        for (name, tok) in self.names.iter_mut().zip(self.toks.iter()) {
+            let variable = handle_variable_reference(meta, tok, &name.used)?;
+            name.clone_from(&variable.name);
             self.global_ids.push(variable.global_id);
             self.is_refs.push(variable.is_ref);
             self.var_types.push(variable.kind.clone());
 
-            prevent_constant_mutation(meta, tok, name, variable.is_const)?;
-            meta.mark_var_modified(name);
+            prevent_constant_mutation(meta, tok, &name.used, variable.is_const)?;
+            meta.mark_var_modified(&name.used);
 
             if let Type::Array(kind) = &variable.kind {
                 // Handle type inference for generic arrays or incompatible types
                 if **kind == Type::Generic {
                     let new_type = Type::array_of(inner_expr_type.clone());
-                    meta.update_var_type(name, new_type);
+                    meta.update_var_type(&name.used, new_type);
                     // We need to update our stored type as well to reflect the change
                     if let Some(last) = self.var_types.last_mut() {
                         *last = Type::array_of(inner_expr_type.clone());
@@ -121,44 +122,44 @@ impl TypeCheckModule for VariableSetDestruct {
 impl TranslateModule for VariableSetDestruct {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let expr = self.expr.translate(meta);
-        let mut fragments = vec![];
-
-        // Assign expression to temp array
-        let temp_array_name = format!("array_destruct_{}", meta.gen_value_id());
-        let assign_temp = VarStmtFragment::new(&temp_array_name, self.expr.get_type(), expr)
+        let temp_name = format!("array_destruct_{}", meta.gen_value_id());
+        let temp = VarStmtFragment::new(&temp_name, self.expr.get_type(), expr)
             .with_local(false)
             .with_optimization_when_unused(false);
-        fragments.push(assign_temp.clone().to_frag());
-
-        let inner_type = match self.expr.get_type() {
-            Type::Array(t) => *t,
-            _ => unreachable!("Type of expression is not an array in set destructuring"),
-        };
-
-        for (i, name) in self.names.iter().enumerate() {
-            let token = self.toks[i].clone().unwrap();
-            let var_position = PositionInfo::at_pos(
-                self.expr.get_position().path,
-                token.pos,
-                token.start,
-                token.word.chars().count(),
-            );
-            let position = format_position(Some(&var_position));
-
-            let assign_expr = VarExprFragment::from_stmt(&assign_temp)
-                .with_index_by_value(VarIndexValue::Index(raw_fragment!("{i}")))
-                .with_index_pos(position)
+        let mut statements = vec![temp.clone().to_frag()];
+        for index in 0..self.names.len() {
+            let element = VarExprFragment::from_stmt(&temp)
+                .with_index_by_value(VarIndexValue::Index(raw_fragment!("{index}")))
+                .with_index_pos(self.position_of(index))
                 .to_frag();
-
-            let assign_var = VarStmtFragment::new(name, inner_type.clone(), assign_expr)
-                .with_global_id(self.global_ids[i])
-                .with_ref(self.is_refs[i])
-                .to_frag();
-
-            fragments.push(assign_var);
+            statements.push(self.assign_variable_fragment(index, element));
         }
+        BlockFragment::new(statements, false).to_frag()
+    }
+}
 
-        BlockFragment::new(fragments, false).to_frag()
+impl VariableSetDestruct {
+    /// Assigns a value to the variable at the given index
+    fn assign_variable_fragment(&self, index: usize, value: FragmentKind) -> FragmentKind {
+        let Type::Array(inner_type) = self.expr.get_type() else {
+            unreachable!("Type of expression must be an array in set destruct")
+        };
+        VarStmtFragment::new(&self.names[index].declared, *inner_type, value)
+            .with_global_id(self.global_ids[index])
+            .with_ref(self.is_refs[index])
+            .to_frag()
+    }
+
+    /// Position of the variable at the given index, reported when its element is out of bounds
+    fn position_of(&self, index: usize) -> Option<String> {
+        let token = self.toks[index].as_ref().unwrap();
+        let position = PositionInfo::at_pos(
+            self.expr.get_position().path.as_deref(),
+            token.pos,
+            token.start,
+            token.word.chars().count(),
+        );
+        format_position(Some(&position))
     }
 }
 

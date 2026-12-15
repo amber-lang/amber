@@ -1,5 +1,5 @@
 extern crate test_generator;
-use crate::compiler::{AmberCompiler, CompilerOptions};
+use crate::compiler::{AmberCompiler, CompilerOptions, SourcePath};
 use heraclitus_compiler::prelude::Message;
 use itertools::Itertools;
 use pretty_assertions::assert_eq;
@@ -48,7 +48,7 @@ pub enum TestOutcomeTarget {
 
 pub fn eval_amber(code: &str) -> Result<(String, ExitStatus), Message> {
     let options = CompilerOptions::default();
-    let mut compiler = AmberCompiler::new(code.to_string(), None, options);
+    let mut compiler = AmberCompiler::new(code.to_string(), SourcePath::Stdin, options);
     compiler.test_eval()
 }
 
@@ -82,7 +82,7 @@ pub fn test_amber(code: &str, result: &str, target: TestOutcomeTarget) {
 
 pub fn compile_code<T: Into<String>>(code: T) -> String {
     let options = CompilerOptions::default();
-    let compiler = AmberCompiler::new(code.into(), None, options);
+    let compiler = AmberCompiler::new(code.into(), SourcePath::Stdin, options);
     let (_, code) = compiler.compile().unwrap();
     code
 }
@@ -242,5 +242,51 @@ not output
     #[should_panic(expected = "no block for target 'ksh'")]
     fn test_extract_targeted_output_missing_family_panics() {
         extract_targeted_output("// Output [bash]\n// 1\n", "ksh");
+    }
+
+    #[test]
+    fn test_type_has_generic() {
+        use crate::modules::types::Type;
+
+        assert!(Type::Generic.has_generic());
+        assert!(Type::array_of(Type::Generic).has_generic());
+        assert!(Type::Union(vec![Type::Int, Type::Generic]).has_generic());
+        assert!(!Type::Int.has_generic());
+        assert!(!Type::array_of(Type::Int).has_generic());
+        assert!(!Type::Union(vec![Type::Int, Type::Text]).has_generic());
+    }
+
+    #[test]
+    fn test_export_variable_with_explicit_type_compiles() {
+        for code in [
+            "pub const arr = [Int]",
+            "#[allow_public_mutable]\npub let arr = [Int]",
+            "pub const arr = [1, 2]",
+        ] {
+            let compiler =
+                AmberCompiler::new(code.to_string(), SourcePath::Stdin, CompilerOptions::default());
+            assert!(
+                compiler.compile().is_ok(),
+                "expected code to compile:\n{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_export_variable_with_generic_type_errors() {
+        for code in [
+            "pub const arr = []",
+            "#[allow_public_mutable]\npub let arr = []",
+        ] {
+            let compiler =
+                AmberCompiler::new(code.to_string(), SourcePath::Stdin, CompilerOptions::default());
+            let err = compiler
+                .compile()
+                .expect_err("expected generic export to fail");
+            assert_eq!(
+                err.message.as_deref(),
+                Some("Cannot export variable 'arr' with an unknown type")
+            );
+        }
     }
 }

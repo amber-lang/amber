@@ -1,6 +1,6 @@
 use crate::fragments;
 use crate::modules::command::modifier::CommandModifier;
-use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
@@ -14,7 +14,7 @@ use heraclitus_compiler::prelude::*;
 pub struct Lock {
     path: Option<Expr>,
     modifier: CommandModifier,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
 }
 
 impl SyntaxModule<ParserMetadata> for Lock {
@@ -24,7 +24,7 @@ impl SyntaxModule<ParserMetadata> for Lock {
         Lock {
             path: None,
             modifier: CommandModifier::new_expr(),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
         }
     }
 
@@ -63,17 +63,7 @@ impl SyntaxModule<ParserMetadata> for Lock {
                 self.path = Some(expr);
             }
 
-            if let Err(e) = syntax(meta, &mut self.failure_handler) {
-                match e {
-                    Failure::Quiet(pos) => {
-                        return error_pos!(meta, pos => {
-                            message: "The `lock` builtin can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                            comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                        });
-                    },
-                    _ => return Err(e)
-                }
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
             Ok(())
         })
     }
@@ -95,7 +85,6 @@ impl TypeCheckModule for Lock {
                 }
             }
 
-            self.failure_handler.typecheck(meta)?;
             Ok(())
         })
     }
@@ -156,7 +145,7 @@ impl TranslateModule for Lock {
         );
 
         BlockFragment::new(
-            vec![blocker.to_frag(), self.failure_handler.translate(meta)],
+            vec![blocker.to_frag(), self.propagation.translate(meta)],
             false,
         )
         .to_frag()

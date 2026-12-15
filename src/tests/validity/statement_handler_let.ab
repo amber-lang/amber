@@ -1,0 +1,52 @@
+// Output
+// fallback
+// 42
+// code 3
+// 1
+// empty [] []
+// fallback 5
+// destructured 3 4
+
+fun failing(): Int? {
+    fail 3
+}
+
+fun pair(ok: Bool): [Int]? {
+    if not ok {
+        fail 1
+    }
+    return [3, 4]
+}
+
+fun destruct_fallback(): Int {
+    // The variables are declared even when the destructuring is skipped
+    let [a, b] = pair(false) failed {
+        a = 5
+        b = 0
+    }
+    return a + b
+}
+
+main {
+    // The handler runs after the variable is written, so it can overwrite it
+    let text = $ exit 1 $ failed {
+        text = "fallback"
+    }
+    echo(text)
+    let number = failing() failed {
+        number = 42
+    }
+    echo(number)
+    let result = failing() failed(code) {
+        echo("code {code}")
+        result = 1
+    }
+    echo(result)
+    const [x, y] = pair(false) failed {
+        echo("empty [{x}] [{y}]")
+    }
+    echo("fallback {destruct_fallback()}")
+    const [c, d] = pair(true) succeeded {
+        echo("destructured {c} {d}")
+    }
+}

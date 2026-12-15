@@ -1,0 +1,223 @@
+pub mod check;
+
+use self::check::{resolve_arguments, resolve_function, resolve_variant};
+use super::core::signature::{FunctionDeclId, FunctionVariantId};
+use crate::fragments;
+use crate::modules::command::modifier::CommandModifier;
+use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
+use crate::modules::expression::expr::Expr;
+use crate::modules::{SymbolName, parse_comma_separated};
+use crate::modules::prelude::*;
+use crate::modules::types::{Type, Typed};
+use crate::modules::variable::variable_name_extensions;
+use crate::translate::fragments::function_call::FunctionCallFragment;
+use crate::translate::fragments::{return_variable_name, returned_value_variable_name};
+use heraclitus_compiler::prelude::*;
+use itertools::izip;
+
+#[derive(Debug, Clone)]
+pub struct FunctionCall {
+    name: SymbolName,
+    name_tok: Option<Token>,
+    args: Vec<Expr>,
+    refs: Vec<bool>,
+    return_type: Type,
+    variant_id: FunctionVariantId,
+    decl_id: FunctionDeclId,
+    line: usize,
+    col: usize,
+    propagation: FailurePropagation,
+    modifier: CommandModifier,
+    pub is_failable: bool,
+}
+
+impl Typed for FunctionCall {
+    fn get_type(&self) -> Type {
+        // TODO (performance): Copies the type on every call. Free once types are interned (see `Type`)
+        self.return_type.clone()
+    }
+}
+
+impl SyntaxModule<ParserMetadata> for FunctionCall {
+    syntax_name!("Function Call");
+
+    fn new() -> Self {
+        FunctionCall {
+            name: SymbolName::default(),
+            name_tok: None,
+            args: vec![],
+            refs: vec![],
+            return_type: Type::Null,
+            variant_id: FunctionVariantId::new(0),
+            decl_id: FunctionDeclId::new(0),
+            line: 0,
+            col: 0,
+            propagation: FailurePropagation::None,
+            modifier: CommandModifier::new_expr(),
+            is_failable: false,
+        }
+    }
+
+    fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        syntax(meta, &mut self.modifier)?;
+        self.modifier.use_modifiers(meta, |_this, meta| {
+            // Get the function name and store token for error reporting
+            let tok = meta.get_current_token();
+            if let Some(ref tok) = tok {
+                (self.line, self.col) = tok.pos;
+            }
+            self.name.used = variable(meta, variable_name_extensions())?;
+            self.name_tok = tok.clone();
+
+            // Parse arguments syntax
+            token(meta, "(")?;
+            self.args = parse_comma_separated(meta, ")", |meta| {
+                let mut arg = Expr::new();
+                syntax(meta, &mut arg)?;
+                Ok(arg)
+            })?;
+
+            self.propagation = FailurePropagation::parse_question_mark(meta)?;
+
+            Ok(())
+        })
+    }
+}
+
+impl TypeCheckModule for FunctionCall {
+    fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        self.modifier.use_modifiers(meta, |modifier, meta| {
+            // Type-check all arguments first
+            for arg in &mut self.args {
+                arg.typecheck(meta)?;
+            }
+
+            // Look up the function declaration (this requires typecheck phase context)
+            let signature = resolve_function(meta, self.name_tok.clone(), &self.name.used)?;
+            self.decl_id = signature.id;
+            // TODO (performance): Copies the function name. Free once names are interned (see `SymbolName`)
+            self.name.clone_from(&signature.name);
+
+            let expected_arg_count = signature.total_arity();
+            let actual_arg_count = self.args.len();
+            let optional_count = signature.optional_arity();
+
+            // Handle missing arguments by filling with optional defaults
+            if actual_arg_count < expected_arg_count {
+                // Check if we can compensate with optional arguments stored in the signature
+                if actual_arg_count >= expected_arg_count - optional_count {
+                    let defaults: Vec<_> = signature
+                        .defaults_after(actual_arg_count)
+                        .cloned()
+                        .collect();
+                    self.args.extend(defaults);
+                }
+            }
+
+            let args = resolve_arguments(meta, &signature, &mut self.args, self.name_tok.clone())?;
+            self.refs = signature.params.iter().map(|param| param.is_ref).collect();
+            let resolved = resolve_variant(meta, &signature, &args, self.name_tok.clone())?;
+            self.return_type = resolved.return_type;
+            self.variant_id = resolved.variant_id;
+
+            // Handle failable function logic
+            if modifier.is_trust && self.propagation.is_propagated() {
+                return error!(meta, self.name_tok.clone() => {
+                    message: "The '?' operator cannot be used with the 'trust' modifier because 'trust' ignores failure while '?' propagates it",
+                    comment: "You should use either 'trust' or '?' but not both"
+                });
+            }
+
+            self.is_failable = signature.is_failable;
+            if self.is_failable {
+                let pos = PositionInfo::from_token(meta, self.name_tok.clone());
+                self.propagation.check_handled(meta, pos, Some(&self.name.used))?;
+            } else if self.propagation != FailurePropagation::None && !meta.context.is_trust_ctx {
+                let message = Message::new_warn_at_token(meta, self.name_tok.clone())
+                    .message(format!("Function '{}' cannot fail", self.name.used))
+                    .comment("You can remove the failure handler block or '?' at the end");
+                meta.add_message(message);
+            }
+
+            Ok(())
+        })
+    }
+}
+
+impl TranslateModule for FunctionCall {
+    fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        meta.with_silenced(self.modifier.is_silent || meta.silenced, |meta| {
+            let silent = meta.gen_silent().to_frag();
+            let suppress = meta.gen_suppress().to_frag();
+            let args = izip!(&self.args, &self.refs)
+                .map(|(arg, is_ref)| {
+                    let fragment = arg.translate(meta);
+                    FunctionCallFragment::prepare_argument(
+                        meta,
+                        fragment,
+                        *is_ref,
+                        meta.target.shell
+                    )
+                }).collect();
+            let call = FunctionCallFragment::new(
+                &self.name.declared,
+                self.decl_id,
+                self.variant_id,
+                args,
+            );
+            let call_stmt = fragments!(call.to_frag(), silent, suppress);
+            meta.stmt_queue.push_back(call_stmt);
+        });
+        // Capture the status right after the call, before anything else resets `$?`
+        if self.is_failable {
+            let capture = FailureHandler::status_variable_stmt().to_frag();
+            meta.stmt_queue.push_back(capture);
+        }
+        let result = self.translate_return_value(meta);
+        // The handler goes after the return value is copied to the callsite variable,
+        // because a nested in handler call of the same function would overwrite the return variable
+        if self.is_failable {
+            let check = self.propagation.translate_check(meta);
+            meta.stmt_queue.push_back(check);
+        }
+        result
+    }
+}
+
+impl FunctionCall {
+    /// Copies the return value to a callsite variable and returns the expression reading it
+    fn translate_return_value(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        if self.return_type == Type::Null {
+            return fragments!("''");
+        }
+
+        // If it's a statement, the value is not used anyways
+        if !meta.expr_ctx {
+            return fragments!("''");
+        }
+
+        // Store the return value in a separate variable so that
+        // the value persists when this function is called
+        // twice or more in this expression
+        let return_var_name = return_variable_name(&self.name.declared, self.decl_id, self.variant_id);
+        let return_var_expr = VarExprFragment::new(&return_var_name, self.return_type.clone()).to_frag();
+
+        // Name of the callsite variable
+        let callsite_var_name = returned_value_variable_name(
+            &self.name.declared,
+            self.decl_id,
+            self.variant_id,
+            self.line,
+            self.col,
+        );
+        let callsite_var_stmt = VarStmtFragment::new(
+            &callsite_var_name,
+            self.return_type.clone(),
+            return_var_expr,
+        );
+        meta.push_ephemeral_variable(callsite_var_stmt).to_frag()
+    }
+}
+
+crate::impl_documentation_noop!(FunctionCall);

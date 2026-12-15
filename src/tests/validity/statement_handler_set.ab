@@ -1,0 +1,56 @@
+// Output
+// fallback
+// 7
+// succeeded with hello
+// kept initial
+// kept 1 2
+// succeeded with 3 4
+// unread failed 2
+
+fun failing(): Int? {
+    fail 1
+}
+
+fun pair(ok: Bool): [Int]? {
+    if not ok {
+        fail 1
+    }
+    return [3, 4]
+}
+
+main {
+    // Regression test for #1191: the handler must not be overwritten by the assignment
+    let text = "initial"
+    text = $ exit 1 $ failed {
+        text = "fallback"
+    }
+    echo(text)
+    let number = 0
+    number = failing() failed {
+        number = 7
+    }
+    echo(number)
+    let greeting = ""
+    greeting = $ echo "hello" $ succeeded {
+        echo("succeeded with {greeting}")
+    }
+    // A failed operation leaves the variable unchanged
+    let kept = "initial"
+    kept = $ exit 1 $ failed {
+        echo("kept {kept}")
+    }
+    let a = 1
+    let b = 2
+    [a, b] = pair(false) failed {
+        echo("kept {a} {b}")
+    }
+    [a, b] = pair(true) succeeded {
+        echo("succeeded with {a} {b}")
+    }
+    // The optimizer removes an assignment that is never read, which must
+    // neither leave an empty block nor reset the captured status
+    let unread = "initial"
+    unread = $ exit 2 $ failed(code) {
+        echo("unread failed {code}")
+    }
+}

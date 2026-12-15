@@ -2,13 +2,13 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{Data, DeriveInput, Error, Fields, Ident, Variant};
 
-/// Check if a variant has the `#[dispatch(translate_discard)]` attribute
-fn has_translate_discard(variant: &Variant) -> bool {
+/// Check if a variant has the `#[dispatch(<name>)]` attribute
+fn has_dispatch_attr(variant: &Variant, name: &str) -> bool {
     variant.attrs.iter().any(|attr| {
         attr.path().is_ident("dispatch")
             && attr
                 .parse_args::<Ident>()
-                .map(|ident| ident == "translate_discard")
+                .map(|ident| ident == name)
                 .unwrap_or(false)
     })
 }
@@ -53,13 +53,16 @@ fn generate_dispatch_inner(input: &DeriveInput) -> Result<TokenStream, Error> {
 
     let translate_arms = variants.iter().map(|v| {
         let name = &v.ident;
-        if has_translate_discard(v) {
+        if has_dispatch_attr(v, "translate_discard") {
             quote! {
                 #enum_name::#name(inner) => {
                     inner.translate(meta);
                     FragmentKind::Empty
                 }
             }
+        } else if has_dispatch_attr(v, "translate_handler") {
+            // The statement passes its failure handler directly, this arm runs without one
+            quote! { #enum_name::#name(inner) => inner.translate(meta, None) }
         } else {
             quote! { #enum_name::#name(inner) => inner.translate(meta) }
         }

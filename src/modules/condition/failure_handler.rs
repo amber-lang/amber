@@ -1,5 +1,8 @@
 use crate::modules::block::Block;
+use crate::modules::expression::expr::{Expr, ExprType};
+use crate::modules::expression::literal::status::STATUS_VARIABLE;
 use crate::modules::prelude::*;
+use crate::modules::statement::stmt::StmtType;
 use crate::modules::types::Type;
 use crate::modules::variable::variable_name_extensions;
 use crate::utils::context::{VariableDecl, VariableDeclWarn};
@@ -33,6 +36,9 @@ pub struct Succeeded;
 #[allow(dead_code)]
 pub struct Failed;
 
+/// Keywords that start a failure handler block
+const HANDLER_KEYWORDS: [&str; 3] = ["failed", "succeeded", "exited"];
+
 impl FailureType {
     pub fn to_string(&self) -> &'static str {
         match self {
@@ -45,12 +51,7 @@ impl FailureType {
 
 #[derive(Debug, Clone)]
 pub struct FailureHandler {
-    pub is_parsed: bool,
     pub failure_type: FailureType,
-    pub is_question_mark: bool,
-    error_position: Option<PositionInfo>,
-    function_name: Option<String>,
-    is_main: bool,
     block: Box<Block>,
     param_name: String,
     param_name_tok: Option<Token>,
@@ -58,13 +59,54 @@ pub struct FailureHandler {
 }
 
 impl FailureHandler {
-    pub fn set_position(&mut self, position: PositionInfo) {
-        self.error_position = Some(position);
+    /// Classify whether a given statement can be handled by this handler and if is failable
+    pub fn stmt_can_fail(value: &StmtType) -> Option<bool> {
+        if Self::stmt_is_failable_builtin(value) {
+            return Some(true);
+        }
+        match Self::value_expr(value)?.value.as_ref()? {
+            // Whether a function can fail is only known after typecheck
+            ExprType::FunctionCall(call) => Some(call.is_failable),
+            ExprType::Command(_) | ExprType::LinesInvocation(_) | ExprType::Ls(_) => Some(true),
+            _ => None,
+        }
     }
 
-    pub fn set_function_name(&mut self, name: String) {
-        self.function_name = Some(name);
+    /// Whether the statement is a command or a builtin that can fail
+    fn stmt_is_failable_builtin(value: &StmtType) -> bool {
+        matches!(
+            value,
+            StmtType::Command(_) | StmtType::Cd(_) | StmtType::Cp(_) | StmtType::Mv(_)
+            | StmtType::Rm(_) | StmtType::Touch(_) | StmtType::Sleep(_)
+            | StmtType::Lock(_) | StmtType::Await(_)
+        )
     }
+
+    /// Get an expression of statement type that can be handled
+    fn value_expr(value: &StmtType) -> Option<&Expr> {
+        let expr: &Expr = match value {
+            StmtType::Expr(expr) => expr,
+            StmtType::VariableInit(stmt) => &stmt.expr,
+            StmtType::VariableInitDestruct(stmt) => &stmt.expr,
+            StmtType::VariableSet(stmt) => &stmt.expr,
+            StmtType::VariableSetDestruct(stmt) => &stmt.expr,
+            StmtType::ShorthandAdd(stmt) => &stmt.expr,
+            StmtType::ShorthandSub(stmt) => &stmt.expr,
+            StmtType::ShorthandMul(stmt) => &stmt.expr,
+            StmtType::ShorthandDiv(stmt) => &stmt.expr,
+            StmtType::ShorthandModulo(stmt) => &stmt.expr,
+            StmtType::Return(stmt) => &stmt.expr,
+            _ => return None,
+        };
+        Some(expr)
+    }
+}
+
+/// Returns the handler block keyword at the current position without consuming it
+pub fn peek_handler_keyword(meta: &ParserMetadata) -> Option<String> {
+    meta.get_current_token()
+        .map(|tok| tok.word)
+        .filter(|word| HANDLER_KEYWORDS.contains(&word.as_str()))
 }
 
 impl SyntaxModule<ParserMetadata> for FailureHandler {
@@ -72,12 +114,7 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
 
     fn new() -> Self {
         FailureHandler {
-            is_parsed: false,
             failure_type: FailureType::Failed,
-            is_question_mark: false,
-            is_main: false,
-            function_name: None,
-            error_position: None,
             block: Box::new(Block::new().with_needs_noop().with_condition()),
             param_name: String::new(),
             param_name_tok: None,
@@ -86,139 +123,103 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
     }
 
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        let tok = meta.get_current_token();
+        let keyword = HANDLER_KEYWORDS
+            .iter()
+            .fold(None, |acc, keyword| {
+                acc.or_else(|| token(meta, keyword).ok().map(|_| *keyword))
+            });
 
-        // Check for ? operator first
-        if token(meta, "?").is_ok() {
-            if !meta.context.is_fun_ctx && !meta.context.is_main_ctx {
-                return error!(
-                    meta,
-                    tok,
-                    "The '?' operator can only be used in the main block or inside a function body"
-                );
-            }
-            self.is_question_mark = true;
-            self.failure_type = FailureType::Failed;
-        } else {
-            let keyword = ["failed", "succeeded", "exited"]
-                .iter()
-                .fold(None, |acc, keyword| {
-                    acc.or_else(|| token(meta, keyword).ok().map(|_| *keyword))
-                });
-
-            match keyword {
-                Some("failed") => {
+        match keyword {
+            Some("failed") => {
+                context!({
                     self.failure_type = FailureType::Failed;
-
                     // Check if there's a parameter in parentheses (only for failed)
                     if token(meta, "(").is_ok() {
-                        context!(
-                            {
-                                let param_tok = meta.get_current_token();
-
-                                // Check if we immediately hit a closing paren (empty parameter)
-                                if token(meta, ")").is_ok() {
-                                    let pos = PositionInfo::from_between_tokens(
-                                        meta,
-                                        param_tok,
-                                        meta.get_current_token(),
-                                    );
-                                    return error_pos!(meta, pos, "Parameter name cannot be empty");
-                                }
-
-                                self.param_name_tok = meta.get_current_token();
-                                self.param_name = variable(meta, variable_name_extensions())?;
-                                token(meta, ")")?;
-
-                                // Parse the block (scope and variable will be added in typecheck)
-                                syntax(meta, &mut *self.block)?;
-                                Ok(())
-                            },
-                            |pos| { error_pos!(meta, pos, "Failed to parse failed block") }
-                        )?;
+                        let param_tok = meta.get_current_token();
+                        // Check if we immediately hit a closing paren (empty parameter)
+                        if token(meta, ")").is_ok() {
+                            let pos = PositionInfo::from_between_tokens(
+                                meta,
+                                param_tok,
+                                meta.get_current_token(),
+                            );
+                            return error_pos!(meta, pos, "Parameter name cannot be empty");
+                        }
+                        self.param_name_tok = meta.get_current_token();
+                        self.param_name = variable(meta, variable_name_extensions())?;
+                        token(meta, ")")?;
+                        syntax(meta, &mut *self.block)
                     } else {
                         // No parameter, parse block normally
-                        syntax(meta, &mut *self.block)?;
+                        syntax(meta, &mut *self.block)
                     }
-                }
-                Some("succeeded") => {
-                    self.failure_type = FailureType::Succeeded;
-                    syntax(meta, &mut *self.block)?;
-                }
-                Some("exited") => {
-                    self.failure_type = FailureType::Exited;
+                }, |pos| { error_pos!(meta, pos, "Failed to parse failed block") })?
+            }
 
+            Some("succeeded") => {
+                context!({
+                    self.failure_type = FailureType::Succeeded;
+                    syntax(meta, &mut *self.block)
+                }, |pos| { error_pos!(meta, pos, "Failed to parse succeeded block") })?
+            }
+
+            Some("exited") => {
+                context!({
+                    self.failure_type = FailureType::Exited;
                     // Check if there's a parameter in parentheses (optional for exited)
                     if token(meta, "(").is_ok() {
-                        context!(
-                            {
-                                let param_tok = meta.get_current_token();
-
-                                // Check if we immediately hit a closing paren (empty parameter)
-                                if token(meta, ")").is_ok() {
-                                    let pos = PositionInfo::from_between_tokens(
-                                        meta,
-                                        param_tok,
-                                        meta.get_current_token(),
-                                    );
-                                    return error_pos!(meta, pos, "Parameter name cannot be empty");
-                                }
-
-                                self.param_name_tok = meta.get_current_token();
-                                self.param_name = variable(meta, variable_name_extensions())?;
-                                token(meta, ")")?;
-
-                                // Parse the block (scope and variable will be added in typecheck)
-                                syntax(meta, &mut *self.block)?;
-                                Ok(())
-                            },
-                            |pos| { error_pos!(meta, pos, "Failed to parse exited block") }
-                        )?;
+                        let param_tok = meta.get_current_token();
+                        // Check if we immediately hit a closing paren (empty parameter)
+                        if token(meta, ")").is_ok() {
+                            let pos = PositionInfo::from_between_tokens(
+                                meta,
+                                param_tok,
+                                meta.get_current_token(),
+                            );
+                            return error_pos!(meta, pos, "Parameter name cannot be empty");
+                        }
+                        self.param_name_tok = meta.get_current_token();
+                        self.param_name = variable(meta, variable_name_extensions())?;
+                        token(meta, ")")?;
+                        syntax(meta, &mut *self.block)
                     } else {
                         // No parameter, parse block normally
-                        syntax(meta, &mut *self.block)?;
+                        syntax(meta, &mut *self.block)
                     }
-                }
-                Some(keyword) => {
-                    unimplemented!("Keyword '{keyword}' is not yet implemented")
-                }
-                None => {
-                    if meta.context.is_trust_ctx {
-                        self.is_main = meta.context.is_main_ctx;
-                        self.is_parsed = true;
-                        return Ok(());
-                    } else {
-                        return Err(Failure::Quiet(PositionInfo::from_metadata(meta)));
-                    }
-                }
+                }, |pos| { error_pos!(meta, pos, "Failed to parse exited block") })?
             }
 
-            // Check for empty block once after parsing the appropriate variant
-            if self.block.is_empty() {
-                let message = Message::new_warn_at_token(meta, meta.get_current_token())
-                    .message(format!("Empty {} block", self.failure_type.to_string()))
-                    .comment(
-                        "You should use 'trust' modifier to run commands without handling errors",
-                    );
-                meta.add_message(message);
+            Some(keyword) => {
+                unimplemented!("Keyword '{keyword}' is not yet implemented")
             }
-
-            if let Some(keyword) = keyword {
-                let next_tok = meta.get_current_token();
-                let next_word = token_by(meta, |word| {
-                    ["failed", "succeeded", "exited"].contains(&word.as_str())
-                });
-                if let Ok(word) = next_word {
-                    return error!(meta, next_tok => {
-                        message: format!("Cannot use both '{keyword}' and '{word}' blocks for the same command"),
-                        comment: format!("Use either '{keyword}' to handle both success and failure, 'failed' or 'succeeded' blocks, but not both")
-                    });
-                }
+            None => {
+                return Err(Failure::Quiet(PositionInfo::from_metadata(meta)));
             }
         }
 
-        self.is_main = meta.context.is_main_ctx;
-        self.is_parsed = true;
+        // Check for empty block once after parsing the appropriate variant
+        if self.block.is_empty() {
+            let message = Message::new_warn_at_token(meta, meta.get_current_token())
+                .message(format!("Empty {} block", self.failure_type.to_string()))
+                .comment(
+                    "You should use 'trust' modifier to run commands without handling errors",
+                );
+            meta.add_message(message);
+        }
+
+        if let Some(keyword) = keyword {
+            let next_tok = meta.get_current_token();
+            let next_word = token_by(meta, |word| {
+                HANDLER_KEYWORDS.contains(&word.as_str())
+            });
+            if let Ok(word) = next_word {
+                return error!(meta, next_tok => {
+                    message: format!("Cannot use both '{keyword}' and '{word}' blocks for the same command"),
+                    comment: format!("Use either '{keyword}' to handle both success and failure, 'failed' or 'succeeded' blocks, but not both")
+                });
+            }
+        }
+
         Ok(())
     }
 }
@@ -243,157 +244,81 @@ impl TypeCheckModule for FailureHandler {
     }
 }
 
-impl TranslateModule for FailureHandler {
-    fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        self.translate_with_status(meta, true)
-    }
-}
-
 impl FailureHandler {
-    /// Returns only the `if` check without the `__status=$?` capture.
-    /// Callers that combine the command with `&& __status=0 || __status=$?`
-    /// on the same line should use this instead of [`translate`](TranslateModule::translate).
-    pub fn translate_check_only(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        self.translate_with_status(meta, false)
+    /// Creates a `__status=$?` variable statement fragment
+    pub fn status_variable_stmt() -> VarStmtFragment {
+        VarStmtFragment::new(STATUS_VARIABLE, Type::Int, fragments!("$?"))
     }
 
-    fn translate_with_status(&self, meta: &mut TranslateMetadata, include_status: bool) -> FragmentKind {
-        if !self.is_parsed {
-            return FragmentKind::Empty;
-        }
+    /// Appends `&& __status=0 || __status=$?` to the command, so that the
+    /// status is captured on the same line. This solves the following ShellCheck issues:
+    /// - SC2164: Use a guard in case if `cd` command fails
+    /// - SC2320: Exit status code refers to `echo` or `printf`
+    pub fn translate_inline_capture(command: FragmentKind) -> FragmentKind {
+        let status_suffix = raw_fragment!("&& {STATUS_VARIABLE}=0 || {STATUS_VARIABLE}=$?");
+        ListFragment::new(vec![command, status_suffix])
+            .with_spaces()
+            .to_frag()
+    }
 
-        let is_expr_ctx = meta.expr_ctx;
-        meta.expr_ctx = false;
-        let block = self.block.translate(meta);
-        meta.expr_ctx = is_expr_ctx;
-        // the condition of '$?' clears the status code thus we need to store it in a variable
-        let status_variable_stmt = VarStmtFragment::new("__status", Type::Int, fragments!("$?"));
-        let status_variable_expr = VarExprFragment::from_stmt(&status_variable_stmt);
-        let status_capture = if include_status {
-            status_variable_stmt.to_frag()
-        } else {
-            FragmentKind::Empty
+    /// Runs the code only when the handled operation has succeeded
+    pub fn translate_on_success(value: FragmentKind) -> FragmentKind {
+        let status = VarExprFragment::new(STATUS_VARIABLE, Type::Int).to_frag();
+        BlockFragment::new(vec![
+            fragments!("if [ ", status, " = 0 ]; then"),
+            BlockFragment::new(vec![value], true)
+                .with_condition(true)
+                .with_needs_noop(true)
+                .to_frag(),
+            fragments!("fi"),
+        ], false).to_frag()
+    }
+
+    /// Returns only the code that reacts to the captured status variable
+    /// It is empty when there is nothing to run
+    pub fn translate_check(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        let block = meta.with_expr_ctx(false, |meta| {
+            self.block.translate(meta)
+        });
+
+        // The status is already captured by the caller, here we only read it
+        let status = VarExprFragment::new(STATUS_VARIABLE, Type::Int);
+
+        // Handle empty block
+        match &block {
+            FragmentKind::Empty => {
+                return FragmentKind::Empty
+            },
+            FragmentKind::Block(block) if block.statements.is_empty() => {
+                return FragmentKind::Empty
+            },
+            _ => {},
         };
 
-        if self.is_question_mark {
-            // Set default return value if failure happened in a function
-            let clear_return = if !self.is_main {
-                let fun_meta = meta
-                    .fun_meta
-                    .as_ref()
-                    .expect("Function name and return type not set");
-                let stmt = VarStmtFragment::new(
-                    &fun_meta.mangled_name(),
-                    fun_meta.get_type(),
-                    fun_meta.default_return(),
-                );
-                stmt.to_frag()
-            } else {
-                FragmentKind::Empty
-            };
-            let ret = if self.is_main { "exit" } else { "return" };
-            let ret = fragments!(
-                raw_fragment!("{ret} "),
-                status_variable_expr.clone().to_frag()
-            );
-            return BlockFragment::new(
-                vec![
-                    status_capture,
-                    fragments!("if [ ", status_variable_expr.to_frag(), " != 0 ]; then"),
-                    BlockFragment::new(vec![clear_return, ret], true).to_frag(),
-                    fragments!("fi"),
-                ],
-                false,
-            )
-            .to_frag();
-        }
+        // If a parameter name is provided, assign the status to it
+        let param_assignment = if self.param_name.is_empty() {
+            FragmentKind::Empty
+        } else {
+            VarStmtFragment::new(&self.param_name, Type::Int, status.clone().to_frag())
+                .with_global_id(self.param_global_id)
+                .to_frag()
+        };
 
-        match &block {
-            FragmentKind::Empty => status_capture,
-            FragmentKind::Block(block) if block.statements.is_empty() => {
-                status_capture
-            }
-            _ => {
-                match self.failure_type {
-                    FailureType::Failed => {
-                        // If a parameter name is provided, assign the status to it
-                        if !self.param_name.is_empty() {
-                            let param_assignment = VarStmtFragment::new(
-                                &self.param_name,
-                                Type::Int,
-                                status_variable_expr.clone().to_frag(),
-                            )
-                            .with_global_id(self.param_global_id);
-
-                            BlockFragment::new(
-                                vec![
-                                    status_capture,
-                                    fragments!(
-                                        "if [ ",
-                                        status_variable_expr.to_frag(),
-                                        " != 0 ]; then"
-                                    ),
-                                    param_assignment.to_frag(),
-                                    block,
-                                    fragments!("fi"),
-                                ],
-                                false,
-                            )
-                            .to_frag()
-                        } else {
-                            BlockFragment::new(
-                                vec![
-                                    status_capture,
-                                    fragments!(
-                                        "if [ ",
-                                        status_variable_expr.to_frag(),
-                                        " != 0 ]; then"
-                                    ),
-                                    block,
-                                    fragments!("fi"),
-                                ],
-                                false,
-                            )
-                            .to_frag()
-                        }
-                    }
-                    FailureType::Succeeded => BlockFragment::new(
-                        vec![
-                            status_capture,
-                            fragments!("if [ ", status_variable_expr.to_frag(), " = 0 ]; then"),
-                            block,
-                            fragments!("fi"),
-                        ],
-                        false,
-                    )
-                    .to_frag(),
-                    FailureType::Exited => {
-                        // Exited always runs, regardless of exit code
-                        // If a parameter name is provided, assign the status to it
-                        if !self.param_name.is_empty() {
-                            let param_assignment = VarStmtFragment::new(
-                                &self.param_name,
-                                Type::Int,
-                                status_variable_expr.clone().to_frag(),
-                            )
-                            .with_global_id(self.param_global_id);
-
-                            BlockFragment::new(
-                                vec![
-                                    status_capture,
-                                    param_assignment.to_frag(),
-                                    block,
-                                ],
-                                false,
-                            )
-                            .to_frag()
-                        } else {
-                            BlockFragment::new(vec![status_capture, block], false)
-                                .to_frag()
-                        }
-                    }
-                }
-            }
-        }
+        let statements = match self.failure_type {
+            FailureType::Failed => vec![
+                fragments!("if [ ", status.to_frag(), " != 0 ]; then"),
+                param_assignment,
+                block,
+                fragments!("fi"),
+            ],
+            FailureType::Succeeded => vec![
+                fragments!("if [ ", status.to_frag(), " = 0 ]; then"),
+                block,
+                fragments!("fi"),
+            ],
+            // Exited always runs, regardless of exit code
+            FailureType::Exited => vec![param_assignment, block],
+        };
+        BlockFragment::new(statements, false).to_frag()
     }
 }

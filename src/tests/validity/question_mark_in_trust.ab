@@ -1,0 +1,16 @@
+// Output
+// trusted ok
+// propagated 1
+
+fun inner(): Null? {
+    trust {
+        $ false $
+        echo("trusted ok")
+        $ false $?
+        echo("SHOULD NOT RUN")
+    }
+}
+
+inner() failed(code) {
+    echo("propagated {code}")
+}

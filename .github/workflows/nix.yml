@@ -17,11 +17,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+          submodules: recursive
+      - uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
         with:
           packages: bc
           version: 1.0
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: Check Nix flake
         run: nix flake check --all-systems
       - name: Build in Nix shell
@@ -34,4 +35,4 @@ jobs:
           ./result/bin/amber --version
 
           # Ensure that the `bc` command is correctly provided
-          echo "\$which bc && bc --version\$ failed { echo \"Failed to run basic calculator\" exit(1) }" | ./result/bin/amber -
+          echo "\$which bc && bc --version\$ failed { echo(\"Failed to run basic calculator\"); exit(1) }" | ./result/bin/amber -

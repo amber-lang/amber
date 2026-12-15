@@ -1,51 +1,28 @@
 use super::context::Context;
-use crate::modules::{block::Block, types::Type};
+use crate::modules::block::Block;
+use crate::modules::function::core::signature::{
+    FunctionDeclId, FunctionVariant, FunctionVariantId,
+};
 use std::collections::HashMap;
 
-/// Only references inherit constness. By-value parameters own a mutable copy.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct VariantArg {
-    pub kind: Type,
-    pub const_ref: bool,
-}
-
-impl VariantArg {
-    pub fn by_type(kind: Type) -> Self {
-        Self {
-            kind,
-            const_ref: false,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-/// This is a compiled function instance
-pub struct FunctionInstance {
-    pub variant_id: usize,
-    pub args: Vec<VariantArg>,
-    pub args_global_ids: Vec<Option<usize>>,
-    pub returns: Type,
-    pub block: Block,
-}
-
 #[derive(Debug)]
-/// This is a cached data representing a function
+/// Everything the compiler remembers about one declared function.
 pub struct FunctionCacheEntry {
-    next_variant_id: usize,
-    /// The monomorphic variants of the function
-    pub instances: Vec<FunctionInstance>,
+    /// The monomorphic variants produced by call sites so far, indexed by variant id
+    /// A variant is None if it's still being typechecked
+    pub variants: Vec<Option<FunctionVariant>>,
     /// The context that preserves the function's scope
     pub context: Context,
-    /// The block of the function
+    /// The pristine declaration body, used as the template for each new variant
     pub block: Block,
     /// Whether the first-pass typecheck with declared types has already been done
     pub first_pass_done: bool,
 }
 
 #[derive(Debug, Default)]
-// This is a map of all generated functions based on their invocations
+// This is a map of all generated functions based on their calls
 pub struct FunctionCache {
-    pub funs: HashMap<usize, FunctionCacheEntry>,
+    pub funs: HashMap<FunctionDeclId, FunctionCacheEntry>,
 }
 
 impl FunctionCache {
@@ -54,12 +31,11 @@ impl FunctionCache {
     }
 
     /// Adds a new function declaration to the cache
-    pub fn add_declaration(&mut self, id: usize, context: Context, block: Block) {
+    pub fn add_declaration(&mut self, id: FunctionDeclId, context: Context, block: Block) {
         self.funs.insert(
             id,
             FunctionCacheEntry {
-                next_variant_id: 0,
-                instances: Vec::new(),
+                variants: Vec::new(),
                 context,
                 block,
                 first_pass_done: false,
@@ -67,46 +43,69 @@ impl FunctionCache {
         );
     }
 
-    // Recursive calls can finish a different specialization before their caller.
-    pub fn reserve_variant_id(&mut self, id: usize) -> usize {
-        let entry = self.funs.get_mut(&id).expect("Function not found in cache");
-        let variant_id = entry.next_variant_id;
-        entry.next_variant_id += 1;
-        variant_id
+    /// Claims the next variant id of a function declaration before its variant is typechecked.
+    pub fn reserve_variant_id(&mut self, id: FunctionDeclId) -> Option<FunctionVariantId> {
+        let entry = self.funs.get_mut(&id)?;
+        entry.variants.push(None);
+        Some(FunctionVariantId::new(entry.variants.len() - 1))
     }
 
-    pub fn add_instance(&mut self, id: usize, fun: FunctionInstance) {
-        let entry = self.funs.get_mut(&id).expect("Function not found in cache");
-        entry.instances.push(fun);
+    /// Stores a typechecked variant in the slot it reserved.
+    pub fn insert_reserved_variant(
+        &mut self,
+        id: FunctionDeclId,
+        fun: FunctionVariant,
+    ) -> Option<FunctionVariantId> {
+        let entry = self.funs.get_mut(&id)?;
+        let variant_id = fun.id;
+        let slot = entry
+            .variants
+            .get_mut(variant_id.as_usize())
+            .expect("Function variant id was never reserved");
+        *slot = Some(fun);
+        Some(variant_id)
     }
 
-    /// Gets all the function instances of a function declaration
-    pub fn get_instances_cloned(&self, id: usize) -> Option<Vec<FunctionInstance>> {
-        self.funs.get(&id).map(|f| f.instances.clone())
+    /// Gets the typechecked variants of a function declaration, in id order
+    pub fn get_variants(
+        &self,
+        id: FunctionDeclId,
+    ) -> Option<impl Iterator<Item = &FunctionVariant>> {
+        self.funs.get(&id).map(|f| f.variants.iter().flatten())
     }
 
-    /// Gets all the function instances of a function declaration as a reference
-    pub fn get_instances(&self, id: usize) -> Option<&Vec<FunctionInstance>> {
-        self.funs.get(&id).map(|f| &f.instances)
+    /// Moves the variants of a function declaration out of the cache, in id order
+    pub fn take_variants(&mut self, id: FunctionDeclId) -> Vec<Option<FunctionVariant>> {
+        self.funs
+            .get_mut(&id)
+            .map(|entry| std::mem::take(&mut entry.variants))
+            .unwrap_or_default()
     }
 
-    /// Gets the context of a function declaration
-    pub fn get_context(&self, id: usize) -> Option<&Context> {
+    /// Puts back the variants previously moved out
+    pub fn restore_variants(&mut self, id: FunctionDeclId, variants: Vec<Option<FunctionVariant>>) {
+        if let Some(entry) = self.funs.get_mut(&id) {
+            entry.variants = variants;
+        }
+    }
+
+    /// Gets function declaration's context
+    pub fn get_context(&self, id: FunctionDeclId) -> Option<&Context> {
         self.funs.get(&id).map(|f| &f.context)
     }
 
     /// Gets the block of a function declaration
-    pub fn get_block(&self, id: usize) -> Option<&Block> {
+    pub fn get_block(&self, id: FunctionDeclId) -> Option<&Block> {
         self.funs.get(&id).map(|f| &f.block)
     }
 
     /// Checks if the first-pass typecheck has been done for a function
-    pub fn is_first_pass_done(&self, id: usize) -> bool {
+    pub fn is_first_pass_done(&self, id: FunctionDeclId) -> bool {
         self.funs.get(&id).is_some_and(|f| f.first_pass_done)
     }
 
     /// Marks the first-pass typecheck as done for a function
-    pub fn set_first_pass_done(&mut self, id: usize) {
+    pub fn set_first_pass_done(&mut self, id: FunctionDeclId) {
         if let Some(entry) = self.funs.get_mut(&id) {
             entry.first_pass_done = true;
         }
