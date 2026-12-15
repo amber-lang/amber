@@ -422,11 +422,9 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
         }
         FragmentKind::VarStmt(var_stmt) => {
             if should_optimize_var_stmt(var_stmt) {
-                meta.with_is_var_rhs_ctx(true, |meta| -> Result<(), ()> {
+                meta.with_is_var_rhs_ctx(true, |meta| {
                     find_unused_variables(&var_stmt.value, meta);
-                    Ok(())
-                })
-                .unwrap();
+                });
                 let dependencies = std::mem::take(&mut meta.dependent_variables);
                 let name = var_stmt.get_name();
                 // A global assigned in a function is always kept, so the
