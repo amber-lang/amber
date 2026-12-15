@@ -445,11 +445,16 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
             }
         }
         FragmentKind::VarExpr(var_expr) => {
+            // A function can be called anywhere, so a global read inside of
+            // it may observe any write to that global
+            let name = var_expr.get_name();
+            if meta.in_function && meta.outer_variables.contains(&name) {
+                meta.used_variables.insert(name.clone());
+            }
             if meta.is_var_rhs_ctx {
-                meta.dependent_variables.push(var_expr.get_name());
+                meta.dependent_variables.push(name);
             } else {
-                meta.symbols
-                    .push_back(SymbolType::Expression(var_expr.get_name()));
+                meta.symbols.push_back(SymbolType::Expression(name));
             }
             if let Some(index) = &var_expr.index {
                 match index.as_ref() {
