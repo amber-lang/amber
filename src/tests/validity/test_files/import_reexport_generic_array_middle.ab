@@ -1,4 +1,4 @@
-// Re-exports a mutable generic array under an alias and infers its element type
+// Re-exports a mutable typed array under an alias
 pub import { arr as values } from "./import_alias_generic_array_source.ab"
 
 values += [1]

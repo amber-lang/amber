@@ -5,6 +5,7 @@ use super::core::signature::{FunctionDeclId, FunctionVariantId};
 use crate::fragments;
 use crate::modules::command::modifier::CommandModifier;
 use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::{Expr, ExprType};
 use crate::modules::{SymbolName, parse_comma_separated};
 use crate::modules::prelude::*;
@@ -26,9 +27,9 @@ pub struct FunctionCall {
     decl_id: FunctionDeclId,
     line: usize,
     col: usize,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
     modifier: CommandModifier,
-    is_failable: bool,
+    pub is_failable: bool,
 }
 
 impl Typed for FunctionCall {
@@ -56,7 +57,7 @@ impl SyntaxModule<ParserMetadata> for FunctionCall {
             decl_id: FunctionDeclId::new(0),
             line: 0,
             col: 0,
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
             modifier: CommandModifier::new_expr(),
             is_failable: false,
         }
@@ -72,7 +73,6 @@ impl SyntaxModule<ParserMetadata> for FunctionCall {
             }
             self.name.used = variable(meta, variable_name_extensions())?;
             self.name_tok = tok.clone();
-            self.failure_handler.set_function_name(self.name.used.clone());
 
             // Parse arguments syntax
             token(meta, "(")?;
@@ -82,18 +82,7 @@ impl SyntaxModule<ParserMetadata> for FunctionCall {
                 Ok(arg)
             })?;
 
-            // Store position for later error reporting
-            self.failure_handler
-                .set_position(PositionInfo::from_between_tokens(
-                    meta,
-                    tok.clone(),
-                    meta.get_current_token(),
-                ));
-
-            // Parse the failed block if exists
-            if let Err(Failure::Loud(msg)) = syntax(meta, &mut self.failure_handler) {
-                return Err(Failure::Loud(msg));
-            }
+            self.propagation = FailurePropagation::parse_question_mark(meta)?;
 
             Ok(())
         })
@@ -164,7 +153,7 @@ impl TypeCheckModule for FunctionCall {
             }
 
             // Handle failable function logic
-            if modifier.is_trust && self.failure_handler.is_question_mark {
+            if modifier.is_trust && self.propagation.is_propagated() {
                 return error!(meta, self.name_tok.clone() => {
                     message: "The '?' operator cannot be used with the 'trust' modifier because 'trust' ignores failure while '?' propagates it",
                     comment: "You should use either 'trust' or '?' but not both"
@@ -173,14 +162,9 @@ impl TypeCheckModule for FunctionCall {
 
             self.is_failable = signature.is_failable;
             if self.is_failable {
-                if !self.failure_handler.is_parsed && !meta.context.is_trust_ctx {
-                    return error!(meta, self.name_tok.clone() => {
-                        message: format!("Function '{}' can potentially fail but is left unhandled.", self.name.used),
-                        comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both"
-                    });
-                }
-                self.failure_handler.typecheck(meta)?;
-            } else if self.failure_handler.is_parsed && !meta.context.is_trust_ctx {
+                let pos = PositionInfo::from_token(meta, self.name_tok.clone());
+                self.propagation.check_handled(meta, pos, Some(&self.name.used))?;
+            } else if self.propagation != FailurePropagation::None && !meta.context.is_trust_ctx {
                 let message = Message::new_warn_at_token(meta, self.name_tok.clone())
                     .message(format!("Function '{}' cannot fail", self.name.used))
                     .comment("You can remove the failure handler block or '?' at the end");
@@ -216,17 +200,16 @@ impl TranslateModule for FunctionCall {
             let call_stmt = fragments!(call.to_frag(), silent, suppress);
             meta.stmt_queue.push_back(call_stmt);
         });
-        let has_handler = self.is_failable && self.failure_handler.is_parsed;
         // Capture the status right after the call, before anything else resets `$?`
-        if has_handler {
+        if self.is_failable {
             let capture = FailureHandler::status_variable_stmt().to_frag();
             meta.stmt_queue.push_back(capture);
         }
         let result = self.translate_return_value(meta);
         // The handler goes after the return value is copied to the callsite variable,
         // because a nested in handler call of the same function would overwrite the return variable
-        if has_handler {
-            let check = self.failure_handler.translate_check(meta);
+        if self.is_failable {
+            let check = self.propagation.translate_check(meta);
             meta.stmt_queue.push_back(check);
         }
         result

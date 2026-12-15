@@ -1,5 +1,5 @@
 // Output
-// The command can potentially fail. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.
+// This expression can potentially fail but is left unhandled
 
 echo($ echo "Hello, this will not fail" $)
 echo($ echo "This is my first amber command" $)

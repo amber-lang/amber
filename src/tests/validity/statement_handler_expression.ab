@@ -1,0 +1,16 @@
+// Output
+// command failed with 2
+// function failed with 4
+
+fun failing() {
+    fail 4
+}
+
+main {
+    $ sh -c "exit 2" $ failed(code) {
+        echo("command failed with {code}")
+    }
+    failing() failed(code) {
+        echo("function failed with {code}")
+    }
+}

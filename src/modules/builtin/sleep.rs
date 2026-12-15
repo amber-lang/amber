@@ -1,6 +1,6 @@
 use crate::fragments;
 use crate::modules::command::modifier::CommandModifier;
-use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::Expr;
 
 use crate::modules::prelude::*;
@@ -17,7 +17,7 @@ use heraclitus_compiler::prelude::*;
 pub struct Sleep {
     value: Expr,
     modifier: CommandModifier,
-    failure_handler: FailureHandler,
+    propagation: FailurePropagation,
 }
 
 impl SyntaxModule<ParserMetadata> for Sleep {
@@ -27,7 +27,7 @@ impl SyntaxModule<ParserMetadata> for Sleep {
         Sleep {
             value: Expr::new(),
             modifier: CommandModifier::new_expr(),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
         }
     }
 
@@ -39,17 +39,7 @@ impl SyntaxModule<ParserMetadata> for Sleep {
             syntax(meta, &mut self.value)?;
             token(meta, ")")?;
 
-            if let Err(e) = syntax(meta, &mut self.failure_handler) {
-                match e {
-                    Failure::Quiet(pos) => {
-                        return error_pos!(meta, pos => {
-                            message: "The `sleep` builtin can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                            comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                        });
-                    }
-                    _ => return Err(e),
-                }
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
             Ok(())
         })
     }
@@ -67,7 +57,6 @@ impl TypeCheckModule for Sleep {
                     comment: format!("Given type: {}, expected type: {} or {}", time_type, Type::Int, Type::Num)
                 });
             }
-            self.failure_handler.typecheck(meta)?;
             Ok(())
         })
     }
@@ -83,7 +72,7 @@ impl TranslateModule for Sleep {
         let position = format_position(self.value.position.as_ref());
         let location = position.as_deref().unwrap_or("unknown");
 
-        let handler = self.failure_handler.translate(meta);
+        let handler = self.propagation.translate(meta);
         let silent = meta.with_silenced(self.modifier.is_silent || meta.silenced, |meta| {
             meta.gen_silent().to_frag()
         });
