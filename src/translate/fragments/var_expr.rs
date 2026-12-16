@@ -288,10 +288,13 @@ impl VarExprFragment {
             }
             ShellType::Zsh => {
                 if self.is_ref {
-                    if self.is_declared {
-                        self.render_deref_variable(meta, prefix, &name, &suffix)
+                    // use the reference expansion flag `(P)` directly
+
+                    // prevent unnecessary nested expansions
+                    if prefix.is_empty() && suffix.is_empty() {
+                        format!("{quote}{dollar}{{(P){name}{suffix}}}{quote}")
                     } else {
-                        format!("{quote}{dollar}{{(P){name}}}{quote}")
+                        format!("{quote}{dollar}{{{prefix}{dollar}{{(P){name}}}{suffix}}}{quote}")
                     }
                 } else if self.is_math_var && !self.is_length && index_is_none {
                     name.to_string()
@@ -303,8 +306,9 @@ impl VarExprFragment {
                 let is_array = self.kind.is_array();
                 // we only need dereference if:
                 // - variable is a reference or an array
+                // - array length is requested
                 // - variable is iterator (unquoted for word splitting) but an array reference
-                if (is_array || self.is_ref) && self.is_quoted || self.is_ref && is_array {
+                if (is_array || self.is_ref) && (self.is_quoted || self.is_length) || self.is_array_ref {
                     // length-related logic is also included in render_deref_variable() for convenience
                     self.render_deref_variable(meta, prefix, &name, &suffix)
                 } else {
@@ -452,10 +456,6 @@ impl VarExprFragment {
 
                     // it's cheaper for 'render_deref_variable()' to handle length logic, 
                     // as it requires '__build_array_to_string' to get array's length
-                    
-                    // due to how len() generates getter statement and how it's achieved in other shells,
-                    // there is no way to write array length to ephemeral "__length" variable
-                    // and hence why we have to point to the "__array_length" variable directly
                     if self.is_length {
                         format!("{quote}{dollar}{{__array_length}}{quote}")
                     } else {
@@ -473,8 +473,8 @@ impl VarExprFragment {
                     }
                 }
             }
-            _ if is_array => format!("{quote}{arr_open}{dollar}{{{var_name}[@]}}{arr_close}{quote}"),
-            _ => format!("{quote}{dollar}{{{var_name}}}{quote}")
+            _ if is_array => format!("{quote}{arr_open}{dollar}{{{prefix}{var_name}[@]}}{arr_close}{quote}"),
+            _ => format!("{quote}{dollar}{{{prefix}{var_name}{suffix}}}{quote}")
         }
 
     }

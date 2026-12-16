@@ -38,7 +38,6 @@ impl Default for VarStmtFragment {
             is_local: false,
             is_array_ref: false,
             is_declared: true,
-            //with_array_reconstruct: true,
             optimize_unused: true,
             operator: "=".to_string(),
             value: Box::new(FragmentKind::Empty),
@@ -180,8 +179,13 @@ impl VarStmtFragment {
                     
                     // generate a string containing space-separated indexes
                     let result = (0..=curr_index).map(|i| i.to_string()).collect::<Vec<_>>().join(" ");
-                    assignment_parts.push(meta.gen_indent());
 
+                    // we also write the length in case it's an anonymous array,
+                    // because then we can't use `__array_to_string`
+                    assignment_parts.push(meta.gen_indent());
+                    assignment_parts.push(format!("__array_length={}\n", curr_index + 1));
+
+                    assignment_parts.push(meta.gen_indent());
                     format!("{quotes}{result}{quotes}")
                 } else {
                     meta.eval_ctx = meta.eval_ctx && !matches!(self.kind, Type::Num);
