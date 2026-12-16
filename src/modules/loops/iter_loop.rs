@@ -183,7 +183,7 @@ impl TranslateModule for IterLoop {
                     raw_fragment!("done <\"${fifo_var}\""),
                     raw_fragment!("wait ${pid_var}"),
                     raw_fragment!("rm -f \"${fifo_var}\""),
-                    lines.failure_handler.translate(meta),
+                    lines.propagation.translate(meta),
                 ],
                 false,
             )

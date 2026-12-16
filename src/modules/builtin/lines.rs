@@ -1,5 +1,5 @@
 use crate::modules::command::modifier::CommandModifier;
-use crate::modules::condition::failure_handler::FailureHandler;
+use crate::modules::condition::failure_propagation::FailurePropagation;
 use crate::modules::expression::expr::Expr;
 
 use crate::modules::prelude::*;
@@ -15,7 +15,7 @@ use heraclitus_compiler::prelude::*;
 pub struct LinesInvocation {
     pub path: Box<Option<Expr>>,
     pub modifier: CommandModifier,
-    pub failure_handler: FailureHandler,
+    pub propagation: FailurePropagation,
 }
 
 impl Typed for LinesInvocation {
@@ -31,7 +31,7 @@ impl SyntaxModule<ParserMetadata> for LinesInvocation {
         LinesInvocation {
             path: Box::new(None),
             modifier: CommandModifier::new_expr(),
-            failure_handler: FailureHandler::new(),
+            propagation: FailurePropagation::None,
         }
     }
 
@@ -45,17 +45,7 @@ impl SyntaxModule<ParserMetadata> for LinesInvocation {
             token(meta, ")")?;
             *self.path = Some(path);
 
-            if let Err(e) = syntax(meta, &mut self.failure_handler) {
-                match e {
-                    Failure::Quiet(pos) => {
-                        return error_pos!(meta, pos => {
-                            message: "The `lines` command can fail and requires explicit failure handling. Use '?', 'failed', 'succeeded', or 'exited' to manage its result.",
-                            comment: "You can use '?' to propagate failure, 'failed' block to handle failure, 'succeeded' block to handle success, 'exited' block to handle both, or 'trust' modifier to ignore results"
-                        });
-                    }
-                    _ => return Err(e),
-                }
-            }
+            self.propagation = FailurePropagation::parse(meta)?;
             Ok(())
         })
     }
@@ -74,7 +64,6 @@ impl TypeCheckModule for LinesInvocation {
                     let pos = path.get_position();
                     return error_pos!(meta, pos, msg);
                 }
-                self.failure_handler.typecheck(meta)?;
                 Ok(())
             } else {
                 unreachable!()
@@ -96,7 +85,7 @@ impl TranslateModule for LinesInvocation {
             VarStmtFragment::new("__array", Type::array_of(Type::Text), FragmentKind::Empty)
                 .with_global_id(id);
         let var_expr = meta.push_ephemeral_variable(var_stmt);
-        let handler = self.failure_handler.translate(meta);
+        let handler = self.propagation.translate(meta);
 
         let has_sudo = self.modifier.is_sudo || meta.sudoed;
         let sudo_prefix = meta.with_sudoed(has_sudo, |meta| meta.gen_sudo_prefix().to_frag());
