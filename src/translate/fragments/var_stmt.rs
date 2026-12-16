@@ -130,7 +130,7 @@ impl VarStmtFragment {
             let quotes = meta.gen_quote();
             let dollar = meta.gen_dollar();
             if self.operator == "+=" {
-                // when appending, we have to manually get the last index, increment it and then write the value to that index
+                // when appending to array, we have to manually get the last index, increment it and then write the value to that index
                 if self.kind.is_array() {
                     meta.eval_ctx = true;
                     value = self.value.with_quotes(false).to_string(meta);

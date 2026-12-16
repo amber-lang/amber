@@ -413,25 +413,25 @@ impl VarExprFragment {
                 ShellType::Ksh | ShellType::Ash => ()
             }
         }
+
+       let var_name = format!("{name}_deref");
+
         match meta.target.shell {
             ShellType::BashLegacy if suffix.starts_with("[") => {
-                let deref_array = format!("{name}_deref");
                 if self.with_array_reconstruct {
                     let deref_array_value = ["\\${", "${", name, "}[@]}"].concat();
                     meta.stmt_queue.push_back(
                         raw_fragment!(
-                            "eval \"local {deref_array}=(\\\"{deref_array_value}\\\")\""
+                            "eval \"local {var_name}=(\\\"{deref_array_value}\\\")\""
                         )
                     );
                 }
-                format!("{quote}{dollar}{{{prefix}{deref_array}{suffix}}}{quote}")
+                format!("{quote}{dollar}{{{prefix}{var_name}{suffix}}}{quote}")
             }
             ShellType::Ash => {
-                let var_name = format!("{name}_deref");
-
-                if self.kind.is_array() {
-                    if self.with_array_reconstruct {
-                        // if the array is a reference to another array, we pass its value (containing the reference variable name)
+                if self.kind.is_array() || self.is_array_ref {
+                    if self.with_array_reconstruct || !self.is_declared {
+                        // if the variable is a reference to another array, we pass its value (containing the reference variable name)
                         let reconstruct_helper = if self.is_ref {
                             raw_fragment!("__build_array_to_string \"${{{name}}}\"")
                         } else if self.is_array_ref {
@@ -473,15 +473,8 @@ impl VarExprFragment {
                     }
                 }
             }
-            _ => {
-                let var_name = format!("{name}_deref");
-                
-                if is_array {
-                    format!("{quote}{arr_open}{dollar}{{{var_name}[@]}}{arr_close}{quote}")
-                } else {
-                    format!("{quote}{dollar}{{{var_name}}}{quote}")
-                }
-            }
+            _ if is_array => format!("{quote}{arr_open}{dollar}{{{var_name}[@]}}{arr_close}{quote}"),
+            _ => format!("{quote}{dollar}{{{var_name}}}{quote}")
         }
 
     }
