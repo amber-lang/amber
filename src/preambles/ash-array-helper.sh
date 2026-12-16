@@ -21,4 +21,5 @@ __build_array_to_string() {
             __generated_array_string=\"${__generated_array_string:-}${__quotes}\$${__arr}_${__arr_index}${__quotes} \"
         ";
     done
+    __generated_array_string="${__generated_array_string% }"
 }
