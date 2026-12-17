@@ -1,0 +1,26 @@
+// Output
+// 42
+// 43
+// 42
+// 42
+
+import { VALUE } from "src/tests/validity/test_files/import_public_variable_source.ab"
+
+fun show(ref x) {
+    echo(x)
+}
+
+fun forward(ref x) {
+    show(x)
+}
+
+fun increment_copy(x) {
+    x += 1
+    show(x)
+}
+
+forward(VALUE)
+increment_copy(VALUE)
+let writable = VALUE
+forward(writable)
+forward(VALUE)

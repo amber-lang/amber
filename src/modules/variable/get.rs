@@ -10,6 +10,7 @@ pub struct VariableGet {
     kind: Type,
     global_id: Option<usize>,
     is_ref: bool,
+    pub is_const: bool,
     tok: Option<Token>,
 }
 
@@ -28,6 +29,7 @@ impl SyntaxModule<ParserMetadata> for VariableGet {
             kind: Type::Null,
             global_id: None,
             is_ref: false,
+            is_const: false,
             tok: None,
         }
     }
@@ -45,6 +47,7 @@ impl TypeCheckModule for VariableGet {
         self.global_id = variable.global_id;
         self.name.clone_from(&variable.name);
         self.is_ref = variable.is_ref;
+        self.is_const = variable.is_const;
         self.kind = variable.kind.clone();
         Ok(())
     }

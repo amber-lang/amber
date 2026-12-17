@@ -1,0 +1,13 @@
+// Output
+// Cannot reassign constant 'lhs'
+
+fun update(ref lhs: Int, ref rhs: Int, again: Bool): Null {
+    lhs += 1
+    if again {
+        update(rhs, lhs, false)
+    }
+}
+
+let writable = 1
+const fixed = 2
+update(writable, fixed, true)
