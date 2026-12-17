@@ -1,0 +1,13 @@
+// Output
+// Cannot reassign constant 'items'
+
+fun replace(ref items) {
+    items[0] = 9
+}
+
+fun forward(ref values) {
+    replace(values)
+}
+
+const numbers = [1, 2]
+forward(numbers)

@@ -95,13 +95,13 @@ impl TypeCheckModule for Nameof {
             Some(fun_decl) => {
                 // Check if the function is strictly typed
                 self.validate_strict_typing(meta, &fun_decl)?;
-                let args_types: Vec<Type> = fun_decl.param_types();
+                let args = fun_decl.declared_args();
                 // Fetch a function variant which matches all the param types
                 let fun_variant = meta
                     .fun_cache
                     .get_variants(fun_decl.id)
                     .unwrap()
-                    .find(|fun| fun.param_types == args_types);
+                    .find(|fun| fun.args == args);
 
                 // Check if the function variant is already compiled
                 let variant_id = match fun_variant {
@@ -109,7 +109,7 @@ impl TypeCheckModule for Nameof {
                     None => {
                         // Compile the function on demand to get the variant ID
                         let persistence = Persistence::from_meta(meta);
-                        Monomorphizer::new(meta, &fun_decl, &args_types, self.token.clone())
+                        Monomorphizer::new(meta, &fun_decl, &args, self.token.clone())
                             .run(persistence)?
                             .variant_id
                     }

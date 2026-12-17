@@ -1,6 +1,6 @@
 //! Amber's functions are monomorphised.
 //! Monomorphization is turning declared function into one concrete variant
-//! based on argument types provided on the call site. Because function parameters
+//! based on argument types and reference constness at the call site. Because function parameters
 //! can be generic (or accept a set of types), Amber generates as many function declaration
 //! variants as many they were used in the code to preserve the correct type resolution in shell script.
 
@@ -8,7 +8,7 @@ use crate::compiler::SourcePath;
 use crate::modules::block::Block;
 use ordinal::ToOrdinal as _;
 use crate::modules::function::core::signature::{
-    FunctionParam, FunctionSignature, FunctionVariant, FunctionVariantId,
+    FunctionParam, FunctionSignature, FunctionVariant, FunctionVariantId, VariantArg,
 };
 use crate::modules::typecheck::TypeCheckModule;
 use crate::modules::types::Type;
@@ -44,7 +44,7 @@ impl Persistence {
 pub struct Monomorphizer<'a> {
     meta: &'a mut ParserMetadata,
     signature: &'a FunctionSignature,
-    arg_types: &'a [Type],
+    args: &'a [VariantArg],
     fun_call_tok: Option<Token>,
 }
 
@@ -52,13 +52,13 @@ impl<'a> Monomorphizer<'a> {
     pub fn new(
         meta: &'a mut ParserMetadata,
         signature: &'a FunctionSignature,
-        arg_types: &'a [Type],
+        args: &'a [VariantArg],
         fun_call_tok: Option<Token>,
     ) -> Self {
         Monomorphizer {
             meta,
             signature,
-            arg_types,
+            args,
             fun_call_tok,
         }
     }
@@ -124,7 +124,7 @@ impl<'a> Monomorphizer<'a> {
                 let monomorph = FunctionVariant {
                     // Recursive calls in the body already point at this reserved id
                     id: variant,
-                    param_types: self.arg_types.to_vec(),
+                    args: self.args.to_vec(),
                     param_global_ids: global_ids,
                     returns: returns.clone(),
                     body: block,
@@ -141,10 +141,10 @@ impl<'a> Monomorphizer<'a> {
     }
 
     fn check_arity(&mut self) -> Result<(), Failure> {
-        if self.signature.total_arity() == self.arg_types.len() {
+        if self.signature.total_arity() == self.args.len() {
             return Ok(());
         }
-        let message = arity_mismatch(self.signature, self.arg_types.len());
+        let message = arity_mismatch(self.signature, self.args.len());
         error!(self.meta, self.fun_call_tok.clone(), message)
     }
 
@@ -154,10 +154,10 @@ impl<'a> Monomorphizer<'a> {
             return Ok(());
         }
         for (index, (param, given)) in
-            izip!(self.signature.params.iter(), self.arg_types.iter()).enumerate()
+            izip!(self.signature.params.iter(), self.args.iter()).enumerate()
         {
-            if !given.is_allowed_in(&param.kind) {
-                let message = argument_type_mismatch(self.signature, index, param, given);
+            if !given.kind.is_allowed_in(&param.kind) {
+                let message = argument_type_mismatch(self.signature, index, param, &given.kind);
                 return error!(self.meta, self.fun_call_tok.clone(), message);
             }
         }
@@ -168,7 +168,7 @@ impl<'a> Monomorphizer<'a> {
     fn get_variant_reserved(&self) -> Option<FunctionVariantId> {
         self.meta
             .fun_variants_in_typecheck
-            .get(&(self.signature.id, self.arg_types.to_vec()))
+            .get(&(self.signature.id, self.args.to_vec()))
             .copied()
     }
 
@@ -197,7 +197,7 @@ impl<'a> Monomorphizer<'a> {
         };
         self.meta
             .fun_variants_in_typecheck
-            .insert((self.signature.id, self.arg_types.to_vec()), variant);
+            .insert((self.signature.id, self.args.to_vec()), variant);
         variant
     }
 
@@ -205,7 +205,7 @@ impl<'a> Monomorphizer<'a> {
     fn release_variant(&mut self) {
         self.meta
             .fun_variants_in_typecheck
-            .remove(&(self.signature.id, self.arg_types.to_vec()));
+            .remove(&(self.signature.id, self.args.to_vec()));
     }
 
     /// Add all declared functions after the original function was declared,
@@ -248,7 +248,7 @@ impl<'a> Monomorphizer<'a> {
         // It's is to avoid duplicate warning messages
         let should_suppress = self.meta.fun_cache.is_first_pass_done(self.signature.id);
         let signature = self.signature;
-        let arg_types = self.arg_types;
+        let args = self.args;
         let mut global_ids = Vec::with_capacity(signature.params.len());
 
         self.meta.with_suppress_warnings(should_suppress, |meta| {
@@ -266,8 +266,9 @@ impl<'a> Monomorphizer<'a> {
                         .unwrap()
                         .add_fun(own_signature);
 
-                    for (kind, param) in izip!(arg_types, &signature.params) {
-                        let var = VariableDecl::new(param.name.clone(), kind.clone())
+                    for (arg, param) in izip!(args, &signature.params) {
+                        let var = VariableDecl::new(param.name.clone(), arg.kind.clone())
+                            .with_const(arg.const_ref)
                             .with_warn(VariableDeclWarn::from_token(
                                 meta,
                                 self.fun_call_tok.clone(),

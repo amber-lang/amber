@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use crate::compiler::{AmberCompiler, CompilerOptions, SourcePath};
 use crate::modules::block::Block;
 use crate::modules::function::core::signature::{
-    FunctionDeclId, FunctionSignature, FunctionVariant, FunctionVariantId,
+    FunctionDeclId, FunctionSignature, FunctionVariant, FunctionVariantId, VariantArg,
 };
 use crate::modules::types::Type;
 use crate::utils::context::{Context, ScopeUnit, VariableDecl};
@@ -33,7 +33,7 @@ pub struct ParserMetadata {
     /// Show standard library usage in documentation
     pub doc_usage: bool,
     /// List of function variants that are currently being typechecked in Monomorphiser
-    pub fun_variants_in_typecheck: HashMap<(FunctionDeclId, Vec<Type>), FunctionVariantId>,
+    pub fun_variants_in_typecheck: HashMap<(FunctionDeclId, Vec<VariantArg>), FunctionVariantId>,
     /// List of test names found in the file
     pub test_names: Vec<String>,
     /// Stack of narrowed types for control flow analysis

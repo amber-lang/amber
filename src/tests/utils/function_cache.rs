@@ -26,7 +26,7 @@ mod function_cache_tests {
     fn variant(id: FunctionVariantId) -> FunctionVariant {
         FunctionVariant {
             id,
-            param_types: vec![],
+            args: vec![],
             param_global_ids: vec![],
             returns: Type::Null,
             body: Block::new(),
