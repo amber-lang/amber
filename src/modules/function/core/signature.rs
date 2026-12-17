@@ -142,8 +142,12 @@ impl FunctionSignature {
         found_generic && found_typed
     }
 
-    pub fn param_types(&self) -> Vec<Type> {
-        self.params.iter().map(|param| param.kind.clone()).collect()
+    /// Warm-up and nameof have no caller bindings to supply constness.
+    pub fn declared_args(&self) -> Vec<VariantArg> {
+        self.params
+            .iter()
+            .map(|param| VariantArg::by_type(param.kind.clone()))
+            .collect()
     }
 
     /// Returns default values for arguments that weren't provided
@@ -154,6 +158,22 @@ impl FunctionSignature {
             .iter()
             .filter_map(|param| param.default.as_ref())
             .skip(already_given)
+    }
+}
+
+/// Only references inherit constness. By-value parameters own a mutable copy.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct VariantArg {
+    pub kind: Type,
+    pub const_ref: bool,
+}
+
+impl VariantArg {
+    pub fn by_type(kind: Type) -> Self {
+        Self {
+            kind,
+            const_ref: false,
+        }
     }
 }
 
@@ -180,7 +200,7 @@ impl FunctionVariantParam {
 #[derive(Clone, Debug)]
 pub struct FunctionVariant {
     pub id: FunctionVariantId,
-    pub param_types: Vec<Type>,
+    pub args: Vec<VariantArg>,
     pub param_global_ids: Vec<Option<usize>>,
     pub returns: Type,
     pub body: Block,

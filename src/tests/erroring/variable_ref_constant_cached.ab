@@ -1,0 +1,11 @@
+// Output
+// Cannot reassign constant 'target'
+
+fun copy(ref target, ref source) {
+    target = source
+}
+
+let writable = 1
+const fixed = 2
+copy(writable, fixed)
+copy(fixed, writable)

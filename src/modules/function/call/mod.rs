@@ -1,12 +1,12 @@
 pub mod check;
 
-use self::check::{resolve_function, resolve_variant, validate_ref_arguments};
+use self::check::{resolve_arguments, resolve_function, resolve_variant};
 use super::core::signature::{FunctionDeclId, FunctionVariantId};
 use crate::fragments;
 use crate::modules::command::modifier::CommandModifier;
 use crate::modules::condition::failure_handler::FailureHandler;
 use crate::modules::condition::failure_propagation::FailurePropagation;
-use crate::modules::expression::expr::{Expr, ExprType};
+use crate::modules::expression::expr::Expr;
 use crate::modules::{SymbolName, parse_comma_separated};
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
@@ -37,10 +37,6 @@ impl Typed for FunctionCall {
         // TODO (performance): Copies the type on every call. Free once types are interned (see `Type`)
         self.return_type.clone()
     }
-}
-
-fn is_var(expr: &Expr) -> bool {
-    matches!(&expr.value, Some(ExprType::VariableGet(_)))
 }
 
 impl SyntaxModule<ParserMetadata> for FunctionCall {
@@ -119,38 +115,11 @@ impl TypeCheckModule for FunctionCall {
                 }
             }
 
-            // Check for type inference on reference arguments
-            for (arg, param) in izip!(&mut self.args, &signature.params) {
-                if param.is_ref {
-                    // Handle array type inference
-                    if let (Type::Array(inner), Type::Array(expected_inner)) = (arg.get_type(), &param.kind) {
-                        if *inner == Type::Generic && **expected_inner != Type::Generic {
-                            if let Some(ExprType::VariableGet(var)) = &arg.value {
-                                meta.update_var_type(&var.name.used, Type::array_of(*expected_inner.clone()));
-                                arg.kind = Type::array_of(*expected_inner.clone());
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Validate arguments and get function variant
-            let arg_is_variable = self.args.iter().map(is_var).collect::<Vec<bool>>();
+            let args = resolve_arguments(meta, &signature, &mut self.args, self.name_tok.clone())?;
             self.refs = signature.params.iter().map(|param| param.is_ref).collect();
-            validate_ref_arguments(meta, &signature, &arg_is_variable, self.name_tok.clone())?;
-            let types = self.args.iter().map(Expr::get_type).collect::<Vec<Type>>();
-            let resolved = resolve_variant(meta, &signature, &types, self.name_tok.clone())?;
+            let resolved = resolve_variant(meta, &signature, &args, self.name_tok.clone())?;
             self.return_type = resolved.return_type;
             self.variant_id = resolved.variant_id;
-
-            // Mark variables passed as reference as modified and used
-            for (arg, is_ref) in izip!(self.args.iter(), self.refs.iter()) {
-                if *is_ref {
-                    if let Some(ExprType::VariableGet(var)) = &arg.value {
-                        meta.mark_var_modified(&var.name.used);
-                    }
-                }
-            }
 
             // Handle failable function logic
             if modifier.is_trust && self.propagation.is_propagated() {

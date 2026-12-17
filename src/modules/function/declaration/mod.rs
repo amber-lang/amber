@@ -205,8 +205,8 @@ impl TranslateModule for FunctionDeclaration {
                 });
 
                 // Document in code function variant's signature
-                let argument_types = izip!(self.params.iter(), variant.param_types.iter())
-                    .map(|(param, ty)| format!("{}: {}", param.name, ty))
+                let argument_types = izip!(self.params.iter(), variant.args.iter())
+                    .map(|(param, ty)| format!("{}: {}", param.name, ty.kind))
                     .join(", ");
                 result.push(raw_fragment!("# {}({argument_types})", self.name));
 
@@ -214,7 +214,7 @@ impl TranslateModule for FunctionDeclaration {
                 let params = izip!(
                     &self.params,
                     &variant.param_global_ids,
-                    &variant.param_types
+                    variant.args.iter().map(|arg| &arg.kind)
                 )
                 .map(FunctionVariantParam::from_tuple)
                 .collect::<Vec<_>>();
