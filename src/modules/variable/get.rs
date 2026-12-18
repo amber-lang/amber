@@ -55,7 +55,6 @@ impl TypeCheckModule for VariableGet {
             meta.mark_var_reconstruct(&self.name.used, false);
         }
         self.is_const = variable.is_const;
-        self.kind = variable.kind.clone();
         Ok(())
     }
 }
