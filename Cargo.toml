@@ -26,6 +26,7 @@ build = "build.rs"
 
 [dependencies]
 amber-meta = { path = "meta" }
+bitflags = "2.9.1"
 chrono = "0.4.38"
 clap = { version = "4.5.20", features = ["derive"] }
 clap_complete = "4.5.36"

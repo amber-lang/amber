@@ -17,6 +17,7 @@ version = "0.6.0-alpha"
 dependencies = [
  "amber-meta",
  "assert_cmd",
+ "bitflags",
  "build-helper",
  "built",
  "chrono",
