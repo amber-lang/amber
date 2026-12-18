@@ -1,0 +1,38 @@
+// Output [bash]
+// 0:alpha
+// 3:delta
+// 0:alpha
+// 3:delta
+// Output [ksh]
+// 0:alpha
+// 3:delta
+// 0:alpha
+// 3:delta
+// Output [zsh]
+// 0:alpha
+// 2:
+// 3:delta
+// 0:alpha
+// 2:
+// 3:delta
+
+fun show(ref items: [Text]): Null {
+    for index, item in items {
+        if index == 1 {
+            continue
+        }
+        echo("{index}:{item}")
+    }
+}
+
+let items = ["alpha", "beta"]
+items[3] = "delta"
+show(items)
+for index, item in items {
+    if index == 1 {
+        continue
+    }
+    echo("{index}:{item}")
+    items[3] = "changed"
+    items += ["added"]
+}

@@ -11,6 +11,7 @@ pub struct VariableGet {
     global_id: Option<usize>,
     is_ref: bool,
     needs_array_reconstruct: bool,
+    pub is_const: bool,
     tok: Option<Token>,
 }
 
@@ -30,6 +31,7 @@ impl SyntaxModule<ParserMetadata> for VariableGet {
             global_id: None,
             is_ref: false,
             needs_array_reconstruct: false,
+            is_const: false,
             tok: None,
         }
     }
@@ -52,6 +54,8 @@ impl TypeCheckModule for VariableGet {
             self.needs_array_reconstruct = variable.needs_array_reconstruct;
             meta.mark_var_reconstruct(&self.name.used, false);
         }
+        self.is_const = variable.is_const;
+        self.kind = variable.kind.clone();
         Ok(())
     }
 }

@@ -29,6 +29,7 @@ pub enum VarRenderType {
     NameOf,
     BashRef,
     BashValue,
+    ArrayKeys,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -330,7 +331,9 @@ impl VarExprFragment {
 
     // Get variable prefix ${PREFIX-varname-suffix}
     fn get_variable_prefix(&self) -> &'static str {
-        if self.is_length {
+        if self.render_type == VarRenderType::ArrayKeys {
+            "!"
+        } else if self.is_length {
             "#"
         } else {
             ""
@@ -484,7 +487,7 @@ impl FragmentRenderable for VarExprFragment {
         match self.render_type {
             VarRenderType::NameOf => self.get_name(),
             VarRenderType::BashRef => self.render_variable_reference(meta),
-            VarRenderType::BashValue => self.render_variable_value(meta),
+            VarRenderType::BashValue | VarRenderType::ArrayKeys => self.render_variable_value(meta),
         }
     }
 

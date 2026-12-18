@@ -1,5 +1,5 @@
 use crate::modules::expression::expr::Expr;
-use crate::modules::function::core::signature::{FunctionDeclId, FunctionParam, FunctionSignature};
+use crate::modules::function::core::signature::{FunctionDeclId, FunctionParam, FunctionSignature, VariantArg};
 use crate::modules::types::Type;
 use crate::modules::SymbolName;
 use heraclitus_compiler::prelude::SyntaxModule;
@@ -58,12 +58,15 @@ mod signature_tests {
     }
 
     #[test]
-    fn test_param_types_preserve_order() {
+    fn test_declared_args_preserve_order() {
         let sig = signature(vec![
             FunctionParam::new("x".to_string(), Type::Int),
             FunctionParam::new("y".to_string(), Type::Text),
         ]);
-        assert_eq!(sig.param_types(), vec![Type::Int, Type::Text]);
+        assert_eq!(
+            sig.declared_args(),
+            vec![VariantArg::by_type(Type::Int), VariantArg::by_type(Type::Text)]
+        );
     }
 
     #[test]

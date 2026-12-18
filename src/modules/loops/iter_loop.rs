@@ -9,10 +9,12 @@ use crate::modules::prelude::{FragmentKind, RawFragment};
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
 use crate::translate::fragments::get_variable_name;
+use crate::translate::fragments::var_expr::VarIndexValue;
 use crate::translate::module::TranslateModule;
 use crate::utils::ShellType;
 use crate::utils::context::{Context, VariableDecl, VariableDeclWarn};
 use crate::utils::metadata::{ParserMetadata, TranslateMetadata};
+use crate::utils::ShellType;
 use crate::{fragments, raw_fragment};
 
 #[derive(Debug, Clone, amber_meta::AutoKeyword)]
@@ -175,6 +177,15 @@ impl TranslateModule for IterLoop {
                     "; do"
                 )
             
+            None => match (&self.iter_index, self.iter_expr.translate(meta)) {
+                (Some(index), FragmentKind::VarExpr(array))
+                    if matches!(self.iter_expr.value, Some(ExprType::VariableGet(_))) =>
+                {
+                    let index = get_variable_name(index, self.iter_index_global_id);
+                    return self.translate_indexed_array(meta, array, &index, &iter_name_str);
+                }
+                (_, values) => fragments!("for ", iter_name, " in ", values, "; do"),
+            },
         };
 
         let for_loop_suffix = match iter_lines {
@@ -263,6 +274,52 @@ impl TypeCheckModule for IterLoop {
 }
 
 impl IterLoop {
+    fn translate_indexed_array(
+        &self,
+        meta: &mut TranslateMetadata,
+        array: VarExprFragment,
+        index: &str,
+        item: &str,
+    ) -> FragmentKind {
+        let id = meta.gen_value_id();
+        let pos = format!("__AMBER_POS_{id}");
+        let local = meta.fun_frag_sig.is_some();
+        let mut statements = vec![if local {
+            raw_fragment!("typeset {index} {item} {pos}=0")
+        } else {
+            raw_fragment!("{pos}=0")
+        }];
+
+        // The shell snapshots values when entering the for loop. Snapshot keys in
+        // the same order and advance before the body so continue cannot skip it.
+        let next_index = if matches!(meta.target.shell, ShellType::Zsh) {
+            // Under emulate ksh, Zsh arrays are dense and zero-based.
+            raw_fragment!("$(({pos}++))")
+        } else {
+            let keys = VarStmtFragment::new(
+                &format!("AMBER_KEYS_{id}"),
+                Type::array_of(Type::Int),
+                array
+                    .clone()
+                    .with_render_type(VarRenderType::ArrayKeys)
+                    .to_frag(),
+            )
+            .with_local(local);
+            let key = VarExprFragment::from_stmt(&keys)
+                .with_index_by_value(VarIndexValue::Index(raw_fragment!("{pos}++")));
+            statements.push(keys.to_frag());
+            key.to_frag()
+        };
+        let indent = TranslateMetadata::single_indent();
+        statements.extend([
+            fragments!(raw_fragment!("for {item} in "), array.to_frag(), "; do"),
+            fragments!(raw_fragment!("{indent}{index}="), next_index),
+            self.block.translate(meta),
+            fragments!("done"),
+        ]);
+        BlockFragment::new(statements, false).to_frag()
+    }
+
     fn iterates_lines(&self) -> Option<LinesInvocation> {
         if let Some(ExprType::LinesInvocation(value)) = &self.iter_expr.value {
             Some(value.clone())
