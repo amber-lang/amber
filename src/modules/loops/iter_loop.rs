@@ -14,7 +14,6 @@ use crate::translate::module::TranslateModule;
 use crate::utils::ShellType;
 use crate::utils::context::{Context, VariableDecl, VariableDeclWarn};
 use crate::utils::metadata::{ParserMetadata, TranslateMetadata};
-use crate::utils::ShellType;
 use crate::{fragments, raw_fragment};
 
 #[derive(Debug, Clone, amber_meta::AutoKeyword)]
@@ -169,14 +168,6 @@ impl TranslateModule for IterLoop {
                     "; do"
                 )
             }
-            None => fragments!(
-                    "for ",
-                    iter_name,
-                    " in ",
-                    self.iter_expr.translate(meta),
-                    "; do"
-                )
-            
             None => match (&self.iter_index, self.iter_expr.translate(meta)) {
                 (Some(index), FragmentKind::VarExpr(array))
                     if matches!(self.iter_expr.value, Some(ExprType::VariableGet(_))) =>

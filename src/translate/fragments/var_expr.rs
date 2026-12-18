@@ -424,7 +424,8 @@ impl VarExprFragment {
        let var_name = format!("{name}_deref");
 
         match meta.target.shell {
-            ShellType::BashLegacy if suffix.starts_with("[") => {
+            ShellType::BashLegacy if suffix.starts_with("[") && 
+                self.render_type != VarRenderType::ArrayKeys => {
                 if self.with_array_reconstruct {
                     let deref_array_value = ["\\${", "${", name, "}[@]}"].concat();
                     meta.stmt_queue.push_back(
