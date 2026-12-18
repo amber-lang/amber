@@ -122,6 +122,7 @@ impl VarStmtFragment {
         let is_running_command = self.value.is_running_command();
         let mut assignment_parts = vec![];
         let is_eval = meta.eval_ctx;
+        let is_array = self.kind.is_array();
         let mut value = String::new();
         if matches!(meta.target.shell, ShellType::Ash) {
             let var_name = self.render_variable_name(meta);
@@ -130,7 +131,7 @@ impl VarStmtFragment {
             let dollar = meta.gen_dollar();
             if self.operator == "+=" {
                 // when appending to array, we have to manually get the last index, increment it and then write the value to that index
-                if self.kind.is_array() {
+                if is_array {
                     meta.eval_ctx = true;
                     value = self.value.with_quotes(false).to_string(meta);
                     meta.eval_ctx = is_eval;
@@ -166,19 +167,24 @@ impl VarStmtFragment {
                 let value = if let FragmentKind::List(array_keys) = *self.value {
                     let mut curr_index = -1;
                     let indent = meta.gen_indent();
-
+                    let mut array_string: Vec<String> = vec![];
                     assignment_parts.push(String::from("\n"));
                     
                     // render statement for each element
                     array_keys.values.iter().for_each(|element| {
+                        let element = element.clone().with_quotes(false).to_string(meta);
                         curr_index += 1;
                         assignment_parts.push(
-                            format!("{indent}{var_name}_{curr_index}={}\n", element.clone().to_string(meta))
+                            format!("{indent}{var_name}_{curr_index}=\"{element}\"\n")
                         );
+                        array_string.push(element);
                     });
                     
                     // generate a string containing space-separated indexes
                     let result = (0..=curr_index).map(|i| i.to_string()).collect::<Vec<_>>().join(" ");
+
+                    assignment_parts.push(meta.gen_indent());
+                    assignment_parts.push(format!("{var_name}_deref=\"{}\"\n", array_string.join(" ")));
 
                     // we also write the length in case it's an anonymous array,
                     // because then we can't use `__array_to_string`
@@ -189,7 +195,23 @@ impl VarStmtFragment {
                     format!("{quotes}{result}{quotes}")
                 } else {
                     meta.eval_ctx = meta.eval_ctx && !matches!(self.kind, Type::Num);
-                    self.value.to_string(meta)
+                    if is_array && !self.is_ref {
+                        if let FragmentKind::VarExpr(var) = *self.value {
+                            value = var
+                            .with_array_reconstruct(false)
+                            .with_ref(false)
+                            .to_string(meta);
+                        }
+                        meta.stmt_queue.push_back(
+                            raw_fragment!("{var_name}={value}\n")
+                        );
+                        VarExprFragment::new(&var_name, self.kind)
+                            .with_array_reconstruct(true)
+                            .with_array_ref(true)
+                            .to_string(meta)
+                    } else {
+                        self.value.to_string(meta)
+                    }
                 };
                 meta.eval_ctx = is_eval;
                 if !index.is_empty() {
@@ -260,7 +282,7 @@ impl VarStmtFragment {
             ShellType::Ksh => {
                 if self.is_local && is_running_command {
                     format!("typeset {var_name}\n{}{assignment}", meta.gen_indent())
-                } else if self.kind.is_array() && value.is_empty() {                 
+                } else if is_array && value.is_empty() {                 
                     // In ksh93, `arr=()` becomes a literal `()` value, and `typeset -a arr`
                     // does not clear an existing value. `typeset -a arr=()` is required to
                     // create a real empty array while preserving overwrite semantics.

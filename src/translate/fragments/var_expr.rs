@@ -306,9 +306,9 @@ impl VarExprFragment {
                 let is_array = self.kind.is_array();
                 // we only need dereference if:
                 // - variable is a reference or an array
-                // - array length is requested
+                // - array length is requested or it's inside interpolated string (unquoted)
                 // - variable is iterator (unquoted for word splitting) but an array reference
-                if (is_array || self.is_ref) && (self.is_quoted || self.is_length) || self.is_array_ref {
+                if (is_array || self.is_ref) && (self.is_quoted || self.is_length || self.is_array_to_string) {
                     // length-related logic is also included in render_deref_variable() for convenience
                     self.render_deref_variable(meta, prefix, &name, &suffix)
                 } else {
@@ -433,25 +433,24 @@ impl VarExprFragment {
                 format!("{quote}{dollar}{{{prefix}{var_name}{suffix}}}{quote}")
             }
             ShellType::Ash => {
-                if self.kind.is_array() || self.is_array_ref {
-                    if self.with_array_reconstruct || !self.is_declared {
+                if self.kind.is_array() || self.is_array_ref || self.is_array_to_string {
+                    if self.with_array_reconstruct || self.is_length || !self.is_declared {
                         // if the variable is a reference to another array, we pass its value (containing the reference variable name)
                         let reconstruct_helper = if self.is_ref {
                             raw_fragment!("__build_array_to_string \"${{{name}}}\"")
                         } else if self.is_array_ref {
-                            raw_fragment!("__build_array_to_string \"{name}\" '' \"${{{name}}}\"")
+                            raw_fragment!("__build_array_to_string \"{name}\" '' \"${{{name}}}\" ")
                         } else {
                             raw_fragment!("__build_array_to_string \"{name}\"")
                         };
-                    
+                        
+                        let stmt = raw_fragment!("{var_name}=\"${{__generated_array_string}}\"");
+                        let last_stmt = meta.stmt_queue.iter().last();
                         // prevent duplicate helper calls, e.g. when the same variable is invoked multiple times in one statement
-                        if meta.stmt_queue.iter().last() != Some(&reconstruct_helper) {
+                        if last_stmt != Some(&reconstruct_helper) && last_stmt != Some(&stmt) {
                             meta.stmt_queue.push_back(reconstruct_helper);
+                            meta.stmt_queue.push_back(stmt);
                         };
-
-                        meta.stmt_queue.push_back(
-                            raw_fragment!("{var_name}=\"${{__generated_array_string}}\"")
-                        );
                     }
 
                     // it's cheaper for 'render_deref_variable()' to handle length logic, 
