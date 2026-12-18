@@ -436,6 +436,12 @@ impl VarExprFragment {
                 }
                 format!("{quote}{dollar}{{{prefix}{var_name}{suffix}}}{quote}")
             }
+            ShellType::BashLegacy => {
+                meta.stmt_queue.push_back(
+                    raw_fragment!("eval \"local {var_name}={arr_open}\\\"\\${{${name}{suffix}}}\\\"{arr_close}\"")
+                );
+                format!("{quote}{dollar}{{{prefix}{var_name}{suffix}}}{quote}")
+            }
             ShellType::Ash => {
                 if self.kind.is_array() || self.is_array_ref || self.is_array_to_string {
                     if self.with_array_reconstruct || self.is_length || !self.is_declared {
