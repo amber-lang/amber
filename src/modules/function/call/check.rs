@@ -1,10 +1,10 @@
+use crate::modules::expression::expr::{Expr, ExprType};
 use crate::modules::function::core::monomorphize::{Monomorphizer, Persistence, ResolvedCall};
-use crate::modules::function::core::signature::{FunctionParam, FunctionSignature};
-use crate::modules::types::Type;
+use crate::modules::function::core::signature::{FunctionParam, FunctionSignature, VariantArg};
+use crate::modules::types::{Type, Typed};
 use ordinal::ToOrdinal as _;
 use crate::utils::ParserMetadata;
 use heraclitus_compiler::prelude::*;
-use itertools::izip;
 use similar_string::find_best_similarity;
 
 /// Suggests the closest known function name if such exsits
@@ -50,20 +50,41 @@ pub fn resolve_function(
     }
 }
 
-/// Validates if each reference parameter receives a variable argument
-pub fn validate_ref_arguments(
+/// Resolve types and reference constness for specialization. Keep extra
+/// arguments so the monomorphizer can report an arity mismatch.
+pub fn resolve_arguments(
     meta: &mut ParserMetadata,
     fun: &FunctionSignature,
-    is_variable: &[bool],
+    args: &mut [Expr],
     tok: Option<Token>,
-) -> Result<(), Failure> {
-    for (index, (param, is_variable)) in izip!(fun.params.iter(), is_variable.iter()).enumerate() {
-        if param.is_ref && !is_variable {
+) -> Result<Vec<VariantArg>, Failure> {
+    let mut resolved = Vec::with_capacity(args.len());
+    for (index, expr) in args.iter_mut().enumerate() {
+        let Some(param) = fun.params.get(index).filter(|param| param.is_ref) else {
+            resolved.push(VariantArg::by_type(expr.get_type()));
+            continue;
+        };
+        let Some(ExprType::VariableGet(var)) = &expr.value else {
             let message = ref_argument_is_not_a_variable(fun, index, param);
             return error!(meta, tok, message);
+        };
+
+        // Infer the element type of an empty array from the reference parameter.
+        if let (Type::Array(inner), Type::Array(expected)) = (&expr.kind, &param.kind) {
+            if **inner == Type::Generic && **expected != Type::Generic {
+                meta.update_var_type(&var.name.used, param.kind.clone());
+                expr.kind = param.kind.clone();
+            }
         }
+        if !var.is_const {
+            meta.mark_var_modified(&var.name.used);
+        }
+        resolved.push(VariantArg {
+            kind: expr.get_type(),
+            const_ref: var.is_const,
+        });
     }
-    Ok(())
+    Ok(resolved)
 }
 
 /// Returns the variant compiled for `args`, monomorphizing one if this argument
@@ -71,7 +92,7 @@ pub fn validate_ref_arguments(
 pub fn resolve_variant(
     meta: &mut ParserMetadata,
     fun: &FunctionSignature,
-    args: &[Type],
+    args: &[VariantArg],
     tok: Option<Token>,
 ) -> Result<ResolvedCall, Failure> {
     let id = fun.id;
@@ -82,7 +103,7 @@ pub fn resolve_variant(
     let cached = meta
         .fun_cache
         .get_variants(id)
-        .and_then(|mut variants| variants.find(|variant| variant.param_types == args))
+        .and_then(|mut variants| variants.find(|variant| variant.args == args))
         .map(|variant| ResolvedCall {
             return_type: variant.returns.clone(),
             variant_id: variant.id,
@@ -112,9 +133,9 @@ fn warmup_declared_types_pass(
     if meta.fun_cache.is_first_pass_done(fun.id) {
         return;
     }
-    let declared_types = fun.param_types();
+    let declared_args = fun.declared_args();
     let _ = meta.with_first_pass_ctx(true, |meta| {
-        Monomorphizer::new(meta, fun, &declared_types, tok.clone())
+        Monomorphizer::new(meta, fun, &declared_args, tok.clone())
             .run(Persistence::Discard)
             .map(|_| ())
     });

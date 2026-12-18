@@ -753,3 +753,31 @@ fn test_shell_injection_backslash_handled() {
         stdout
     );
 }
+
+#[test]
+fn recursive_refs_reuse_the_variant_with_matching_constness() {
+    let output = translate_amber_code_with_target(
+        r#"
+        fun swap(ref lhs: Int, ref rhs: Int, again: Bool): Null {
+            echo(lhs)
+            if again {
+                swap(rhs, lhs, false)
+            }
+        }
+        let writable = 1
+        const fixed = 2
+        swap(writable, fixed, true)
+        swap(fixed, writable, true)
+        "#,
+        Some(ShellType::BashModern),
+    )
+    .unwrap();
+
+    // Each recursive call swaps the mutable and constant parameter positions.
+    for (caller, callee) in [(0, 1), (1, 0)] {
+        let (_, body) = output.split_once(&format!("swap__0_v{caller}() {{")).unwrap();
+        let body = body.split("\n}").next().unwrap();
+        assert!(body.contains(&format!("swap__0_v{callee} ")), "{output}");
+    }
+    assert_eq!(output.matches("() {").count(), 2);
+}
