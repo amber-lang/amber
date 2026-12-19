@@ -220,6 +220,12 @@ impl TranslateModule for Ls {
             ShellType::Ksh => fragments!(
                 "[ -n ", output.clone(), " ] && ", raw_fragment!("while read -r __ls_line; do {array}+=(\"${{__ls_line}}\"); done <<<"), output
             ),
+            // since ash or POSIX shell does not have arrays at all, we improvise
+            ShellType::Ash => raw_fragment!(
+                "while read -r __ls_line; do {}=\"${{{}}}${{__ls_line}}\"; done < <(",
+                var_expr.get_name(),
+                var_expr.get_name()
+            )
         };
         meta.stmt_queue.push_back(read_lines);
         var_expr.to_frag()

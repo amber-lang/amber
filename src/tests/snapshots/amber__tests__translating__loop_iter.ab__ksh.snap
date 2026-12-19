@@ -92,6 +92,7 @@ Block(
                                             render_type: BashValue,
                                             index: None,
                                             index_pos: None,
+                                            with_array_reconstruct: false,
                                             with_condition: false,
                                         },
                                     ),
@@ -105,6 +106,7 @@ Block(
                                 separator: Empty,
                             },
                         ),
+                        Empty,
                         Block(
                             BlockFragment {
                                 statements: [
@@ -134,6 +136,7 @@ Block(
                                                                     render_type: BashValue,
                                                                     index: None,
                                                                     index_pos: None,
+                                                                    with_array_reconstruct: false,
                                                                     with_condition: false,
                                                                 },
                                                             ),
@@ -155,6 +158,7 @@ Block(
                                 is_conditional: true,
                             },
                         ),
+                        Empty,
                         List(
                             ListFragment {
                                 values: [
@@ -272,6 +276,7 @@ Block(
                             render_type: BashValue,
                             index: None,
                             index_pos: None,
+                            with_array_reconstruct: false,
                             with_condition: false,
                         },
                     ),
@@ -321,15 +326,15 @@ Block(
                     ),
                 },
             ),
+            Raw(
+                RawFragment {
+                    value: "index_3=0;",
+                    with_condition: false,
+                },
+            ),
             Block(
                 BlockFragment {
                     statements: [
-                        Raw(
-                            RawFragment {
-                                value: "index_3=0;",
-                                with_condition: false,
-                            },
-                        ),
                         List(
                             ListFragment {
                                 values: [
@@ -370,6 +375,7 @@ Block(
                                             render_type: BashValue,
                                             index: None,
                                             index_pos: None,
+                                            with_array_reconstruct: false,
                                             with_condition: false,
                                         },
                                     ),
@@ -383,6 +389,7 @@ Block(
                                 separator: Empty,
                             },
                         ),
+                        Empty,
                         Block(
                             BlockFragment {
                                 statements: [
@@ -412,6 +419,7 @@ Block(
                                                                     render_type: BashValue,
                                                                     index: None,
                                                                     index_pos: None,
+                                                                    with_array_reconstruct: false,
                                                                     with_condition: false,
                                                                 },
                                                             ),
@@ -437,6 +445,7 @@ Block(
                                                                     render_type: BashValue,
                                                                     index: None,
                                                                     index_pos: None,
+                                                                    with_array_reconstruct: false,
                                                                     with_condition: false,
                                                                 },
                                                             ),
@@ -495,6 +504,7 @@ Block(
                                                                                     render_type: BashValue,
                                                                                     index: None,
                                                                                     index_pos: None,
+                                                                                    with_array_reconstruct: false,
                                                                                     with_condition: false,
                                                                                 },
                                                                             ),
@@ -503,6 +513,7 @@ Block(
                                                                     index_pos: Some(
                                                                         "unknown:9:34",
                                                                     ),
+                                                                    with_array_reconstruct: true,
                                                                     with_condition: false,
                                                                 },
                                                             ),

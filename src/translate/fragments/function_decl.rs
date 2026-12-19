@@ -99,7 +99,7 @@ impl FunctionDeclFragment {
             // zsh binds the alias without a nameref
             ShellType::Zsh => base.with_ref(false).with_declared(false),
             // bash 3.2 has no `local -n`, so the assignment is eval-wrapped instead
-            ShellType::BashLegacy => base.with_ref(true).with_declared(false),
+            ShellType::BashLegacy | ShellType::Ash => base.with_ref(true).with_declared(false),
             _ => base.with_ref(true),
         };
 

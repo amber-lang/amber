@@ -197,6 +197,17 @@ impl ParserMetadata {
         for scope in self.context.scopes.iter_mut().rev() {
             if let Some(var) = scope.vars.get_mut(name) {
                 var.is_modified = true;
+                var.needs_array_reconstruct = true;
+                return;
+            }
+        }
+    }
+
+    /// Marks a variable (specifically array reference) as array reconstruct needed
+    pub fn mark_var_reconstruct(&mut self, name: &str, needs_reconstruct: bool) {
+        for scope in self.context.scopes.iter_mut().rev() {
+            if let Some(var) = scope.vars.get_mut(name) {
+                var.needs_array_reconstruct = needs_reconstruct;
                 return;
             }
         }

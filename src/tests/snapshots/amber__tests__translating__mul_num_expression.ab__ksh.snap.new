@@ -1,0 +1,338 @@
+---
+source: src/tests/translating.rs
+assertion_line: 32
+expression: ast
+---
+Block(
+    BlockFragment {
+        statements: [
+            Log(
+                LogFragment {
+                    value: Subprocess(
+                        SubprocessFragment {
+                            fragment: List(
+                                ListFragment {
+                                    values: [
+                                        Raw(
+                                            RawFragment {
+                                                value: "awk 'BEGIN { print ARGV[1]",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "*",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "ARGV[2] }'",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: " ",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "5.5",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: " ",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "3.2",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                    ],
+                                    separator: Empty,
+                                },
+                            ),
+                            quoted: false,
+                            with_condition: false,
+                        },
+                    ),
+                },
+            ),
+            Log(
+                LogFragment {
+                    value: Subprocess(
+                        SubprocessFragment {
+                            fragment: List(
+                                ListFragment {
+                                    values: [
+                                        Raw(
+                                            RawFragment {
+                                                value: "awk 'BEGIN { print ARGV[1]",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "*",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "ARGV[2] }'",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: " ",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Subprocess(
+                                            SubprocessFragment {
+                                                fragment: List(
+                                                    ListFragment {
+                                                        values: [
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "awk 'BEGIN { print ARGV[1]",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "*",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "ARGV[2] }'",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: " ",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "2.1",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: " ",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "4.0",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                        ],
+                                                        separator: Empty,
+                                                    },
+                                                ),
+                                                quoted: true,
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: " ",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "6.3",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                    ],
+                                    separator: Empty,
+                                },
+                            ),
+                            quoted: false,
+                            with_condition: false,
+                        },
+                    ),
+                },
+            ),
+            Log(
+                LogFragment {
+                    value: Subprocess(
+                        SubprocessFragment {
+                            fragment: List(
+                                ListFragment {
+                                    values: [
+                                        Raw(
+                                            RawFragment {
+                                                value: "awk 'BEGIN { print ARGV[1]",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "*",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "ARGV[2] }'",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: " ",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Subprocess(
+                                            SubprocessFragment {
+                                                fragment: List(
+                                                    ListFragment {
+                                                        values: [
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "awk 'BEGIN { print ARGV[1]",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "*",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "ARGV[2] }'",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: " ",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Subprocess(
+                                                                SubprocessFragment {
+                                                                    fragment: List(
+                                                                        ListFragment {
+                                                                            values: [
+                                                                                Raw(
+                                                                                    RawFragment {
+                                                                                        value: "awk 'BEGIN { print ARGV[1]",
+                                                                                        with_condition: false,
+                                                                                    },
+                                                                                ),
+                                                                                Raw(
+                                                                                    RawFragment {
+                                                                                        value: "*",
+                                                                                        with_condition: false,
+                                                                                    },
+                                                                                ),
+                                                                                Raw(
+                                                                                    RawFragment {
+                                                                                        value: "ARGV[2] }'",
+                                                                                        with_condition: false,
+                                                                                    },
+                                                                                ),
+                                                                                Raw(
+                                                                                    RawFragment {
+                                                                                        value: " ",
+                                                                                        with_condition: false,
+                                                                                    },
+                                                                                ),
+                                                                                Raw(
+                                                                                    RawFragment {
+                                                                                        value: "1.0",
+                                                                                        with_condition: false,
+                                                                                    },
+                                                                                ),
+                                                                                Raw(
+                                                                                    RawFragment {
+                                                                                        value: " ",
+                                                                                        with_condition: false,
+                                                                                    },
+                                                                                ),
+                                                                                Raw(
+                                                                                    RawFragment {
+                                                                                        value: "2.5",
+                                                                                        with_condition: false,
+                                                                                    },
+                                                                                ),
+                                                                            ],
+                                                                            separator: Empty,
+                                                                        },
+                                                                    ),
+                                                                    quoted: true,
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: " ",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                            Raw(
+                                                                RawFragment {
+                                                                    value: "3.1",
+                                                                    with_condition: false,
+                                                                },
+                                                            ),
+                                                        ],
+                                                        separator: Empty,
+                                                    },
+                                                ),
+                                                quoted: true,
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: " ",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                        Raw(
+                                            RawFragment {
+                                                value: "4.7",
+                                                with_condition: false,
+                                            },
+                                        ),
+                                    ],
+                                    separator: Empty,
+                                },
+                            ),
+                            quoted: false,
+                            with_condition: false,
+                        },
+                    ),
+                },
+            ),
+        ],
+        increase_indent: true,
+        needs_noop: false,
+        is_conditional: false,
+    },
+)
