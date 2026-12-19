@@ -10,6 +10,7 @@ use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
 use crate::translate::fragments::get_variable_name;
 use crate::translate::fragments::var_expr::VarIndexValue;
+use crate::translate::fragments::var_expr::VarRenderType::ArrayKeys;
 use crate::translate::module::TranslateModule;
 use crate::utils::ShellType;
 use crate::utils::context::{Context, VariableDecl, VariableDeclWarn};
@@ -145,7 +146,7 @@ impl TranslateModule for IterLoop {
             None if matches!(meta.target.shell, ShellType::Ash) && matches!(self.iter_expr.kind, Type::Array(_)) => {
                 // we use unquoted array variable and default word splitting to automatically iterate over indexes
                 // ${array} -> 0 1 2 3 4 5 ...
-                let mut iterator = self.iter_expr.translate(meta).with_quotes(false);
+                let mut iterator = self.iter_expr.translate(meta);
                 
                 if let FragmentKind::VarExpr(var) = iterator.clone() {
                     let mut var_name = var.get_name();
@@ -157,6 +158,8 @@ impl TranslateModule for IterLoop {
                             raw_fragment!("eval \"{var_name}_keys=\\\"\\${{${var_name}}}\\\"\"")
                         );
                         var_name = format!("${{{var_name}}}");
+                    } else {
+                        iterator = var.with_render_type(ArrayKeys).to_frag();
                     }
                     modifier = Some(raw_fragment!("eval \"{iter_name_str}=\\\"\\${{{var_name}_${{{iter_name_str}}}}}\\\"\""));
                 }
@@ -204,7 +207,7 @@ impl TranslateModule for IterLoop {
                     "{indent}{index}=\"${{{iter_name_str}}}\";\n{indent}{}", 
                     modifier.unwrap().to_string(meta)
                 ));
-                } else {
+            } else {
                 meta.stmt_queue.push_back(
                     raw_fragment!("{index}=0;")
                 );

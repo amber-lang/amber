@@ -7,6 +7,7 @@ use crate::modules::prelude::*;
 use crate::modules::types::Type;
 use crate::raw_fragment;
 use crate::translate::compare::{create_bool_comparison, empty_text_comparison};
+use crate::translate::fragments::var_expr::VarRenderType::ArrayKeys;
 use crate::utils::{ShellType, TranslateMetadata};
 use heraclitus_compiler::prelude::Position;
 use heraclitus_compiler::prelude::PositionInfo;
@@ -304,14 +305,15 @@ impl VarExprFragment {
                 }
             }
             ShellType::Ash => {
-                let is_array = self.kind.is_array();
+                let is_array = self.kind.is_array() && self.render_type != ArrayKeys;
                 // we only need dereference if:
                 // - variable is a reference or an array
-                // - array length is requested or it's inside interpolated string (unquoted)
                 // - variable is iterator (unquoted for word splitting) but an array reference
-                if (is_array || self.is_ref) && (self.is_quoted || self.is_length || self.is_array_to_string) {
+                if is_array || self.is_ref {
                     // length-related logic is also included in render_deref_variable() for convenience
                     self.render_deref_variable(meta, prefix, &name, &suffix)
+                } else if self.render_type == ArrayKeys {
+                    format!("{dollar}{{{name}}}")
                 } else {
                     format!("{quote}{dollar}{{{prefix}{name}{suffix}}}{quote}")
                 }
