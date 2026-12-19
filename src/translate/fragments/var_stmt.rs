@@ -129,6 +129,7 @@ impl VarStmtFragment {
             let index = self.index.unwrap_or_default().to_string(meta);
             let quotes = meta.gen_quote();
             let dollar = meta.gen_dollar();
+            let indent = meta.gen_indent();
             if self.operator == "+=" {
                 // when appending to array, we have to manually get the last index, increment it and then write the value to that index
                 if is_array {
@@ -150,7 +151,7 @@ impl VarStmtFragment {
                             } else {
                                 format!("eval \"{var_name}_${{__append_idx}}={value}\"\n") 
                             },
-                            format!("{var_name}={quotes}{dollar}{{{var_name}}} ${{__append_idx}}{quotes}\n")
+                            format!("{indent}{var_name}={quotes}{dollar}{{{var_name}}} ${{__append_idx}}{quotes}")
                         ]
                     );
                 } else {
@@ -166,16 +167,17 @@ impl VarStmtFragment {
                 // we have to manually construct array and declare each of its array keys
                 let value = if let FragmentKind::List(array_keys) = *self.value {
                     let mut curr_index = -1;
-                    let indent = meta.gen_indent();
                     let mut array_string: Vec<String> = vec![];
-                    assignment_parts.push(String::from("\n"));
-                    
+                    if meta.eval_ctx {
+                        assignment_parts.push(String::from("\n"));
+                    }
+
                     // render statement for each element
                     array_keys.values.iter().for_each(|element| {
                         let element = element.clone().with_quotes(false).to_string(meta);
                         curr_index += 1;
                         assignment_parts.push(
-                            format!("{indent}{var_name}_{curr_index}=\"{element}\"\n")
+                            format!("{indent}{var_name}_{curr_index}={quotes}{element}{quotes}\n")
                         );
                         array_string.push(element);
                     });
@@ -183,18 +185,21 @@ impl VarStmtFragment {
                     // generate a string containing space-separated indexes
                     let result = (0..=curr_index).map(|i| i.to_string()).collect::<Vec<_>>().join(" ");
 
-                    assignment_parts.push(meta.gen_indent());
-                    assignment_parts.push(format!("{var_name}_deref=\"{}\"\n", array_string.join(" ")));
-
-                    // we also write the length in case it's an anonymous array,
+                    // we pregenerate the length and array string in case it's an anonymous array,
                     // because then we can't use `__array_to_string`
-                    assignment_parts.push(meta.gen_indent());
-                    assignment_parts.push(format!("__array_length={}\n", curr_index + 1));
+                    assignment_parts.extend(
+                        [
+                            format!("{indent}{var_name}_deref={quotes}{}{quotes}\n", array_string.join(" ")),
+                            format!("{indent}__array_length={}\n{indent}", curr_index + 1),
+                        ]
+                    );
 
-                    assignment_parts.push(meta.gen_indent());
                     format!("{quotes}{result}{quotes}")
                 } else {
                     meta.eval_ctx = meta.eval_ctx && !matches!(self.kind, Type::Num);
+                    
+                    // to copy an array, we first generate a simple statement to save the source array name,
+                    // and then generate an expression invoking '__array_to_string'
                     if is_array && !self.is_ref {
                         if let FragmentKind::VarExpr(var) = *self.value {
                             value = var
@@ -218,18 +223,20 @@ impl VarStmtFragment {
                     // since Amber can't track array indexes at runtime,
                     // we cannot be sure whether the index already exists in the array,
                     // so we append it to array regardless,
-                    // '__build_array_to_string' will remove the duplicate regardless
+                    // '__build_array_to_string' will remove the duplicate
                     assignment_parts.extend(
                         [
                             format!("{var_name}={quotes}{dollar}{{{var_name}}} {index}{quotes}\n"),
+                            indent,
                             format!("{var_name}_{index}")
                         ]
                     );
                 } else { 
-                    assignment_parts.push(var_name); 
+                    assignment_parts.push(var_name);
                 }
-                    assignment_parts.push(self.operator);
-                    assignment_parts.push(value)
+                
+                assignment_parts.push(self.operator);
+                assignment_parts.push(value)
                 
             }
         } else {
