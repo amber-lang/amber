@@ -28,6 +28,7 @@ pub enum VarRenderType {
     NameOf,
     BashRef,
     BashValue,
+    ArrayKeys,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -310,7 +311,9 @@ impl VarExprFragment {
 
     // Get variable prefix ${PREFIX-varname-suffix}
     fn get_variable_prefix(&self) -> &'static str {
-        if self.is_length {
+        if self.render_type == VarRenderType::ArrayKeys {
+            "!"
+        } else if self.is_length {
             "#"
         } else {
             ""
@@ -387,7 +390,12 @@ impl VarExprFragment {
         let id = meta.gen_value_id();
 
         let var_name = format!("{name}_deref_{id}");
-        if matches!(meta.target.shell, ShellType::BashLegacy) && suffix.starts_with('[') {
+        // Copying values into a temporary array would renumber sparse keys.
+        // Expand keys on the original array through the eval path below.
+        if matches!(meta.target.shell, ShellType::BashLegacy)
+            && self.render_type != VarRenderType::ArrayKeys
+            && suffix.starts_with('[')
+        {
             let deref_array = format!("{var_name}_array");
             let deref_array_value = ["\\${", "${", name, "}[@]}"].concat();
             meta.stmt_queue.push_back(
@@ -420,7 +428,7 @@ impl FragmentRenderable for VarExprFragment {
         match self.render_type {
             VarRenderType::NameOf => self.get_name(),
             VarRenderType::BashRef => self.render_variable_reference(meta),
-            VarRenderType::BashValue => self.render_variable_value(meta),
+            VarRenderType::BashValue | VarRenderType::ArrayKeys => self.render_variable_value(meta),
         }
     }
 
