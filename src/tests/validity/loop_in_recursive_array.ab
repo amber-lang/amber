@@ -1,0 +1,17 @@
+// Output
+// 1:0:alpha
+// 1:1:beta
+// 0:0:alpha
+// 0:1:beta
+
+fun visit(depth: Int): Null {
+    const items = ["alpha", "beta"]
+    for index, item in items {
+        if depth == 0 and index == 0 {
+            visit(1)
+        }
+        echo("{depth}:{index}:{item}")
+    }
+}
+
+visit(0)
