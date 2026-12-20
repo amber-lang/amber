@@ -1,5 +1,6 @@
 /// This is a prelude module that re-exports all the necessary modules for syntax modules
 pub use crate::docs::module::DocumentationModule;
+pub use crate::modules::statement::Flow;
 pub use crate::modules::typecheck::TypeCheckModule;
 pub use crate::translate::compute::ArithOp;
 pub use crate::translate::fragments::arithmetic::ArithmeticFragment;

@@ -19,8 +19,19 @@ impl Block {
         self.statements.is_empty()
     }
 
+    pub fn flow(&self) -> Flow {
+        let mut flow = Flow::NEXT;
+        for stmt in &self.statements {
+            if !flow.contains(Flow::NEXT) {
+                break;
+            }
+            flow = flow.then(stmt.flow());
+        }
+        flow
+    }
+
     pub fn terminates_control_flow(&self) -> bool {
-        self.statements.iter().any(|stmt| stmt.terminates_control_flow())
+        !self.flow().contains(Flow::NEXT)
     }
 
     pub fn set_no_indent(&mut self) {

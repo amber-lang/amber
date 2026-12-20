@@ -1,0 +1,33 @@
+// Output
+// 1
+// 2
+// 3
+
+fun nested(): Int {
+    loop {
+        loop { break }
+        return 1
+    }
+}
+
+fun retry(): Int {
+    let ready = false
+    while true {
+        if ready: return 2
+        ready = true
+        continue
+        break
+    }
+}
+
+fun fallback(): Int {
+    loop {
+        $ false $ failed { break }
+        return 0
+    }
+    return 3
+}
+
+echo(nested())
+echo(retry())
+echo(fallback())

@@ -11,6 +11,12 @@ pub struct InfiniteLoop {
     block: Block,
 }
 
+impl InfiniteLoop {
+    pub fn flow(&self) -> Flow {
+        self.block.flow().loop_outcomes(false)
+    }
+}
+
 impl SyntaxModule<ParserMetadata> for InfiniteLoop {
     syntax_name!("Infinite Loop");
 

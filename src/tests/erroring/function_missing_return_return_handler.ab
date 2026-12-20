@@ -1,0 +1,10 @@
+// Output
+// Function 'value' can reach the end of its body without returning a value of type 'Text'
+
+fun value(): Text {
+    loop {
+        return $ true $ exited { break }
+    }
+}
+
+echo(value())
