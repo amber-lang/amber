@@ -724,12 +724,29 @@ fn test_cli_import_from_home_folder() {
         .success()
         .stdout(predicate::str::contains("5"));
 
-    // Without a usable HOME the import fails instead of looking for a "~" folder
-    Command::new(amber_bin())
-        .env("HOME", "")
+    for home_value in [None, Some("")] {
+        let mut cmd = Command::new(amber_bin());
+        if let Some(value) = home_value {
+            cmd.env("HOME", value);
+        } else {
+            cmd.env_remove("HOME");
+        }
+        cmd.arg("run")
+            .arg(&main)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("Could not resolve path"))
+            .stderr(predicate::str::contains("The HOME environment variable is not set or is empty"));
+    }
+
+    // A relative HOME would find the real module in the working directory.
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(home.path())
+        .env("HOME", ".")
         .arg("run")
         .arg(&main)
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Could not resolve path"));
+        .stderr(predicate::str::contains("Could not resolve path"))
+        .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
 }

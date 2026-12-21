@@ -14,8 +14,12 @@ impl ImportString {
             self.source_path = SourcePath::StdLib(self.value.clone());
             return Ok(());
         }
-        let Some(path) = meta.context.path.join_relative(&self.value) else {
-            return error!(meta, tok, format!("Could not resolve path '{}'", self.value));
+        let path = match meta.context.path.join_relative(&self.value) {
+            Ok(path) => path,
+            Err(reason) => return error!(meta, tok => {
+                message: format!("Could not resolve path '{}'", self.value),
+                comment: reason
+            }),
         };
         let Some(path) = path.to_str() else {
             return error!(meta, tok => {

@@ -56,18 +56,25 @@ impl SourcePath {
         Ok(SourcePath::File { display, canonical })
     }
 
-    pub fn join_relative(&self, relative: &str) -> Option<PathBuf> {
-        let base = self.to_path_string()?;
+    pub fn join_relative(&self, relative: &str) -> Result<PathBuf, &'static str> {
+        let base = self.to_path_string()
+            .ok_or("Standard library modules cannot import local files")?;
         let relative = Path::new(relative);
         if let Ok(rest) = relative.strip_prefix("~") {
-            let home = std::env::var_os("HOME").filter(|home| !home.is_empty())?;
-            return Some(PathBuf::from(home).join(rest));
+            let home = std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .map(PathBuf::from)
+                .ok_or("The HOME environment variable is not set or is empty")?;
+            if !home.is_absolute() {
+                return Err("The HOME environment variable must be an absolute path");
+            }
+            return Ok(home.join(rest));
         }
 
         let mut path = PathBuf::from(base);
         path.pop();
         path.push(relative);
-        Some(path)
+        Ok(path)
     }
 
     pub fn to_path_string(&self) -> Option<&str> {
