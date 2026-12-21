@@ -1,12 +1,11 @@
 //! Tests for utils/function_cache.rs
 
-use crate::compiler::SourcePath;
 use crate::modules::block::Block;
 use crate::modules::function::core::signature::{
     FunctionDeclId, FunctionVariant, FunctionVariantId,
 };
 use crate::modules::types::Type;
-use crate::utils::context::Context;
+use crate::utils::context::FunctionEnv;
 use crate::utils::function_cache::FunctionCache;
 use heraclitus_compiler::compiling::SyntaxModule;
 
@@ -18,7 +17,7 @@ mod function_cache_tests {
     fn cache_with_declaration() -> (FunctionCache, FunctionDeclId) {
         let mut cache = FunctionCache::new();
         let id = FunctionDeclId::new(1);
-        cache.add_declaration(id, Context::new(SourcePath::Stdin, vec![]), Block::new());
+        cache.add_declaration(id, FunctionEnv::default(), Block::new());
         (cache, id)
     }
 

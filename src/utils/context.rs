@@ -137,16 +137,105 @@ impl ScopeUnit {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct GlobalScope {
+    pub vars: HashMap<String, (usize, VariableDecl)>,
+    pub funs: HashMap<String, FunctionSignature>,
+    pub next_var_order: usize,
+}
+
+/// Module-level scope shared by all declarations and functions in one file.
+/// Global variables carry a monotonic declaration order so functions only see
+/// variables declared before them without cloning the entire scope per function.
+impl GlobalScope {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn var_watermark(&self) -> usize {
+        self.next_var_order
+    }
+
+    /// Persists a global variable declaration under its reachable name (`name.used`)
+    pub fn add_var(&mut self, var: VariableDecl) -> bool {
+        if self.vars.contains_key(&var.name.used) {
+            return false;
+        }
+        let order = self.next_var_order;
+        self.next_var_order += 1;
+        self.vars.insert(var.name.used.clone(), (order, var));
+        true
+    }
+
+    /// Fetches a global variable visible before `watermark` (or any global when `None`)
+    pub fn get_var(&self, name: &str, watermark: Option<usize>) -> Option<&VariableDecl> {
+        self.vars
+            .get(name)
+            .and_then(|(order, var)| watermark.map_or(true, |limit| *order < limit).then_some(var))
+    }
+
+    /// Mutably fetches a global variable visible before `watermark` (or any global when `None`)
+    pub fn get_var_mut(&mut self, name: &str, watermark: Option<usize>) -> Option<&mut VariableDecl> {
+        self.vars
+            .get_mut(name)
+            .and_then(|(order, var)| watermark.map_or(true, |limit| *order < limit).then_some(var))
+    }
+
+    /// Gets all global variable names visible before `watermark`
+    pub fn get_var_names(&self, watermark: Option<usize>) -> impl Iterator<Item = &String> {
+        self.vars
+            .iter()
+            .filter(move |(_, (order, _))| watermark.map_or(true, |limit| *order < limit))
+            .map(|(name, _)| name)
+    }
+
+    /// Persists a global function declaration under its reachable name (`name.used`)
+    pub fn add_fun(&mut self, fun: FunctionSignature) -> bool {
+        if self.funs.contains_key(&fun.name.used) {
+            return false;
+        }
+        self.funs.insert(fun.name.used.clone(), fun);
+        true
+    }
+
+    /// Fetches a global function declaration
+    pub fn get_fun(&self, name: &str) -> Option<&FunctionSignature> {
+        self.funs.get(name)
+    }
+
+    /// Gets all global function names
+    pub fn get_fun_names(&self) -> impl Iterator<Item = &String> {
+        self.funs.keys()
+    }
+}
+
+/// Lightweight declaration-site environment stored per function in `FunctionCache`.
+/// Functions reference their declaring file's shared `GlobalScope` instead of
+/// snapshotting the full `Context` (`O(1)` memory per declaration instead of `O(N)`).
+#[derive(Clone, Debug, Default)]
+pub struct FunctionEnv {
+    /// Index of the declaring file in `ImportCache::files`
+    pub file_id: usize,
+    /// Only global variables with `decl_order < var_watermark` are visible inside the body
+    pub var_watermark: usize,
+    /// Compiler flags attached to the function declaration (`#[...]`)
+    pub cc_flags: HashSet<CCFlags>,
+}
+
 #[derive(Clone, Debug, ContextHelper)]
 pub struct Context {
     /// The current index in the expression
     pub index: usize,
     /// The expression to be parsed
     pub expr: Vec<Token>,
+    /// Index of the active file in `ImportCache::files`
+    pub file_id: usize,
     /// The path of the file
     pub path: SourcePath,
-    /// Scopes saved in the context
+    /// Local scopes saved in the context (empty at module/global scope)
     pub scopes: Vec<ScopeUnit>,
+    /// Optional visibility watermark for global variables when inside a function body
+    pub var_watermark: Option<usize>,
     /// A trace of the current position in the file
     pub trace: Vec<PositionInfo>,
     /// Determines if the context is in a function
@@ -178,8 +267,10 @@ impl Context {
         Self {
             index: 0,
             expr,
+            file_id: 0,
             path,
             scopes: vec![],
+            var_watermark: None,
             trace: vec![],
             is_fun_ctx: false,
             is_loop_ctx: false,
@@ -193,20 +284,43 @@ impl Context {
         }
     }
 
+    pub fn with_file_id(mut self, file_id: usize) -> Self {
+        self.file_id = file_id;
+        self
+    }
+
+    pub fn for_function(
+        file_id: usize,
+        path: SourcePath,
+        trace: Vec<PositionInfo>,
+        var_watermark: usize,
+        cc_flags: HashSet<CCFlags>,
+    ) -> Self {
+        Self {
+            index: 0,
+            expr: Vec::new(),
+            file_id,
+            path,
+            scopes: vec![],
+            var_watermark: Some(var_watermark),
+            trace,
+            is_fun_ctx: true,
+            is_loop_ctx: false,
+            is_main_ctx: false,
+            is_trust_ctx: false,
+            is_test_ctx: false,
+            pub_funs: BTreeMap::new(),
+            pub_vars: BTreeMap::new(),
+            fun_ret_type: None,
+            cc_flags,
+        }
+    }
+
     pub fn file_import(mut self, trace: &[PositionInfo], position: PositionInfo) -> Self {
         // Initialize the trace
         self.trace = trace.to_vec();
         // Push the position to the trace
         self.trace.push(position);
         self
-    }
-
-    /// Clones the context as a snapshot, leaving out what a snapshot doesn't need
-    /// such as token stream (self.expr)
-    pub fn clone_snapshot(&mut self) -> Self {
-        let expr = std::mem::take(&mut self.expr);
-        let context = self.clone();
-        self.expr = expr;
-        context
     }
 }

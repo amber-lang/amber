@@ -6,7 +6,7 @@ use crate::modules::function::core::signature::{
     FunctionDeclId, FunctionSignature, FunctionVariant, FunctionVariantId, VariantArg,
 };
 use crate::modules::types::Type;
-use crate::utils::context::{Context, ScopeUnit, VariableDecl};
+use crate::utils::context::{Context, FunctionEnv, ScopeUnit, VariableDecl};
 use crate::utils::function_cache::FunctionCache;
 use crate::utils::import_cache::ImportCache;
 use crate::utils::TargetShell;
@@ -96,7 +96,34 @@ impl ParserMetadata {
 
     /// Determines if the parser is in the global scope
     pub fn is_global_scope(&self) -> bool {
-        self.context.scopes.len() == 1
+        self.context.scopes.is_empty()
+    }
+
+    /// Returns the global variable declaration watermark of the active file
+    pub fn current_global_var_watermark(&self) -> usize {
+        self.import_cache
+            .get_global_scope(self.context.file_id)
+            .var_watermark()
+    }
+
+    fn get_global_var(&self, name: &str) -> Option<&VariableDecl> {
+        self.import_cache
+            .get_global_scope(self.context.file_id)
+            .get_var(name, self.context.var_watermark)
+    }
+
+    fn get_global_var_mut(&mut self, name: &str) -> Option<&mut VariableDecl> {
+        let file_id = self.context.file_id;
+        let watermark = self.context.var_watermark;
+        self.import_cache
+            .get_global_scope_mut(file_id)
+            .get_var_mut(name, watermark)
+    }
+
+    fn get_global_fun(&self, name: &str) -> Option<&FunctionSignature> {
+        self.import_cache
+            .get_global_scope(self.context.file_id)
+            .get_fun(name)
     }
 
     /// Pushes a new scope to the stack
@@ -147,8 +174,14 @@ impl ParserMetadata {
         if var.is_public {
             self.context.pub_vars.insert(var.name.used.clone(), var.clone());
         }
-        let scope = self.context.scopes.last_mut().unwrap();
-        scope.add_var(var);
+        if let Some(scope) = self.context.scopes.last_mut() {
+            scope.add_var(var);
+        } else {
+            let file_id = self.context.file_id;
+            self.import_cache
+                .get_global_scope_mut(file_id)
+                .add_var(var);
+        }
         Some(global_id)
     }
 
@@ -159,23 +192,29 @@ impl ParserMetadata {
             .iter()
             .rev()
             .find_map(|scope| scope.get_var(name))
+            .or_else(|| self.get_global_var(name))
     }
 
     /// Gets a variable from the current scope
     pub fn get_var_in_current_scope(&self, name: &str) -> Option<&VariableDecl> {
-        self.context
-            .scopes
-            .last()
-            .and_then(|scope| scope.get_var(name))
+        match self.context.scopes.last() {
+            Some(scope) => scope.get_var(name),
+            None => self.get_global_var(name),
+        }
     }
 
     /// Gets variable names
     pub fn get_var_names(&self) -> BTreeSet<&String> {
+        let global_vars = self
+            .import_cache
+            .get_global_scope(self.context.file_id)
+            .get_var_names(self.context.var_watermark);
         self.context
             .scopes
             .iter()
             .rev()
             .flat_map(|scope| scope.get_var_names())
+            .chain(global_vars)
             .collect()
     }
 
@@ -193,6 +232,9 @@ impl ParserMetadata {
                 return;
             }
         }
+        if let Some(var) = self.get_global_var_mut(name) {
+            var.is_used = true;
+        }
     }
 
     /// Marks a variable as modified
@@ -203,15 +245,36 @@ impl ParserMetadata {
                 return;
             }
         }
+        if let Some(var) = self.get_global_var_mut(name) {
+            var.is_modified = true;
+        }
     }
 
     /// Updates the type of a variable, every alias that refers to it and exported variables with `pub import`
     pub fn update_var_type(&mut self, name: &str, new_type: Type) {
-        let Some(var) = self.context.scopes.iter_mut().rev().find_map(|scope| scope.vars.get_mut(name)) else {
-            return;
-        };
-        let Some(global_id) = var.global_id else {
-            var.kind = new_type;
+        let global_id = if let Some(var) = self
+            .context
+            .scopes
+            .iter_mut()
+            .rev()
+            .find_map(|scope| scope.vars.get_mut(name))
+        {
+            match var.global_id {
+                Some(id) => id,
+                None => {
+                    var.kind = new_type;
+                    return;
+                }
+            }
+        } else if let Some(var) = self.get_global_var_mut(name) {
+            match var.global_id {
+                Some(id) => id,
+                None => {
+                    var.kind = new_type;
+                    return;
+                }
+            }
+        } else {
             return;
         };
         // Update original variable and all aliases already declared with the new variable type
@@ -220,6 +283,17 @@ impl ParserMetadata {
                 if var.global_id == Some(global_id) {
                     var.kind = new_type.clone();
                 }
+            }
+        }
+        let file_id = self.context.file_id;
+        for (_, var) in self
+            .import_cache
+            .get_global_scope_mut(file_id)
+            .vars
+            .values_mut()
+        {
+            if var.global_id == Some(global_id) {
+                var.kind = new_type.clone();
             }
         }
         // Exported variables must also match the type
@@ -240,20 +314,26 @@ impl ParserMetadata {
     }
 
     /// Registers a freshly declared function in the current scope and adds
-    /// a new cache entry with the declaration-time context and body.
+    /// a new cache entry with the declaration-time environment and body.
     /// Returns false if function under such name already exists in the scope
-    pub fn declare_function(&mut self, fun: FunctionSignature, ctx: Context, block: Block) -> bool {
+    pub fn declare_function(&mut self, fun: FunctionSignature, env: FunctionEnv, block: Block) -> bool {
         let id = fun.id;
         // Add the function to the public function list
         if fun.is_public {
             self.context.pub_funs.insert(fun.name.used.clone(), fun.clone());
         }
         // Add the function to the current scope
-        let scope = self.context.scopes.last_mut().unwrap();
-        let added = scope.add_fun(fun);
+        let added = if let Some(scope) = self.context.scopes.last_mut() {
+            scope.add_fun(fun)
+        } else {
+            let file_id = self.context.file_id;
+            self.import_cache
+                .get_global_scope_mut(file_id)
+                .add_fun(fun)
+        };
         if added {
             // Add the function to the function cache
-            self.fun_cache.add_declaration(id, ctx, block);
+            self.fun_cache.add_declaration(id, env, block);
         }
         added
     }
@@ -268,8 +348,14 @@ impl ParserMetadata {
             self.context.pub_funs.insert(fun.name.used.clone(), fun.clone());
         }
         // Add the function to the current scope
-        let scope = self.context.scopes.last_mut().unwrap();
-        scope.add_fun(fun)
+        if let Some(scope) = self.context.scopes.last_mut() {
+            scope.add_fun(fun)
+        } else {
+            let file_id = self.context.file_id;
+            self.import_cache
+                .get_global_scope_mut(file_id)
+                .add_fun(fun)
+        }
     }
 
     /// Adds a variable declaration that was already parsed (this variable is probably imported)
@@ -281,8 +367,15 @@ impl ParserMetadata {
         if var.is_public {
             self.context.pub_vars.insert(var.name.used.clone(), var.clone());
         }
-        let scope = self.context.scopes.last_mut().unwrap();
-        scope.add_var(var).then_some(global_id)
+        let added = if let Some(scope) = self.context.scopes.last_mut() {
+            scope.add_var(var)
+        } else {
+            let file_id = self.context.file_id;
+            self.import_cache
+                .get_global_scope_mut(file_id)
+                .add_var(var)
+        };
+        added.then_some(global_id)
     }
 
     /// Persists a monomorphized variant in the cache and returns its id.
@@ -301,23 +394,29 @@ impl ParserMetadata {
             .iter()
             .rev()
             .find_map(|scope| scope.get_fun(name))
+            .or_else(|| self.get_global_fun(name))
     }
 
     /// Gets a function from the current scope
     pub fn get_function_in_current_scope(&self, name: &str) -> Option<&FunctionSignature> {
-        self.context
-            .scopes
-            .last()
-            .and_then(|scope| scope.get_fun(name))
+        match self.context.scopes.last() {
+            Some(scope) => scope.get_fun(name),
+            None => self.get_global_fun(name),
+        }
     }
 
     /// Gets function names
     pub fn get_fun_names(&self) -> BTreeSet<&String> {
+        let global_funs = self
+            .import_cache
+            .get_global_scope(self.context.file_id)
+            .get_fun_names();
         self.context
             .scopes
             .iter()
             .rev()
             .flat_map(|scope| scope.get_fun_names())
+            .chain(global_funs)
             .collect()
     }
 

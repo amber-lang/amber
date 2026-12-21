@@ -160,11 +160,17 @@ impl Import {
             Ok(tokens) => {
                 // Store the code so that messages can render snippets of this file
                 meta.import_cache.add_code(&self.path.source_path, compiler.cc.code);
+                let file_id = meta
+                    .import_cache
+                    .get_path_id(&self.path.source_path)
+                    .expect("Imported file must already be in the import cache");
                 let mut block = Block::new().with_no_syntax();
                 // Save snapshot of current file
                 let position = PositionInfo::from_token(meta, self.token_import.clone());
                 let mut context = Context::new(compiler.path, tokens)
+                    .with_file_id(file_id)
                     .file_import(&meta.context.trace, position);
+                meta.import_cache.set_trace(file_id, context.trace.clone());
                 meta.with_context_ref(&mut context, |meta| {
                     // Parse imported code
                     syntax(meta, &mut block)?;

@@ -158,8 +158,7 @@ pub fn expect_statement_terminator(
 
 impl TypeCheckModule for Block {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        let no_scope_exists = meta.context.scopes.is_empty();
-        meta.with_push_scope(self.parses_syntax || no_scope_exists, |meta| {
+        meta.with_push_scope(self.parses_syntax, |meta| {
             // Type check all statements in the block
             for statement in &mut self.statements {
                 statement.typecheck(meta)?;
