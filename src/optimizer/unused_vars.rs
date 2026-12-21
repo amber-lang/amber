@@ -31,6 +31,10 @@ pub struct UnusedVariablesMetadata {
     symbols: VecDeque<SymbolType>,
     dependent_variables: Vec<VarExprName>,
     used_variables: HashSet<VarExprName>,
+    /// Names of variables that appear outside of function bodies
+    outer_variables: HashSet<VarStmtName>,
+    #[context]
+    in_function: bool,
     #[context]
     pub is_var_rhs_ctx: bool,
 }
@@ -109,9 +113,86 @@ impl UnusedVariablesMetadata {
 
 pub fn remove_unused_variables(ast: &mut FragmentKind) {
     let mut meta = UnusedVariablesMetadata::default();
+    collect_variables_outside_functions(ast, &mut meta.outer_variables);
     find_unused_variables(ast, &mut meta);
-    remove_non_existing_variables(ast, &mut meta);
+    remove_non_existing_variables(ast, &mut meta, false);
     mark_unread_declarations(ast);
+}
+
+/// Names of variables that appear outside of function bodies. A function
+/// body runs whenever the function is called, not where it is declared, so
+/// the order of symbols cannot tell whether such a variable assigned inside
+/// a function is read later.
+fn collect_variables_outside_functions(ast: &FragmentKind, names: &mut HashSet<String>) {
+    match ast {
+        FragmentKind::Block(block) => {
+            for statement in block.statements.iter() {
+                collect_variables_outside_functions(statement, names);
+            }
+        }
+        FragmentKind::List(list) => {
+            for item in list.values.iter() {
+                collect_variables_outside_functions(item, names);
+            }
+        }
+        FragmentKind::Interpolable(interpolable) => {
+            for item in interpolable.parts.iter() {
+                if let InterpolablePart::Interp(frag) = item {
+                    collect_variables_outside_functions(frag, names);
+                }
+            }
+        }
+        FragmentKind::Arithmetic(arith) => {
+            if let Some(left) = &*arith.left {
+                collect_variables_outside_functions(left, names);
+            }
+            if let Some(right) = &*arith.right {
+                collect_variables_outside_functions(right, names);
+            }
+        }
+        FragmentKind::Condition(cond) => {
+            if let Some(left) = &*cond.left {
+                collect_variables_outside_functions(left, names);
+            }
+            if let Some(right) = &*cond.right {
+                collect_variables_outside_functions(right, names);
+            }
+        }
+        FragmentKind::VarStmt(var_stmt) => {
+            names.insert(var_stmt.get_name());
+            collect_variables_outside_functions(&var_stmt.value, names);
+            if let Some(index) = &var_stmt.index {
+                collect_variables_outside_functions(index, names);
+            }
+        }
+        FragmentKind::VarExpr(var_expr) => {
+            names.insert(var_expr.get_name());
+            if let Some(index) = &var_expr.index {
+                match index.as_ref() {
+                    VarIndexValue::Index(index) => {
+                        collect_variables_outside_functions(index, names)
+                    }
+                    VarIndexValue::Range(start, end) => {
+                        collect_variables_outside_functions(start, names);
+                        collect_variables_outside_functions(end, names);
+                    }
+                }
+            }
+        }
+        FragmentKind::Subprocess(subprocess) => {
+            collect_variables_outside_functions(&subprocess.fragment, names)
+        }
+        FragmentKind::Log(log) => collect_variables_outside_functions(&log.value, names),
+        FragmentKind::FunCall(fun) => {
+            for arg in fun.args.iter() {
+                collect_variables_outside_functions(arg, names);
+            }
+        }
+        FragmentKind::FunDecl(_)
+        | FragmentKind::Raw(_)
+        | FragmentKind::Comment(_)
+        | FragmentKind::Empty => {}
+    }
 }
 
 // ShellCheck counts only literal `${name}` expansions as variable uses.
@@ -248,11 +329,15 @@ fn is_status_capture(statement: &FragmentKind) -> bool {
     matches!(statement, FragmentKind::VarStmt(var_stmt) if var_stmt.get_name() == STATUS_VARIABLE)
 }
 
-fn remove_non_existing_variables(ast: &mut FragmentKind, meta: &mut UnusedVariablesMetadata) {
+fn remove_non_existing_variables(
+    ast: &mut FragmentKind,
+    meta: &mut UnusedVariablesMetadata,
+    in_function: bool,
+) {
     // A function definition has inner block that we check
     if let FragmentKind::FunDecl(fun) = ast {
-        remove_non_existing_variables(&mut fun.prologue, meta);
-        remove_non_existing_variables(&mut fun.body, meta);
+        remove_non_existing_variables(&mut fun.prologue, meta, true);
+        remove_non_existing_variables(&mut fun.body, meta, true);
         return;
     }
     if let FragmentKind::Block(block) = ast {
@@ -261,13 +346,19 @@ fn remove_non_existing_variables(ast: &mut FragmentKind, meta: &mut UnusedVariab
             if let FragmentKind::VarStmt(var_stmt) = statement {
                 if should_optimize_var_stmt(var_stmt) {
                     let name = var_stmt.get_name();
+                    // A global assigned in a function is visible after every
+                    // call of the function
+                    let is_outer_variable = in_function && meta.outer_variables.contains(&name);
                     meta.move_to_var_stmt_init(&name);
-                    if !meta.is_var_used(name) {
+                    // Always run the usage analysis: it records the variable as
+                    // used, which keeps its later assignments alive
+                    let is_used = meta.is_var_used(name);
+                    if !is_outer_variable && !is_used {
                         remove_indexes.push(index);
                     }
                 }
             } else {
-                remove_non_existing_variables(statement, meta);
+                remove_non_existing_variables(statement, meta, in_function);
             }
         }
         // Remove variables that are not used
@@ -331,14 +422,21 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
         }
         FragmentKind::VarStmt(var_stmt) => {
             if should_optimize_var_stmt(var_stmt) {
-                meta.with_is_var_rhs_ctx(true, |meta| -> Result<(), ()> {
+                meta.with_is_var_rhs_ctx(true, |meta| {
                     find_unused_variables(&var_stmt.value, meta);
-                    Ok(())
-                })
-                .unwrap();
+                });
                 let dependencies = std::mem::take(&mut meta.dependent_variables);
+                let name = var_stmt.get_name();
+                // A global assigned in a function is always kept, so the
+                // variables its value depends on are read
+                if meta.in_function && meta.outer_variables.contains(&name) {
+                    for dependency in dependencies.iter() {
+                        meta.symbols
+                            .push_back(SymbolType::Expression(dependency.clone()));
+                    }
+                }
                 meta.symbols
-                    .push_back(SymbolType::Statement(var_stmt.get_name(), dependencies));
+                    .push_back(SymbolType::Statement(name, dependencies));
             } else {
                 find_unused_variables(&var_stmt.value, meta);
                 if let Some(index) = &var_stmt.index {
@@ -347,11 +445,16 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
             }
         }
         FragmentKind::VarExpr(var_expr) => {
+            // A function can be called anywhere, so a global read inside of
+            // it may observe any write to that global
+            let name = var_expr.get_name();
+            if meta.in_function && meta.outer_variables.contains(&name) {
+                meta.used_variables.insert(name.clone());
+            }
             if meta.is_var_rhs_ctx {
-                meta.dependent_variables.push(var_expr.get_name());
+                meta.dependent_variables.push(name);
             } else {
-                meta.symbols
-                    .push_back(SymbolType::Expression(var_expr.get_name()));
+                meta.symbols.push_back(SymbolType::Expression(name));
             }
             if let Some(index) = &var_expr.index {
                 match index.as_ref() {
@@ -368,8 +471,10 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
         }
         FragmentKind::Log(log) => find_unused_variables(&log.value, meta),
         FragmentKind::FunDecl(fun) => {
-            find_unused_variables(&fun.prologue, meta);
-            find_unused_variables(&fun.body, meta);
+            meta.with_in_function(true, |meta| {
+                find_unused_variables(&fun.prologue, meta);
+                find_unused_variables(&fun.body, meta);
+            });
         }
         // A variable read only as a call argument is still a variable in use
         FragmentKind::FunCall(fun) => {
