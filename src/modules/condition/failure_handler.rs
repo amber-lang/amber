@@ -153,14 +153,14 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
                         // No parameter, parse block normally
                         syntax(meta, &mut *self.block)
                     }
-                }, |pos| { error_pos!(meta, pos, "Failed to parse failed block") })?
+                }, |pos| error_pos!(meta, pos, "Failed to parse failed block"))?
             }
 
             Some("succeeded") => {
                 context!({
                     self.failure_type = FailureType::Succeeded;
                     syntax(meta, &mut *self.block)
-                }, |pos| { error_pos!(meta, pos, "Failed to parse succeeded block") })?
+                }, |pos| error_pos!(meta, pos, "Failed to parse succeeded block"))?
             }
 
             Some("exited") => {
@@ -186,7 +186,7 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
                         // No parameter, parse block normally
                         syntax(meta, &mut *self.block)
                     }
-                }, |pos| { error_pos!(meta, pos, "Failed to parse exited block") })?
+                }, |pos| error_pos!(meta, pos, "Failed to parse exited block"))?
             }
 
             Some(keyword) => {
