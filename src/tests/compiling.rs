@@ -372,6 +372,38 @@ main {
 }
 
 #[test]
+fn test_translate_with_silent_pipeline() {
+    let code = r#"
+main {
+    silent $echo 1 | cat$?
+}
+"#;
+    let result = translate_compiler_output_with_target(code, Some(ShellType::BashModern))
+        .expect("Couldn't translate Amber code");
+
+    assert!(
+        result.contains(r#"{ echo 1 | cat; } >/dev/null 2>&1"#),
+        "Redirect should cover the whole pipeline"
+    );
+}
+
+#[test]
+fn test_translate_with_suppress_pipeline() {
+    let code = r#"
+main {
+    suppress $echo 2 | cat$?
+}
+"#;
+    let result = translate_compiler_output_with_target(code, Some(ShellType::BashModern))
+        .expect("Couldn't translate Amber code");
+
+    assert!(
+        result.contains(r#"{ echo 2 | cat; } 2>/dev/null"#),
+        "Redirect should cover the whole pipeline"
+    );
+}
+
+#[test]
 fn test_find_shell() {
     let bash_cmd = AmberCompiler::find_shell(None);
     assert!(
