@@ -619,6 +619,7 @@ fn take_sorted_messages(meta: &mut ParserMetadata) -> Vec<Message> {
         .map(|(index, file)| (file.path.to_string(), index))
         .collect();
     messages.sort_by_cached_key(|message| {
+        // Messages without a trace go last.
         let Some(pos) = message.trace.first() else {
             return (usize::MAX, usize::MAX, usize::MAX);
         };
