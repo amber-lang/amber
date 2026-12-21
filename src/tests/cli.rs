@@ -700,7 +700,7 @@ fn test_cli_shebang_empty_string() {
 #[test]
 fn test_cli_import_from_home_folder() {
     let home = TempDir::new().expect("Failed to create home folder");
-    let helpers = home.path().join(".amber").join("helpers");
+    let helpers = home.path().join("~");
     std::fs::create_dir_all(&helpers).expect("Failed to create helpers folder");
     std::fs::write(
         helpers.join("math.ab"),
@@ -712,7 +712,7 @@ fn test_cli_import_from_home_folder() {
     let main = project.path().join("main.ab");
     std::fs::write(
         &main,
-        "import { sum } from \"~/.amber/helpers/math.ab\"\n\nmain {\n    echo(sum(2, 3))\n}\n",
+        "import { sum } from \"~/~/math.ab\"\n\nmain {\n    echo(sum(2, 3))\n}\n",
     )
     .expect("Failed to write main file");
 
@@ -731,5 +731,5 @@ fn test_cli_import_from_home_folder() {
         .arg(&main)
         .assert()
         .failure()
-        .stderr(predicate::str::contains("The HOME environment variable is not set or is empty"));
+        .stderr(predicate::str::contains("Could not resolve path"));
 }

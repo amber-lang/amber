@@ -58,6 +58,12 @@ impl SourcePath {
 
     pub fn join_relative(&self, relative: &str) -> Option<PathBuf> {
         let base = self.to_path_string()?;
+        let relative = Path::new(relative);
+        if let Ok(rest) = relative.strip_prefix("~") {
+            let home = std::env::var_os("HOME").filter(|home| !home.is_empty())?;
+            return Some(PathBuf::from(home).join(rest));
+        }
+
         let mut path = PathBuf::from(base);
         path.pop();
         path.push(relative);
