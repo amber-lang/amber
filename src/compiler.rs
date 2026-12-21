@@ -622,10 +622,10 @@ fn take_sorted_messages(meta: &mut ParserMetadata) -> Vec<Message> {
         let Some(pos) = message.trace.first() else {
             return (usize::MAX, usize::MAX, usize::MAX);
         };
-        // stdin has no path and is always the entry point.
-        let file = pos.path.as_deref().map_or(0, |path| {
-            files.get(path).copied().unwrap_or(files.len())
-        });
+        let file = match pos.path.as_deref() {
+            Some(path) => files[path],
+            None => 0, // stdin
+        };
         match pos.position {
             Position::Pos(row, col) => (file, row, col),
             Position::EOF => (file, usize::MAX, usize::MAX),
