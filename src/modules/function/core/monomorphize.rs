@@ -293,7 +293,8 @@ impl<'a> Monomorphizer<'a> {
                     }
                     // Typecheck the function body without the types narrowed at the call site,
                     // because they belong to the caller's variables
-                    let result = meta.with_narrowed_types(vec![], |meta| block.typecheck(meta));
+                    let result =
+                        meta.with_narrowed_types_ref(&mut Vec::new(), |meta| block.typecheck(meta));
                     if let Err(failure) = result {
                         return Err(prepend_call_site_trace(
                             failure,
