@@ -19,6 +19,10 @@ Programming language that compiles to Bash. It's a high level programming langua
 
 You can find an installation guide on the [documentation website](https://docs.amber-lang.com/getting_started/installation).
 
+## Supported shells
+
+Generated scripts run on bash, zsh and ksh93. See [SHELLS.md](SHELLS.md) for the full compatibility table, including mksh, dash and BusyBox ash.
+
 ## Contributing
 
 Contributing guide can be found on the [documentation website](https://docs.amber-lang.com/contribute/contribute).
