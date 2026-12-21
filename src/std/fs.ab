@@ -131,8 +131,8 @@ fun temp_dirs_cleanup_handler(): Text {
         // Discard the parent's registrations when entering a subshell.
         const subshell = trust $ echo \$((.sh.subshell)) $
         if subshell != temp_dirs_subshell {
-            temp_dirs_delete = temp_dirs_delete[0..0]
-            temp_dirs_force_delete = temp_dirs_force_delete[0..0]
+            temp_dirs_delete = []
+            temp_dirs_force_delete = []
             temp_dirs_subshell = subshell
         }
 
