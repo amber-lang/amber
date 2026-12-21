@@ -100,6 +100,7 @@ fun is_mac_os_mktemp(): Bool {
     return false
 }
 
+let temp_dirs_subshell = ""
 let temp_dirs_delete = [Text]
 let temp_dirs_force_delete = [Text]
 
@@ -112,6 +113,32 @@ fun temp_dirs_cleanup(): Null {
     for dir in temp_dirs_delete {
         trust $ rmdir "{dir}" $
     }
+}
+
+// ksh runs EXIT in the caller's scope on function return. Emit the next
+// trap until the level repeats, which means the shell itself is exiting.
+fun temp_dirs_on_exit(previous: Text): Null {
+    const level = trust $ echo \$((.sh.level)) $
+    if level == previous {
+        temp_dirs_cleanup()
+    } else {
+        echo("trap \"$({nameof(temp_dirs_on_exit)} {level})\" EXIT")
+    }
+}
+
+fun temp_dirs_cleanup_handler(): Text {
+    if shellname() == "ksh" {
+        // Discard the parent's registrations when entering a subshell.
+        const subshell = trust $ echo \$((.sh.subshell)) $
+        if subshell != temp_dirs_subshell {
+            temp_dirs_delete = temp_dirs_delete[0..0]
+            temp_dirs_force_delete = temp_dirs_force_delete[0..0]
+            temp_dirs_subshell = subshell
+        }
+
+        return "trap \"$({nameof(temp_dirs_on_exit)} 0)\" EXIT"
+    }
+    return nameof(temp_dirs_cleanup)
 }
 
 /// Create a temporary directory and return the path.
@@ -144,37 +171,14 @@ pub fun temp_dir_create(
         fail(1)
     }
     if auto_delete {
-        if shellname() == "ksh" {
-            // A subshell must not clean up directories owned by its parent.
-            trust $ if (( .sh.subshell != __amber_temp_subshell )); then
-                {nameof(temp_dirs_delete)}=()
-                {nameof(temp_dirs_force_delete)}=()
-                (( __amber_temp_subshell = .sh.subshell ))
-            fi $
-        }
+        const handler = temp_dirs_cleanup_handler()
         if force_delete {
             temp_dirs_force_delete += [filename]
         } else {
             temp_dirs_delete += [filename]
         }
-        if shellname() == "ksh" {
-            // ksh runs EXIT in the caller's scope on function return. Reinstall
-            // the handler there until the (sub)shell exits at the same depth.
-            trust $ (( __amber_temp_depth = .sh.level ))
-                __amber_temp_exit='
-                    if (( .sh.level < __amber_temp_depth )); then
-                        (( __amber_temp_depth = .sh.level )) || :
-                        trap "\$__amber_temp_exit" EXIT
-                    else
-                        {nameof(temp_dirs_cleanup)}
-                    fi' $
-            $ trap "\$__amber_temp_exit" EXIT $ failed {
-                echo("Setting auto deletion fails. You must delete temporary dir {filename}.")
-            }
-        } else {
-            $ trap '{nameof(temp_dirs_cleanup)}' EXIT $ failed {
-                echo("Setting auto deletion fails. You must delete temporary dir {filename}.")
-            }
+        $ trap "{handler}" EXIT $ failed {
+            echo("Setting auto deletion fails. You must delete temporary dir {filename}.")
         }
     }
     return filename
