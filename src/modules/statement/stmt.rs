@@ -36,53 +36,53 @@ use heraclitus_compiler::prelude::*;
 #[derive(Debug, Clone, StatementDispatch)]
 pub enum StmtType {
     #[dispatch(translate_discard)]
-    Expr(Expr),
+    Expr(Box<Expr>),
     VariableInit(VariableInit),
     #[dispatch(translate_handler)]
     VariableInitDestruct(VariableInitDestruct),
     VariableSet(VariableSet),
     VariableSetDestruct(VariableSetDestruct),
     IfCondition(IfCondition),
-    IfChain(IfChain),
+    IfChain(Box<IfChain>),
     ShorthandAdd(ShorthandAdd),
     ShorthandSub(ShorthandSub),
     ShorthandMul(ShorthandMul),
     ShorthandDiv(ShorthandDiv),
     ShorthandModulo(ShorthandModulo),
     InfiniteLoop(InfiniteLoop),
-    IterLoop(IterLoop),
-    WhileLoop(WhileLoop),
+    IterLoop(Box<IterLoop>),
+    WhileLoop(Box<WhileLoop>),
     Break(Break),
     Continue(Continue),
-    FunctionDeclaration(FunctionDeclaration),
+    FunctionDeclaration(Box<FunctionDeclaration>),
     #[dispatch(translate_handler)]
-    Return(Return),
-    Fail(Fail),
-    Import(Import),
-    Main(Main),
+    Return(Box<Return>),
+    Fail(Box<Fail>),
+    Import(Box<Import>),
+    Main(Box<Main>),
     Test(Test),
-    Cd(Cd),
+    Cd(Box<Cd>),
     Echo(Echo),
     Mv(Mv),
-    Touch(Touch),
-    Exit(Exit),
+    Touch(Box<Touch>),
+    Exit(Box<Exit>),
     Command(Command),
     CommandModifier(CommandModifier),
     Comment(Comment),
     CommentDoc(CommentDoc),
-    Sleep(Sleep),
+    Sleep(Box<Sleep>),
     Lock(Box<Lock>),
     Rm(Rm),
     Clear(Clear),
-    Await(Await),
+    Await(Box<Await>),
     Cp(Cp),
-    Disown(Disown),
+    Disown(Box<Disown>),
 }
 
 #[derive(Debug, Clone)]
 pub struct Statement {
     pub value: Option<StmtType>,
-    handler: Option<FailureHandler>,
+    handler: Option<Box<FailureHandler>>,
 }
 
 impl Statement {
@@ -100,7 +100,7 @@ impl Statement {
         }
         let mut handler = FailureHandler::new();
         syntax(meta, &mut handler)?;
-        self.handler = Some(handler);
+        self.handler = Some(Box::new(handler));
         Ok(())
     }
 
@@ -250,7 +250,7 @@ impl Statement {
 
     fn active_handler(&self, value: &StmtType) -> Option<&FailureHandler> {
         self.handler
-            .as_ref()
+            .as_deref()
             .filter(|_| FailureHandler::stmt_can_fail(value) == Some(true))
     }
 
@@ -277,5 +277,24 @@ impl Statement {
 
     pub fn terminates_control_flow(&self) -> bool {
         !self.flow().contains(Flow::NEXT)
+    }
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+mod tests {
+    use super::{Statement, StmtType};
+    use crate::modules::command::modifier::CommandModifier;
+    use crate::modules::expression::expr::{Expr, ExprType};
+    use crate::modules::function::core::signature::FunctionParam;
+    use std::mem::size_of;
+
+    #[test]
+    fn ast_struct_sizes_stay_bounded() {
+        assert!(size_of::<CommandModifier>() <= 32, "CommandModifier = {}", size_of::<CommandModifier>());
+        assert!(size_of::<FunctionParam>() <= 128, "FunctionParam = {}", size_of::<FunctionParam>());
+        assert!(size_of::<ExprType>() <= 80, "ExprType = {}", size_of::<ExprType>());
+        assert!(size_of::<Expr>() <= 192, "Expr = {}", size_of::<Expr>());
+        assert!(size_of::<StmtType>() <= 176, "StmtType = {}", size_of::<StmtType>());
+        assert!(size_of::<Statement>() <= 192, "Statement = {}", size_of::<Statement>());
     }
 }
