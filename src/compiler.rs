@@ -14,7 +14,6 @@ use colored::Colorize;
 use heraclitus_compiler::prelude::*;
 use itertools::Itertools;
 use postprocessor::PostProcessor;
-use std::collections::HashMap;
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::iter::once;
@@ -610,27 +609,14 @@ impl AmberCompiler {
 
 fn take_sorted_messages(meta: &mut ParserMetadata) -> Vec<Message> {
     let mut messages = std::mem::take(&mut meta.messages);
-    if messages.len() < 2 {
-        return messages;
-    }
-
     // The entry point comes first, followed by files in import order.
-    let files: HashMap<_, _> = meta.import_cache.files.iter().enumerate()
-        .map(|(index, file)| (file.path.to_string(), index))
-        .collect();
-    messages.sort_by_cached_key(|message| {
-        // Messages without a trace go last.
-        let Some(pos) = message.trace.first() else {
-            return (usize::MAX, usize::MAX, usize::MAX);
-        };
-        let file = match pos.path.as_deref() {
-            Some(path) => files[path],
-            None => 0, // stdin
-        };
-        match pos.position {
-            Position::Pos(row, col) => (file, row, col),
-            Position::EOF => (file, usize::MAX, usize::MAX),
+    messages.sort_by_key(|(file, message)| {
+        match message.trace.first().map(|pos| &pos.position) {
+            Some(Position::Pos(row, col)) => (*file, *row, *col),
+            Some(Position::EOF) => (*file, usize::MAX, usize::MAX),
+            // Messages without a trace go last.
+            None => (usize::MAX, usize::MAX, usize::MAX),
         }
     });
-    messages
+    messages.into_iter().map(|(_, message)| message).collect()
 }
