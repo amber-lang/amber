@@ -14,6 +14,7 @@ use colored::Colorize;
 use heraclitus_compiler::prelude::*;
 use itertools::Itertools;
 use postprocessor::PostProcessor;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::iter::once;
@@ -527,9 +528,8 @@ impl AmberCompiler {
     pub fn compile(&self) -> Result<(Vec<Message>, String), Message> {
         let tokens = self.tokenize()?;
         let (block, meta) = self.parse(tokens)?;
-        let (block, meta) = self.typecheck(block, meta)?;
-        let mut messages = meta.messages.clone();
-        sort_messages_by_source(&mut messages);
+        let (block, mut meta) = self.typecheck(block, meta)?;
+        let messages = take_sorted_messages(&mut meta);
         let code = self.translate(block, meta)?;
         Ok((messages, code))
     }
@@ -608,36 +608,28 @@ impl AmberCompiler {
     }
 }
 
-/// Orders diagnostics by where they point in the source.
-///
-/// Messages for the same file are sorted by row and column. Files keep the order in
-/// which they first appear among the messages, so a warning in an imported file is not
-/// moved in front of the warnings of the file that imported it. Messages without a
-/// location keep their relative order and go last. The sort is stable, so messages that
-/// point at the same place keep the order in which they were reported.
-pub fn sort_messages_by_source(messages: &mut [Message]) {
-    let mut files: Vec<Option<String>> = Vec::new();
-    let mut keys = Vec::with_capacity(messages.len());
-    for message in messages.iter() {
-        let key = message.trace.first().map(|pos| {
-            let file = match files.iter().position(|path| *path == pos.path) {
-                Some(index) => index,
-                None => {
-                    files.push(pos.path.clone());
-                    files.len() - 1
-                }
-            };
-            let (row, col) = match pos.position {
-                Position::Pos(row, col) => (row, col),
-                Position::EOF => (usize::MAX, usize::MAX),
-            };
-            (file, row, col)
-        });
-        keys.push(key);
+fn take_sorted_messages(meta: &mut ParserMetadata) -> Vec<Message> {
+    let mut messages = std::mem::take(&mut meta.messages);
+    if messages.len() < 2 {
+        return messages;
     }
-    let mut order: Vec<usize> = (0..messages.len()).collect();
-    // `None` sorts first for `Option`, so flip it: located messages first, the rest last
-    order.sort_by_key(|&index| (keys[index].is_none(), keys[index]));
-    let sorted: Vec<Message> = order.iter().map(|&index| messages[index].clone()).collect();
-    messages.clone_from_slice(&sorted);
+
+    // The entry point comes first, followed by files in import order.
+    let files: HashMap<_, _> = meta.import_cache.files.iter().enumerate()
+        .map(|(index, file)| (file.path.to_string(), index))
+        .collect();
+    messages.sort_by_cached_key(|message| {
+        let Some(pos) = message.trace.first() else {
+            return (usize::MAX, usize::MAX, usize::MAX);
+        };
+        // stdin has no path and is always the entry point.
+        let file = pos.path.as_deref().map_or(0, |path| {
+            files.get(path).copied().unwrap_or(files.len())
+        });
+        match pos.position {
+            Position::Pos(row, col) => (file, row, col),
+            Position::EOF => (file, usize::MAX, usize::MAX),
+        }
+    });
+    messages
 }
