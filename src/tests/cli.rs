@@ -695,3 +695,41 @@ fn test_cli_shebang_empty_string() {
 
   assert!(first_line.starts_with("#!/usr/bin/env"));
 }
+
+// Imports starting with `~/` read the module from the HOME folder
+#[test]
+fn test_cli_import_from_home_folder() {
+    let home = TempDir::new().expect("Failed to create home folder");
+    let helpers = home.path().join(".amber").join("helpers");
+    std::fs::create_dir_all(&helpers).expect("Failed to create helpers folder");
+    std::fs::write(
+        helpers.join("math.ab"),
+        "pub fun sum(a: Int, b: Int): Int {\n    return a + b\n}\n",
+    )
+    .expect("Failed to write module");
+
+    let project = TempDir::new().expect("Failed to create project folder");
+    let main = project.path().join("main.ab");
+    std::fs::write(
+        &main,
+        "import { sum } from \"~/.amber/helpers/math.ab\"\n\nmain {\n    echo(sum(2, 3))\n}\n",
+    )
+    .expect("Failed to write main file");
+
+    Command::new(amber_bin())
+        .env("HOME", home.path())
+        .arg("run")
+        .arg(&main)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("5"));
+
+    // Without a usable HOME the import fails instead of looking for a "~" folder
+    Command::new(amber_bin())
+        .env("HOME", "")
+        .arg("run")
+        .arg(&main)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("The HOME environment variable is not set or is empty"));
+}

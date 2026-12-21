@@ -43,4 +43,14 @@ mod import_string_tests {
         assert_eq!(expand_home("~user/a.ab", home), None);
         assert_eq!(expand_home("~/a.ab", None), None);
     }
+
+    #[test]
+    fn test_expand_home_root_and_empty() {
+        let root = Some("/");
+        assert_eq!(expand_home("~", root).as_deref(), Some("/"));
+        assert_eq!(expand_home("~/", root).as_deref(), Some("/"));
+        assert_eq!(expand_home("~/x", root).as_deref(), Some("/x"));
+        assert_eq!(expand_home("~/x", Some("")), None);
+        assert_eq!(expand_home("~", Some("")), None);
+    }
 }

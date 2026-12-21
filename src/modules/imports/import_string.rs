@@ -16,8 +16,17 @@ pub fn expand_home(value: &str, home: Option<&str>) -> Option<String> {
     } else {
         value.strip_prefix("~/")?
     };
-    let home = home?.trim_end_matches('/');
-    Some(if rest.is_empty() { home.to_string() } else { format!("{home}/{rest}") })
+    let home = home.filter(|home| !home.is_empty())?;
+    // Keep the root folder when HOME is "/" (or "//")
+    let home = match home.trim_end_matches('/') {
+        "" => "/",
+        trimmed => trimmed,
+    };
+    Some(match (home, rest) {
+        (home, "") => home.to_string(),
+        ("/", rest) => format!("/{rest}"),
+        (home, rest) => format!("{home}/{rest}"),
+    })
 }
 
 impl ImportString {
@@ -27,13 +36,13 @@ impl ImportString {
             self.source_path = SourcePath::StdLib(self.value.clone());
             return Ok(());
         }
-        let home = std::env::var("HOME").ok();
+        let home = std::env::var("HOME").ok().filter(|home| !home.is_empty());
         let value = match expand_home(&self.value, home.as_deref()) {
             Some(expanded) => expanded,
             None if self.value == "~" || self.value.starts_with("~/") => {
                 return error!(meta, tok => {
                     message: format!("Could not resolve path '{}'", self.value),
-                    comment: "The HOME environment variable is not set"
+                    comment: "The HOME environment variable is not set or is empty"
                 });
             }
             None => self.value.clone(),
