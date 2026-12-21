@@ -160,7 +160,7 @@ pub fn typecheck_uncalled_functions(meta: &mut ParserMetadata, block: &Block) ->
         if declaration
             .params
             .iter()
-            .any(|param| param.kind == Type::Generic)
+            .any(|param| param.kind.has_generic())
         {
             continue;
         }
