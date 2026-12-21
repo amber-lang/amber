@@ -6,6 +6,8 @@ import { temp_dir_create } from "std/fs"
 // 3 40
 // 0 a
 // 2 c
+// 1:Y
+// 2:Z
 
 main {
     for i, x in [10, 20, 30, 40] {
@@ -22,5 +24,14 @@ main {
             continue
         }
         echo("{i} {line}")
+    }
+
+    // The example from the issue: an array variable
+    const args = ["X", "Y", "Z"]
+    for i, a in args {
+        if i == 0 {
+            continue
+        }
+        echo("{i}:{a}")
     }
 }
