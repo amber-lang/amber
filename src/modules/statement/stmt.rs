@@ -280,6 +280,7 @@ impl Statement {
     }
 }
 
+// Size bounds below are calibrated for 64-bit pointer/usize layouts.
 #[cfg(all(test, target_pointer_width = "64"))]
 mod tests {
     use super::{Statement, StmtType};
