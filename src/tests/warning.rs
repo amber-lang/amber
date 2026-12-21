@@ -46,3 +46,41 @@ fn target_dependent_dead_code_warnings() {
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 }
+
+#[test]
+fn warnings_follow_source_order() {
+    use crate::compiler::{AmberCompiler, CompilerOptions};
+    use crate::SourcePath;
+    use heraclitus_compiler::prelude::Position;
+
+    let code = r#"main {
+        let name = "x"
+        let score = 123
+        let value = 123
+        echo(name)
+        echo(score)
+        let simple = "Hello"
+        let long = "The quick brown fox"
+        let mixed = "a {value}"
+        let unused_a = 1
+        let unused_b = 2
+    }"#;
+    // The unsorted order comes from hash maps, so try a few times to catch it
+    for _ in 0..10 {
+        let options = CompilerOptions::default();
+        let (warnings, _) = AmberCompiler::new(code.into(), SourcePath::Stdin, options)
+            .compile()
+            .unwrap();
+        let rows: Vec<usize> = warnings
+            .iter()
+            .map(|warning| match warning.trace.first().map(|pos| &pos.position) {
+                Some(Position::Pos(row, _)) => *row,
+                other => panic!("Warning without a row: {other:?}"),
+            })
+            .collect();
+        assert!(rows.len() >= 6, "Expected several warnings, got {rows:?}");
+        let mut sorted = rows.clone();
+        sorted.sort();
+        assert_eq!(rows, sorted, "Warnings are not in source order");
+    }
+}
