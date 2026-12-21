@@ -1,0 +1,4 @@
+main {
+    suppress $cat /amber_no_such_file | cat$?
+    echo("Succeeded")
+}
