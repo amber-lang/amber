@@ -1,0 +1,7 @@
+// A generic function gets its types from a call, so a function
+// that nothing calls is not typechecked.
+fun double(value) {
+    return value * 2
+}
+
+echo("Succeeded")

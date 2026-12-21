@@ -1,0 +1,8 @@
+// Output
+// Variable 'missing' does not exist
+
+fun foo(value: Num): Num {
+    return value + missing
+}
+
+echo("Hello")

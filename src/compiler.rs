@@ -2,6 +2,7 @@ extern crate chrono;
 use crate::docs::module::DocumentationModule;
 use crate::get_version;
 use crate::modules::block::Block;
+use crate::modules::function::call::check::typecheck_uncalled_functions;
 use crate::modules::prelude::{BlockFragment, FragmentKind, FragmentRenderable, RawFragment};
 use crate::modules::typecheck::TypeCheckModule;
 use crate::optimizer::optimize_fragments;
@@ -507,8 +508,14 @@ impl AmberCompiler {
         let time = Instant::now();
         meta.with_target_shell(&self.options);
 
-        // Perform type checking on the block
-        if let Err(failure) = block.typecheck(&mut meta) {
+        // Perform type checking on the block, then on the functions that it declares
+        // but does not call. These need the global scope, so it is pushed here and not
+        // by the block.
+        let result = meta.with_push_scope(true, |meta| {
+            block.typecheck(meta)?;
+            typecheck_uncalled_functions(meta, &block)
+        });
+        if let Err(failure) = result {
             return Err(failure.unwrap_loud());
         }
 

@@ -1,6 +1,8 @@
+use crate::modules::block::Block;
 use crate::modules::expression::expr::{Expr, ExprType};
 use crate::modules::function::core::monomorphize::{Monomorphizer, Persistence, ResolvedCall};
 use crate::modules::function::core::signature::{FunctionParam, FunctionSignature, VariantArg};
+use crate::modules::statement::stmt::StmtType;
 use crate::modules::types::{Type, Typed};
 use ordinal::ToOrdinal as _;
 use crate::utils::ParserMetadata;
@@ -140,4 +142,38 @@ fn warmup_declared_types_pass(
             .map(|_| ())
     });
     meta.fun_cache.set_first_pass_done(fun.id);
+}
+
+/// Typechecks the functions declared in `block` that no call has typechecked,
+/// against their declared parameter types. A call is what typechecks a function
+/// body, so without this the errors in a function that nothing calls are never
+/// reported. A function with generic parameters gets its types only from a
+/// call, so it stays unchecked.
+pub fn typecheck_uncalled_functions(meta: &mut ParserMetadata, block: &Block) -> SyntaxResult {
+    for statement in &block.statements {
+        let Some(StmtType::FunctionDeclaration(declaration)) = &statement.value else {
+            continue;
+        };
+        if meta.fun_cache.is_first_pass_done(declaration.id) {
+            continue;
+        }
+        if declaration
+            .params
+            .iter()
+            .any(|param| param.kind == Type::Generic)
+        {
+            continue;
+        }
+        let Some(fun) = meta.get_fun_declaration(&declaration.name).cloned() else {
+            continue;
+        };
+        let declared_args = fun.declared_args();
+        meta.with_first_pass_ctx(true, |meta| {
+            Monomorphizer::new(meta, &fun, &declared_args, None)
+                .run(Persistence::Discard)
+                .map(|_| ())
+        })?;
+        meta.fun_cache.set_first_pass_done(fun.id);
+    }
+    Ok(())
 }

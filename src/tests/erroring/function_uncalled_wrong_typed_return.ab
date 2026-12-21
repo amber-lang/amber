@@ -1,0 +1,6 @@
+// Output
+// Return type does not match function return type
+
+pub fun foo(): Num {
+    return "Hello, World!"
+}

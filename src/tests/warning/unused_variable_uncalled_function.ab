@@ -1,0 +1,9 @@
+// Output
+// Unused variable 'unused_var'
+// 1
+
+fun foo() {
+    let unused_var = 0
+}
+
+echo(1)
