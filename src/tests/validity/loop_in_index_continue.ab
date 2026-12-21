@@ -1,0 +1,26 @@
+import { temp_dir_create } from "std/fs"
+
+// Output
+// 0 10
+// 2 30
+// 3 40
+// 0 a
+// 2 c
+
+main {
+    for i, x in [10, 20, 30, 40] {
+        if x == 20 {
+            continue
+        }
+        echo("{i} {x}")
+    }
+
+    const tmpdir = temp_dir_create("amber-XXXX", true, true)?
+    trust $ echo -e 'a\nb\nc' >"{tmpdir}/letters.txt" $
+    for i, line in lines("{tmpdir}/letters.txt")? {
+        if line == "b" {
+            continue
+        }
+        echo("{i} {line}")
+    }
+}
