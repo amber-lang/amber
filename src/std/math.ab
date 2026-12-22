@@ -7,9 +7,15 @@
 /// ```
 #[allow_absurd_cast]
 pub fun math_sum(list) {
-    let sum = 0
-    for item in list: sum += item
-    return sum
+    if list is [Num] {
+        let sum = 0.0
+        for item in list: sum += item
+        return sum
+    } else {
+        let sum = 0
+        for item in list: sum += item
+        return sum
+    }
 }
 
 /// Returns a number, rounded to the nearest integer
