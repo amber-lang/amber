@@ -1,0 +1,60 @@
+// Output
+// if
+// spaces
+// special characters
+// empty
+// chain
+// ternary
+// not
+// and
+// while
+// command
+// 0
+// 1
+
+fun set_both(ref target: Bool, first: Text, second: Text) {
+    target = "{first}" and "{second} g"
+}
+
+main {
+    const name = "x"
+    const empty = ""
+    if "{name}" {
+        echo("if")
+    }
+    if "{name} a" {
+        echo("spaces")
+    }
+    if "{name} && ( $(echo no) \" *" {
+        echo("special characters")
+    }
+    if "{empty}{empty}" {
+        echo("unreachable")
+    } else {
+        echo("empty")
+    }
+    if {
+        "{empty}" { echo("unreachable") }
+        "{name} b" { echo("chain") }
+    }
+    echo("{name} c" then "ternary" else "unreachable")
+    if not "{empty}" {
+        echo("not")
+    }
+    if "{name} d" and "{name} e" {
+        echo("and")
+    }
+    while "{name} f" {
+        echo("while")
+        break
+    }
+    if "{trust $ echo "two words" $}" {
+        echo("command")
+    }
+    // References are assigned through eval on bash-3.2 and zsh
+    let both = true
+    set_both(both, empty, name)
+    echo(both)
+    set_both(both, name, name)
+    echo(both)
+}
