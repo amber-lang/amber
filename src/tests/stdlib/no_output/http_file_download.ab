@@ -1,7 +1,25 @@
 import * from "std/http"
 import * from "std/fs"
 
+// Without `curl`, the path must still be the name of the downloaded file.
+// The tools are replaced with stubs that only record their arguments.
+fun download_with(tool: Text, path: Text) {
+    const dir = trust temp_dir_create("amber-XXXX", true, true)
+    const old_path = trust $ echo "\$PATH" $
+    trust $ ln -s "\$(command -v dirname)" "\$(command -v basename)" "{dir}" $
+    trust $ printf '%s\n' '#!/bin/sh' '\{ printf "%s" "\$\{0##*/}"; printf " [%s]" "\$@"; } > "\$\{0%/*}/args"' > "{dir}/{tool}" $
+    trust $ chmod +x "{dir}/{tool}" $
+    trust $ PATH="{dir}" $
+    trust file_download("http://localhost/a.txt", path)
+    trust $ PATH="{old_path}" $
+    echo(trust file_read("{dir}/args"))
+}
+
 main {
+    download_with("wget", "out/file name.txt")
+    download_with("aria2c", "out/file name.txt")
+    download_with("aria2c", "-file.txt")
+
     const tmpdir = temp_dir_create("amber-XXXX", true, true)?
     trust cd(tmpdir)
     trust file_download("http://127.0.0.1:8081/", "./test.txt")

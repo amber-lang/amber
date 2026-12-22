@@ -71,7 +71,15 @@ fn download() {
     let code = fs::read_to_string("src/tests/stdlib/no_output/http_file_download.ab")
         .expect("Failed to open stdlib/no_output/http_file_download.ab test file");
 
-    test_amber(&code, "ok", TestOutcomeTarget::Success);
+    let expected = [
+        "wget [-O] [out/file name.txt] [http://localhost/a.txt]",
+        "aria2c [--allow-overwrite=true] [-d] [out] [-o] [file name.txt] [http://localhost/a.txt]",
+        "aria2c [--allow-overwrite=true] [-d] [.] [-o] [-file.txt] [http://localhost/a.txt]",
+        "ok",
+    ]
+    .join("\n");
+
+    test_amber(&code, &expected, TestOutcomeTarget::Success);
 
     std::thread::sleep(Duration::from_millis(150));
     assert!(server.is_finished(), "Server has not stopped!");
