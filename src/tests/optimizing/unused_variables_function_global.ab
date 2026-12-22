@@ -1,0 +1,7 @@
+let i = 0
+fun set_i() {
+    i = 7
+}
+i = 1
+set_i()
+echo(i)
