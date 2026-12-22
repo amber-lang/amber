@@ -1,6 +1,17 @@
 import { parse_int } from "std/text"
 
+// Output
+// handled
+// Succeeded
+
 main {
+    // The error message for a negative sleep must be hidden by `suppress`,
+    // not turned into a redirect to file descriptor 22
+    const negative = -1
+    suppress sleep(negative) failed {
+        echo("handled")
+    }
+
     trust $ SECONDS="0" $
     sleep(2)?
     const seconds = trust $ printf '%s' "\$SECONDS" $
