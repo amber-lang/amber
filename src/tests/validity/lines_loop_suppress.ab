@@ -1,0 +1,16 @@
+// Output
+// right
+
+// The redirect added by `suppress` must not be glued onto the file path,
+// which would read `data.txt2` instead of `data.txt`
+main {
+    const dir = trust $ mktemp -d $
+    trust $ echo "right" > "{dir}/data.txt" $
+    trust $ echo "wrong" > "{dir}/data.txt2" $
+    suppress {
+        for line in lines("{dir}/data.txt")? {
+            echo(line)
+        }
+    }
+    trust $ rm -r "{dir}" $
+}
