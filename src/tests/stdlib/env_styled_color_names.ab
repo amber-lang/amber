@@ -1,0 +1,14 @@
+import { styled } from "std/env"
+
+// Output
+// \x1b[1;97;107mwhite\x1b[0m
+// \x1b[1;93;103myellow\x1b[0m
+// \x1b[1;33;43morange\x1b[0m
+// \x1b[1;30;47mblack on gray\x1b[0m
+
+main {
+    echo(styled("white", 1, "white", "white"))
+    echo(styled("yellow", 1, "yellow", "yellow"))
+    echo(styled("orange", 1, "orange", "orange"))
+    echo(styled("black on gray", 1, "black", "gray"))
+}
