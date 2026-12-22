@@ -18,11 +18,22 @@ pub struct Is {
 }
 
 impl Is {
+    /// Checks if every value of the expression's type is also a value of the tested type
+    fn is_always_true(&self) -> bool {
+        let expr_type = self.expr.get_type();
+        // A generic type like `[]` stands for an unknown type, so it only matches itself
+        if self.kind.has_generic() {
+            expr_type == self.kind
+        } else {
+            expr_type.is_subseteq_of(&self.kind)
+        }
+    }
+
     pub fn analyze_control_flow(&self) -> BoolAnalysis {
         let expr_type = self.expr.get_type();
 
-        // If types are identical, it's always true
-        if expr_type == self.kind {
+        // If the type is the same or narrower, it's always true
+        if self.is_always_true() {
             return BoolAnalysis { known_value: Some(true), ..BoolAnalysis::default() };
         }
 
@@ -37,7 +48,13 @@ impl Is {
     pub fn extract_facts(&self) -> (HashMap<String, Type>, HashMap<String, Type>) {
         if let Some(ExprType::VariableGet(var)) = &self.expr.value {
             let mut true_facts = HashMap::new();
-            true_facts.insert(var.name.used.clone(), self.kind.clone());
+            // Keep the current type if it's already narrower than the tested one
+            let type_true = if self.is_always_true() {
+                self.expr.get_type()
+            } else {
+                self.kind.clone()
+            };
+            true_facts.insert(var.name.used.clone(), type_true);
 
             let mut false_facts = HashMap::new();
             // Calculate false facts (narrowing in else branch)
@@ -73,7 +90,7 @@ impl TypeOp for Is {
 }
 
 impl SyntaxModule<ParserMetadata> for Is {
-    syntax_name!("Add");
+    syntax_name!("Is");
 
     fn new() -> Self {
         Is {
@@ -95,7 +112,7 @@ impl TypeCheckModule for Is {
 
 impl TranslateModule for Is {
     fn translate(&self, _meta: &mut TranslateMetadata) -> FragmentKind {
-        if self.expr.get_type() == self.kind {
+        if self.is_always_true() {
             raw_fragment!("1")
         } else {
             raw_fragment!("0")
