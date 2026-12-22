@@ -1,0 +1,21 @@
+// Output
+// status in callee: 3
+// status in callee: 4
+
+// Only the called function reads the status, the function that sets it does not
+fun fails(code: Int): Null? {
+    fail code
+}
+
+fun show_status(): Null {
+    echo("status in callee: {status()}")
+}
+
+fun report(): Null {
+    trust fails(3)
+    show_status()
+    trust fails(4)
+    show_status()
+}
+
+report()

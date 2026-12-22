@@ -1,0 +1,15 @@
+---
+source: src/tests/optimizing.rs
+expression: output
+---
+used_0="used"
+other_1="other"
+result_3="start"
+if [[ "${result_3}" == "a" ]]; then
+    result_3="${used_0}"
+elif [[ "${result_3}" == "b" ]]; then
+    :
+else
+    result_3="${other_1}"
+fi
+printf '%s\n' "${result_3}"

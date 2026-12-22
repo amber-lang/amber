@@ -1,0 +1,24 @@
+// Output
+// own status: 1
+// status in function: 3
+// status in function: 4
+
+// No top-level code uses the status, only functions do
+fun fails(code: Int): Null? {
+    fail code
+}
+
+fun show_status(): Null {
+    echo("status in function: {status()}")
+}
+
+fun report(): Null {
+    trust fails(1)
+    echo("own status: {status()}")
+    trust fails(3)
+    show_status()
+    trust fails(4)
+    show_status()
+}
+
+report()
