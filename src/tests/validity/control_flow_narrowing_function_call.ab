@@ -1,0 +1,25 @@
+// Output
+// text
+// 77
+// 6
+
+// The narrowed type of `x` in the caller must not apply to the parameter `x` of
+// the called function, and must still apply in the caller after the call.
+fun get_text(x: Text): Text {
+    return x
+}
+
+fun echo_twice(x: Text) {
+    echo(x + x)
+}
+
+fun outer(x: Int | Text) {
+    if x is Int {
+        echo(get_text("text"))
+        echo_twice("7")
+        const y = x + 1
+        echo(y)
+    }
+}
+
+outer(5)
