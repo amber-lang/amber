@@ -2,6 +2,7 @@
 // $(echo text) `echo text` "quoted" \ $HOME!
 // t+$(echo add)
 // <t+$(echo add)> \"$HOME\"
+// first
 // $(echo index)
 // $(echo append) "quoted"
 // $(echo param)
@@ -20,8 +21,8 @@ fun wrap_text(ref target: Text) {
     target = "<{target}> \\\"$HOME\\\""
 }
 
-fun change_array(ref target: [Text], value: Text) {
-    target[0] = "$(echo index)"
+fun change_array(ref target: [Text], index: Int, value: Text) {
+    target[index] = "$(echo index)"
     target += ["$(echo append) \"quoted\"", value]
 }
 
@@ -39,8 +40,8 @@ main {
     wrap_text(text)
     echo(text)
 
-    let list = ["first"]
-    change_array(list, "$(echo param)")
+    let list = ["first", "second"]
+    change_array(list, 1, "$(echo param)")
     for item in list {
         echo(item)
     }

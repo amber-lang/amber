@@ -120,35 +120,29 @@ impl VarStmtFragment {
     fn render_variable_statement(self, meta: &mut TranslateMetadata) -> String {
         let var_name = self.render_variable_name(meta);
         let is_running_command = self.value.is_running_command();
-        let mut assignment_parts = vec![];
-        let is_eval = meta.eval_ctx;
-        // Bash 3.2 and Zsh assign references with `eval "..."`. Render the value and the
-        // index as usual and escape the whole result, so that only `eval` expands them.
-        let escape_eval = is_eval
-            && matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Zsh);
-        if escape_eval || matches!(self.kind, Type::Num) {
-            meta.eval_ctx = false;
-        }
-        let mut value = self.value.to_string(meta);
-        if !escape_eval {
-            meta.eval_ctx = is_eval;
-        }
-        let mut index = self.index.map(|index| index.to_string(meta));
-        meta.eval_ctx = is_eval;
-        if escape_eval {
-            value = escape_for_eval(&value);
-            index = index.map(|index| escape_for_eval(&index));
-        }
-        assignment_parts.push(var_name.clone());
-        assignment_parts.extend(index.map(|index| format!("[{index}]")));
-        assignment_parts.push(self.operator);
-        // it only adds () to the value IF the variable has already been declared, because otherwise namerefs fail with () syntax
-        if self.kind.is_array() && !self.is_array_ref {
-            assignment_parts.push(format!("({})", value.clone()));
+        let escape_eval = meta.eval_ctx && matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Zsh);
+        let fragment_eval = meta.eval_ctx && !escape_eval;
+        let value_eval = fragment_eval && !matches!(self.kind, Type::Num);
+
+        let value = eval_context!(meta, value_eval, { self.value.to_string(meta) });
+        let index = self.index.map(|index| {
+                eval_context!(meta, fragment_eval, {
+                    format!("[{}]", index.to_string(meta))
+                })
+            }).unwrap_or_default();
+
+        let operator = self.operator;
+        let suffix = if self.kind.is_array() && !self.is_array_ref {
+            format!("{index}{operator}({value})")
         } else {
-            assignment_parts.push(value.clone());
-        }
-        let assignment = assignment_parts.join("");
+            format!("{index}{operator}{value}")
+        };
+        // Expand the reference name now, but defer the index and value until eval.
+        let assignment = if escape_eval {
+            format!("{var_name}{}", escape_for_eval(&suffix))
+        } else {
+            format!("{var_name}{suffix}")
+        };
         match meta.target.shell {
             ShellType::BashModern => {
                 // `local` command consumes exit code of command that it is assigned to.
