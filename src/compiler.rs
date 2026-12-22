@@ -56,12 +56,25 @@ impl SourcePath {
         Ok(SourcePath::File { display, canonical })
     }
 
-    pub fn join_relative(&self, relative: &str) -> Option<PathBuf> {
-        let base = self.to_path_string()?;
+    pub fn join_relative(&self, relative: &str) -> Result<PathBuf, &'static str> {
+        let base = self.to_path_string()
+            .ok_or("Standard library modules cannot import local files")?;
+        let relative = Path::new(relative);
+        if let Ok(rest) = relative.strip_prefix("~") {
+            let home = std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .map(PathBuf::from)
+                .ok_or("The HOME environment variable is not set or is empty")?;
+            if !home.is_absolute() {
+                return Err("The HOME environment variable must be an absolute path");
+            }
+            return Ok(home.join(rest));
+        }
+
         let mut path = PathBuf::from(base);
         path.pop();
         path.push(relative);
-        Some(path)
+        Ok(path)
     }
 
     pub fn to_path_string(&self) -> Option<&str> {
@@ -527,8 +540,8 @@ impl AmberCompiler {
     pub fn compile(&self) -> Result<(Vec<Message>, String), Message> {
         let tokens = self.tokenize()?;
         let (block, meta) = self.parse(tokens)?;
-        let (block, meta) = self.typecheck(block, meta)?;
-        let messages = meta.messages.clone();
+        let (block, mut meta) = self.typecheck(block, meta)?;
+        let messages = take_sorted_messages(&mut meta);
         let code = self.translate(block, meta)?;
         Ok((messages, code))
     }
@@ -605,4 +618,18 @@ impl AmberCompiler {
             }
         })
     }
+}
+
+fn take_sorted_messages(meta: &mut ParserMetadata) -> Vec<Message> {
+    let mut messages = std::mem::take(&mut meta.messages);
+    // The entry point comes first, followed by files in import order.
+    messages.sort_by_key(|(file, message)| {
+        match message.trace.first().map(|pos| &pos.position) {
+            Some(Position::Pos(row, col)) => (*file, *row, *col),
+            Some(Position::EOF) => (*file, usize::MAX, usize::MAX),
+            // Messages without a trace go last.
+            None => (usize::MAX, usize::MAX, usize::MAX),
+        }
+    });
+    messages.into_iter().map(|(_, message)| message).collect()
 }

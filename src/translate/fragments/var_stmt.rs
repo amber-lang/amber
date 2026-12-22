@@ -134,6 +134,7 @@ impl VarStmtFragment {
             self.index
                 .map(|index| format!("[{}]", index.to_string(meta))),
         );
+        let is_append = self.operator == "+=";
         assignment_parts.push(self.operator);
         // it only adds () to the value IF the variable has already been declared, because otherwise namerefs fail with () syntax
         if self.kind.is_array() && !self.is_array_ref {
@@ -188,7 +189,14 @@ impl VarStmtFragment {
                         format!("typeset {assignment}")
                     }
                 } else if self.kind.is_array() && value.is_empty() {
-                    format!("typeset -a {assignment}")
+                    // typeset inside a function would shadow a global array.
+                    // set -A clears the existing binding, but leaves it untyped,
+                    // so a subsequent +=() would create a compound value.
+                    if is_append {
+                        ":".to_string()
+                    } else {
+                        format!("set -A {var_name}")
+                    }
                 } else {
                     assignment
                 }

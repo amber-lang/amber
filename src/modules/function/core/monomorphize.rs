@@ -291,8 +291,11 @@ impl<'a> Monomorphizer<'a> {
                     if signature.returns != Type::Generic {
                         meta.context.fun_ret_type = Some(signature.returns.clone());
                     }
-                    // Typecheck the function body
-                    if let Err(failure) = block.typecheck(meta) {
+                    // Typecheck the function body without the types narrowed at the call site,
+                    // because they belong to the caller's variables
+                    let result =
+                        meta.with_narrowed_types_ref(&mut Vec::new(), |meta| block.typecheck(meta));
+                    if let Err(failure) = result {
                         return Err(prepend_call_site_trace(
                             failure,
                             &caller_trace,
