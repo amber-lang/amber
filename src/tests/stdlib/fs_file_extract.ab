@@ -6,6 +6,7 @@
 // Succeeded
 // Succeeded
 // Succeeded
+// Succeeded
 
 import { is_command } from "std/env"
 import { dir_create, dir_exists, file_compress, file_exists, file_extract, temp_dir_create } from "std/fs"
@@ -90,6 +91,19 @@ fun verify_broken_archive(dir_base: Text): Bool {
     return false
 }
 
+// The extracted file must not be readable by more users than the archive
+fun verify_private_archive(dir_base: Text): Bool {
+    const dir_dst = "{dir_base}/dir_dst_private"
+    create_dir(dir_dst) failed: return false
+    trust $ echo "secret" | gzip > private.gz $
+    trust $ chmod 600 private.gz $
+
+    silent file_extract("private.gz", dir_dst) failed: return false
+
+    const mode = trust $ ls -l "{dir_dst}/private" | cut -c1-10 $
+    return mode == "-rw-------"
+}
+
 // Minimal systems do not come with all the tools
 fun is_supported(format: Text): Bool {
     if {
@@ -122,6 +136,9 @@ main {
 
     if verify_broken_archive(dir_base): echo("Succeeded")
     else: echo("The existing file was damaged")
+
+    if verify_private_archive(dir_base): echo("Succeeded")
+    else: echo("The extracted file is not private")
 
     if not all_extracted {
         fail(7)
