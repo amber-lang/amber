@@ -1,0 +1,130 @@
+// Output
+// Text ==: 1
+// Text !=: 0
+// Text <: 1
+// Text empty: 1
+// and: 1
+// not/or: 0
+// Array ==: 1
+// Num >: 1
+// Int >: 1
+// len: 3
+// Num *: 5
+// ternary: 2.5
+// Bool array: 1 0
+// Bool array index: 1 0
+// Bool array +=: 1 0 1
+// ternary text: a  b * $HOME
+// command: $(echo no) "in"
+
+fun text_eq(ref target: Bool, value: Text) {
+    target = value == "hi"
+}
+
+fun text_neq(ref target: Bool, value: Text) {
+    target = value != "hi"
+}
+
+fun text_less(ref target: Bool, value: Text) {
+    target = value < "zz"
+}
+
+fun text_empty(ref target: Bool, value: Text) {
+    target = value == ""
+}
+
+fun both(ref target: Bool, flag: Bool, value: Text) {
+    target = flag and value == "hi"
+}
+
+fun not_or(ref target: Bool, flag: Bool, value: Text) {
+    target = not (value == "hi") or flag
+}
+
+fun array_eq(ref target: Bool, value: [Int]) {
+    target = value == [1, 2]
+}
+
+fun num_greater(ref target: Bool, value: Num) {
+    target = value > 1.5
+}
+
+fun int_greater(ref target: Bool, value: Int) {
+    target = value > 3
+}
+
+fun length(ref target: Int, value: [Int]) {
+    target = len(value)
+}
+
+fun multiply(ref target: Num, value: Num) {
+    target = value * 2.5
+}
+
+fun pick_num(ref target: Num, value: Num) {
+    target = value > 1.5 then 2.5 else 1.0
+}
+
+fun bool_array(ref target: [Bool], value: Text) {
+    target = [value == "hi", value == "no"]
+}
+
+fun bool_index(ref target: [Bool], value: Text) {
+    target[0] = value == "hi"
+}
+
+fun bool_append(ref target: [Bool], value: Text) {
+    target += [value == "hi"]
+}
+
+fun pick_text(ref target: Text, flag: Bool) {
+    target = flag then "a  b * $HOME" else "no"
+}
+
+fun run_command(ref target: Text) {
+    target = trust $ echo '\$(echo no)' "\"{target}\"" $
+}
+
+main {
+    let flag = false
+    text_eq(flag, "hi")
+    echo("Text ==: {flag}")
+    text_neq(flag, "hi")
+    echo("Text !=: {flag}")
+    text_less(flag, "aa")
+    echo("Text <: {flag}")
+    text_empty(flag, "")
+    echo("Text empty: {flag}")
+    both(flag, true, "hi")
+    echo("and: {flag}")
+    not_or(flag, false, "hi")
+    echo("not/or: {flag}")
+    array_eq(flag, [1, 2])
+    echo("Array ==: {flag}")
+    num_greater(flag, 2.0)
+    echo("Num >: {flag}")
+    int_greater(flag, 5)
+    echo("Int >: {flag}")
+    let count = 0
+    length(count, [1, 2, 3])
+    echo("len: {count}")
+    let number = 0.0
+    multiply(number, 2.0)
+    echo("Num *: {number}")
+    pick_num(number, 2.0)
+    echo("ternary: {number}")
+    let flags = [false]
+    bool_array(flags, "hi")
+    echo("Bool array: {flags}")
+    flags[0] = false
+    bool_index(flags, "hi")
+    echo("Bool array index: {flags}")
+    bool_append(flags, "hi")
+    echo("Bool array +=: {flags}")
+    let text = ""
+    pick_text(text, true)
+    echo("ternary text: {text}")
+    text = "in"
+    run_command(text)
+    echo("command: {text}")
+}

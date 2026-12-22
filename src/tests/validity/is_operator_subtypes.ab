@@ -10,6 +10,8 @@
 // [] is not [Int] | Text
 // Int | Text is Num | Text
 // Int | Text is not Num
+// called
+// Int from a call is Num
 // Int variable is Num
 // 5
 
@@ -32,6 +34,13 @@ fun int_or_text(): Int | Text {
 }
 if int_or_text() is Num | Text: echo("Int | Text is Num | Text")
 if not (int_or_text() is Num): echo("Int | Text is not Num")
+
+// The call still has to run when the check is always true
+fun loud_int(): Int {
+    echo("called")
+    return 1
+}
+if loud_int() is Num: echo("Int from a call is Num")
 
 let number = 4
 if number is Num {

@@ -1,0 +1,45 @@
+// Output
+// Condition is always false, 'if' block will never execute
+// if
+// body
+// else
+// done
+// chain
+// matched
+// ternary
+// 1
+// value
+// 1
+// text
+// command
+
+fun log(label: Text): Bool {
+    echo(label)
+    return true
+}
+
+main {
+    if log("if") is Bool {
+        echo("body")
+    }
+    if log("else") is Text {
+        echo("unreachable")
+    } else {
+        echo("done")
+    }
+    if {
+        log("chain") is Bool {
+            echo("matched")
+        }
+    }
+    const picked = log("ternary") is Bool then 1 else 2
+    echo(picked)
+    echo(log("value") is Bool)
+    // The operand of `is` can hold a command as well
+    const file = trust $ mktemp $
+    if (trust $ echo "command" > "{file}" $) is Text {
+        echo("text")
+    }
+    echo(trust $ cat "{file}" $)
+    trust $ rm "{file}" $
+}
