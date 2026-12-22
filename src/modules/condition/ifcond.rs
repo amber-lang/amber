@@ -111,8 +111,8 @@ impl TypeCheckModule for IfCondition {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         self.expr.typecheck(meta)?;
         self.cfa = self.expr.analyze_control_flow();
-        match (self.cfa.known_value, self.cfa.has_side_effects) {
-            (Some(true), false) => {
+        match self.cfa.known_value {
+            Some(true) => {
                 // Condition always true
                 if self.false_block.is_some() && !self.cfa.depends_on_target {
                     let pos = self.expr.get_position();
@@ -126,7 +126,7 @@ impl TypeCheckModule for IfCondition {
                     meta.with_narrowed_scope(true_facts, |meta| true_block.typecheck(meta))?;
                 }
             }
-            (Some(false), false) => {
+            Some(false) => {
                 // Condition always false
                 let pos = self.expr.get_position();
                 if !self.cfa.depends_on_target {
@@ -157,14 +157,17 @@ impl TypeCheckModule for IfCondition {
 
 impl TranslateModule for IfCondition {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        // Reuse the stored folded value
-        match (self.cfa.known_value, self.cfa.has_side_effects) {
-            (Some(true), false) => self
+        // A folded condition can still queue calls or commands before the selected branch.
+        if self.cfa.known_value.is_some() && self.cfa.has_side_effects {
+            self.expr.translate(meta);
+        }
+        match self.cfa.known_value {
+            Some(true) => self
                 .true_block
                 .as_ref()
                 .map(|b| b.translate(meta))
                 .unwrap_or(FragmentKind::Empty),
-            (Some(false), false) => self
+            Some(false) => self
                 .false_block
                 .as_ref()
                 .map(|b| b.translate(meta))
