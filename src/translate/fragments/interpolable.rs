@@ -199,6 +199,11 @@ fn unquote_text(fragment: FragmentKind) -> FragmentKind {
             list.values = list.values.into_iter().map(unquote_text).collect();
             FragmentKind::List(list)
         }
+        // `[@]` would split the surrounding quoted text into several words
+        FragmentKind::VarExpr(var) => var
+            .with_quotes(false)
+            .with_array_to_string(true)
+            .to_frag(),
         _ => fragment.with_quotes(false),
     }
 }

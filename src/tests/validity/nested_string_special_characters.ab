@@ -11,16 +11,23 @@
 // cast float: [a  * -1.5  b]
 // cast bool: [a  * 1  b]
 // cast variable: [a  * 3]
+// cast array: [x y  z!]
+// cast array: [!x y  z]
 // compare: 1 0
 // condition
 // bang: !
 // command: [two  words]
 // variable: [$(echo no) "q"]
 
+fun show(text: Text) {
+    echo("cast array: [{text}]")
+}
+
 main {
     const flag = true
     const value = "X"
     const count = 3
+    const items = ["x", "y  z"]
     const spaced = "a  * "
     const raw = "$(echo no) \"q\""
     echo("call: {"$(echo no) `echo no` $HOME"}")
@@ -35,6 +42,8 @@ main {
     echo("cast float: [{"a  * " + (-1.5 as Text) + "  b"}]")
     echo("cast bool: [{"a  * " + (true as Text) + "  b"}]")
     echo("cast variable: [{spaced + (count as Text)}]")
+    show("{(items as Text) + "!"}")
+    show("{"!" + (items as Text)}")
     echo("compare: {"[{"a  * " + (2 as Text)}]" == "[a  * 2]"} {"{"a  b"}" == "a b"}")
     if "{"a  * " + value}" == "a  * X" {
         echo("condition")
