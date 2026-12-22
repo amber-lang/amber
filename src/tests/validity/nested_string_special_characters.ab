@@ -10,9 +10,9 @@
 // variable: [$(echo no) "q"]
 
 main {
-    let flag = true
-    let value = "X"
-    let raw = "$(echo no) \"q\""
+    const flag = true
+    const value = "X"
+    const raw = "$(echo no) \"q\""
     echo("call: {"$(echo no) `echo no` $HOME"}")
     echo("quotes: {"a \"b\" \\ c"}")
     echo("spaces: [{"  padded  "}]")
