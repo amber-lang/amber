@@ -1,0 +1,22 @@
+import { text_find } from "std/text"
+
+// Output
+// 1
+// 6
+// 0
+// 2
+// -1
+// -1
+// 1
+// 2
+
+main {
+    echo(text_find("abba", "b"))
+    echo(text_find("hello world", "world"))
+    echo(text_find("hello", "hello"))
+    echo(text_find("a=b=c", "b="))
+    echo(text_find("hello", "help"))
+    echo(text_find("", "a"))
+    echo(text_find("a*b?c", "*b"))
+    echo(text_find("a\nbc", "bc"))
+}
