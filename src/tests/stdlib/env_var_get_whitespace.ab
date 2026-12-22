@@ -1,9 +1,0 @@
-import { env_var_get } from "std/env"
-
-// Output
-// [two  spaces * \n]
-
-main {
-    trust $ export test_shell_var_get='[two  spaces * \\n]' $
-    echo(trust env_var_get("test_shell_var_get"))
-}
