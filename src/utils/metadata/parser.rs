@@ -37,6 +37,7 @@ pub struct ParserMetadata {
     /// List of test names found in the file
     pub test_names: Vec<String>,
     /// Stack of narrowed types for control flow analysis
+    #[context]
     pub narrowed_types: Vec<HashMap<String, Type>>,
     /// Suppress warnings during monomorphic function re-typechecking
     #[context]

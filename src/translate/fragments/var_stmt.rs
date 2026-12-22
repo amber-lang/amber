@@ -120,29 +120,30 @@ impl VarStmtFragment {
     fn render_variable_statement(self, meta: &mut TranslateMetadata) -> String {
         let var_name = self.render_variable_name(meta);
         let is_running_command = self.value.is_running_command();
-        let mut assignment_parts = vec![];
-        let is_eval = meta.eval_ctx;
-        let value = if matches!(self.kind, Type::Num) {
-            meta.eval_ctx = false;
-            self.value.to_string(meta)
+        let escape_eval = meta.eval_ctx && matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Zsh);
+        let fragment_eval = meta.eval_ctx && !escape_eval;
+        let value_eval = fragment_eval && !matches!(self.kind, Type::Num);
+
+        let value = eval_context!(meta, value_eval, { self.value.to_string(meta) });
+        let index = self.index.map(|index| {
+                eval_context!(meta, fragment_eval, {
+                    format!("[{}]", index.to_string(meta))
+                })
+            }).unwrap_or_default();
+
+        let operator = self.operator;
+        let is_append = operator == "+=";
+        let suffix = if self.kind.is_array() && !self.is_array_ref {
+            format!("{index}{operator}({value})")
         } else {
-            self.value.to_string(meta)
+            format!("{index}{operator}{value}")
         };
-        meta.eval_ctx = is_eval;
-        assignment_parts.push(var_name.clone());
-        assignment_parts.extend(
-            self.index
-                .map(|index| format!("[{}]", index.to_string(meta))),
-        );
-        let is_append = self.operator == "+=";
-        assignment_parts.push(self.operator);
-        // it only adds () to the value IF the variable has already been declared, because otherwise namerefs fail with () syntax
-        if self.kind.is_array() && !self.is_array_ref {
-            assignment_parts.push(format!("({})", value.clone()));
+        // Expand the reference name now, but defer the index and value until eval.
+        let assignment = if escape_eval {
+            format!("{var_name}{}", escape_for_eval(&suffix))
         } else {
-            assignment_parts.push(value.clone());
-        }
-        let assignment = assignment_parts.join("");
+            format!("{var_name}{suffix}")
+        };
         match meta.target.shell {
             ShellType::BashModern => {
                 // `local` command consumes exit code of command that it is assigned to.
@@ -203,6 +204,18 @@ impl VarStmtFragment {
             }
         }
     }
+}
+
+/// Escapes rendered Bash so that it survives being passed to `eval` in double quotes.
+fn escape_for_eval(rendered: &str) -> String {
+    let mut result = String::with_capacity(rendered.len());
+    for c in rendered.chars() {
+        if matches!(c, '\\' | '"' | '$' | '`') {
+            result.push('\\');
+        }
+        result.push(c);
+    }
+    result
 }
 
 impl FragmentRenderable for VarStmtFragment {
