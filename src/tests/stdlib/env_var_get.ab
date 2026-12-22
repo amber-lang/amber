@@ -1,6 +1,12 @@
 import * from "std/env"
 
+// Output
+// Succeeded
+// [two  spaces * \n]
+
 main {
     trust $ export test_shell_var_get="Succeeded" $
+    echo(trust env_var_get("test_shell_var_get"))
+    trust $ export test_shell_var_get='[two  spaces * \\n]' $
     echo(trust env_var_get("test_shell_var_get"))
 }
