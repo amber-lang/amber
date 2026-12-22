@@ -16,10 +16,10 @@ pub fun file_download(url: Text, path: Text): Null? {
             silent trust $ curl -L -o "{path}" "{url}" $
         }
         is_command("wget") {
-            silent trust $ wget "{url}" -P "{path}" $
+            silent trust $ wget -O "{path}" "{url}" $
         }
         is_command("aria2c") {
-            silent trust $ aria2c "{url}" -d "{path}" $
+            silent trust $ aria2c --allow-overwrite=true -d "\$(dirname "{path}")" -o "\$(basename "{path}")" "{url}" $
         }
         else {
             fail 1
