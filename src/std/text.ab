@@ -484,7 +484,7 @@ pub fun lpad(text: Text, pad: Text, length: Int): Text {
     const pad_len = length - len(text)
     let padding = ""
     trust $ printf -v {nameof(padding)} "%{pad_len}s" "" $
-    trust $ {nameof(padding)}="\$\{{nameof(padding)}// /{pad}}" $
+    padding = replace(padding, " ", pad)
     return padding + text
 }
 
@@ -500,7 +500,7 @@ pub fun rpad(text: Text, pad: Text, length: Int): Text {
     const pad_len = length - len(text)
     let padding = ""
     trust $ printf -v {nameof(padding)} "%{pad_len}s" "" $
-    trust $ {nameof(padding)}="\$\{{nameof(padding)}// /{pad}}" $
+    padding = replace(padding, " ", pad)
     return text + padding
 }
 

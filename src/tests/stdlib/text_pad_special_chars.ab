@@ -1,0 +1,18 @@
+import { cpad, lpad, rpad } from "std/text"
+
+// Output
+// &&&42
+// 42&&&
+// &42&
+// \\42
+// 42//
+// -=-=42
+
+main {
+    echo(lpad("42", "&", 5))
+    echo(rpad("42", "&", 5))
+    echo(cpad("42", "&", 4))
+    echo(lpad("42", "\\", 4))
+    echo(rpad("42", "/", 4))
+    echo(lpad("42", "-=", 4))
+}
