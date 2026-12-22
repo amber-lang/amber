@@ -540,8 +540,8 @@ impl AmberCompiler {
     pub fn compile(&self) -> Result<(Vec<Message>, String), Message> {
         let tokens = self.tokenize()?;
         let (block, meta) = self.parse(tokens)?;
-        let (block, meta) = self.typecheck(block, meta)?;
-        let messages = meta.messages.clone();
+        let (block, mut meta) = self.typecheck(block, meta)?;
+        let messages = take_sorted_messages(&mut meta);
         let code = self.translate(block, meta)?;
         Ok((messages, code))
     }
@@ -618,4 +618,18 @@ impl AmberCompiler {
             }
         })
     }
+}
+
+fn take_sorted_messages(meta: &mut ParserMetadata) -> Vec<Message> {
+    let mut messages = std::mem::take(&mut meta.messages);
+    // The entry point comes first, followed by files in import order.
+    messages.sort_by_key(|(file, message)| {
+        match message.trace.first().map(|pos| &pos.position) {
+            Some(Position::Pos(row, col)) => (*file, *row, *col),
+            Some(Position::EOF) => (*file, usize::MAX, usize::MAX),
+            // Messages without a trace go last.
+            None => (usize::MAX, usize::MAX, usize::MAX),
+        }
+    });
+    messages.into_iter().map(|(_, message)| message).collect()
 }

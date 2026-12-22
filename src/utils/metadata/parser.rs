@@ -28,8 +28,8 @@ pub struct ParserMetadata {
     /// Context of the parser
     #[context]
     pub context: Context,
-    /// List of all failure messages
-    pub messages: Vec<Message>,
+    /// List of all failure messages, each with the import cache id of the file that reported it
+    pub messages: Vec<(usize, Message)>,
     /// Show standard library usage in documentation
     pub doc_usage: bool,
     /// List of function variants that are currently being typechecked in Monomorphiser
@@ -57,7 +57,9 @@ impl ParserMetadata {
         if self.suppress_warnings && matches!(message.kind, MessageType::Warning) {
             return;
         }
-        self.messages.push(message);
+        let file = self.import_cache.get_path_id(&self.context.path)
+            .expect("Reporting file must already be in the import cache");
+        self.messages.push((file, message));
     }
 }
 

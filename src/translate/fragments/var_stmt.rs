@@ -132,6 +132,7 @@ impl VarStmtFragment {
             }).unwrap_or_default();
 
         let operator = self.operator;
+        let is_append = operator == "+=";
         let suffix = if self.kind.is_array() && !self.is_array_ref {
             format!("{index}{operator}({value})")
         } else {
@@ -189,7 +190,14 @@ impl VarStmtFragment {
                         format!("typeset {assignment}")
                     }
                 } else if self.kind.is_array() && value.is_empty() {
-                    format!("typeset -a {assignment}")
+                    // typeset inside a function would shadow a global array.
+                    // set -A clears the existing binding, but leaves it untyped,
+                    // so a subsequent +=() would create a compound value.
+                    if is_append {
+                        ":".to_string()
+                    } else {
+                        format!("set -A {var_name}")
+                    }
                 } else {
                     assignment
                 }
