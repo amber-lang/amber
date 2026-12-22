@@ -55,7 +55,7 @@ impl SyntaxModule<ParserMetadata> for Main {
                 meta.context.is_main_ctx = false;
                 Ok(())
             },
-            |pos| { error_pos!(meta, pos, "Undefined syntax in main block") }
+            |pos| error_pos!(meta, pos, "Undefined syntax in main block")
         )
     }
 }
