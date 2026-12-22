@@ -71,7 +71,7 @@ impl SyntaxModule<ParserMetadata> for Test {
                 meta.context.is_test_ctx = false;
                 Ok(())
             },
-            |pos| { error_pos!(meta, pos, "Undefined syntax in test block") }
+            |pos| error_pos!(meta, pos, "Undefined syntax in test block")
         )
     }
 }
