@@ -1,0 +1,11 @@
+// Output
+// Succeeded
+
+// A trailing comment or `;` must not break the group around a silenced command
+main {
+    trust silent $ printf 'hidden' | cat # trailing comment $
+    trust silent $ printf 'hidden' | cat; $
+    trust suppress $ ls /nonexistent | cat # trailing comment $
+    trust suppress $ ls /nonexistent; $
+    echo("Succeeded")
+}
