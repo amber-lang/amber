@@ -1,0 +1,25 @@
+// Output
+// call: $(echo no) `echo no` $HOME
+// quotes: a "b" \ c
+// spaces: [  padded  ]
+// deep: <in X $(echo no)>
+// ternary: "yes" $(echo no)
+// concat: [a  * X $(echo no)  b]
+// bang: !
+// command: [two  words]
+// variable: [$(echo no) "q"]
+
+main {
+    let flag = true
+    let value = "X"
+    let raw = "$(echo no) \"q\""
+    echo("call: {"$(echo no) `echo no` $HOME"}")
+    echo("quotes: {"a \"b\" \\ c"}")
+    echo("spaces: [{"  padded  "}]")
+    echo("deep: {"<in {value} {"$(echo no)"}>"}")
+    echo("ternary: {flag then "\"yes\" $(echo no)" else "no"}")
+    echo("concat: [{"a  * " + value + " $(echo no)" + "  b"}]")
+    echo("bang: {"!"}")
+    echo("command: [{trust $ echo "two  words" $}]")
+    echo("variable: [{"{raw}"}]")
+}
