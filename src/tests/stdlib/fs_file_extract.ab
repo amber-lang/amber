@@ -5,6 +5,7 @@
 // Succeeded
 // Succeeded
 // Succeeded
+// Succeeded
 
 import { is_command } from "std/env"
 import { dir_create, dir_exists, file_compress, file_exists, file_extract, temp_dir_create } from "std/fs"
@@ -74,6 +75,21 @@ fun verify_format(format: Text, dir_base: Text): Bool? {
     return true
 }
 
+// A broken archive must not damage a file that is already in the target folder
+fun verify_broken_archive(dir_base: Text): Bool {
+    const dir_dst = "{dir_base}/dir_dst_broken"
+    create_dir(dir_dst) failed: return false
+    trust $ echo "not a gzip file" > broken.gz $
+    trust $ echo "keep me" > "{dir_dst}/broken" $
+
+    silent file_extract("broken.gz", dir_dst) failed {
+        const content = trust $ cat "{dir_dst}/broken" $
+        return content == "keep me"
+    }
+
+    return false
+}
+
 // Minimal systems do not come with all the tools
 fun is_supported(format: Text): Bool {
     if {
@@ -103,6 +119,9 @@ main {
         if not extracted: all_extracted = false
         else: echo("Succeeded")
     }
+
+    if verify_broken_archive(dir_base): echo("Succeeded")
+    else: echo("The existing file was damaged")
 
     if not all_extracted {
         fail(7)
