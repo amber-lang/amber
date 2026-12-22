@@ -20,12 +20,19 @@ pub struct Is {
 impl Is {
     /// Checks if every value of the expression's type is also a value of the tested type
     fn is_always_true(&self) -> bool {
-        let expr_type = self.expr.get_type();
-        // A generic type like `[]` stands for an unknown type, so it only matches itself
-        if self.kind.has_generic() {
-            expr_type == self.kind
-        } else {
-            expr_type.is_subseteq_of(&self.kind)
+        Self::is_subtype(&self.expr.get_type(), &self.kind)
+    }
+
+    /// Stricter than `Type::is_subseteq_of`, which follows assignment rules and lets `[]` stand
+    /// for any array. A generic type stands for an unknown type here, so it only matches itself.
+    fn is_subtype(current: &Type, tested: &Type) -> bool {
+        match (current, tested) {
+            (current, tested) if current == tested => true,
+            (Type::Int, Type::Num) => true,
+            (Type::Array(current), Type::Array(tested)) => Self::is_subtype(current, tested),
+            (Type::Union(types), tested) => types.iter().all(|kind| Self::is_subtype(kind, tested)),
+            (current, Type::Union(types)) => types.iter().any(|kind| Self::is_subtype(current, kind)),
+            _ => false,
         }
     }
 
