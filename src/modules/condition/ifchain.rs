@@ -165,8 +165,8 @@ impl TypeCheckModule for IfChain {
             }
 
             let cfa = branch.cond.analyze_control_flow();
-            match (cfa.known_value, cfa.has_side_effects) {
-                (Some(true), false) => {
+            match cfa.known_value {
+                Some(true) => {
                     let (facts, _) = branch.cond.extract_facts();
                     // Merge accumulated negative facts with current positive facts for the block
                     let mut block_facts = accumulated_neg_facts.clone();
@@ -178,7 +178,7 @@ impl TypeCheckModule for IfChain {
                     first_true_pos = Some(pos);
                     first_true_depends_on_target = cfa.depends_on_target;
                 }
-                (Some(false), false) => {
+                Some(false) => {
                     if !cfa.depends_on_target {
                         Self::warn_dead_code(
                             meta,
@@ -186,8 +186,13 @@ impl TypeCheckModule for IfChain {
                             "Condition is always false, block will never execute",
                         );
                     }
+                    if cfa.has_side_effects {
+                        // Keep the condition in its original position, but discard the dead body.
+                        branch.block = Block::new().with_needs_noop().with_condition();
+                        new_chain.push(branch.with_cfa(cfa));
+                    }
                 }
-                _ => {
+                None => {
                     let (facts, neg_facts) = branch.cond.extract_facts();
                     // Merge accumulated negative facts with current positive facts for the block
                     let mut block_facts = accumulated_neg_facts.clone();

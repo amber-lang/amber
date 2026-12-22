@@ -1,4 +1,5 @@
 // Output
+// Condition is always false, 'if' block will never execute
 // if
 // body
 // else
