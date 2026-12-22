@@ -382,7 +382,7 @@ main {
         .expect("Couldn't translate Amber code");
 
     assert!(
-        result.contains(r#"{ echo 1 | cat; } >/dev/null 2>&1"#),
+        result.contains("{ echo 1 | cat\n} >/dev/null 2>&1"),
         "Redirect should cover the whole pipeline"
     );
 }
@@ -398,7 +398,7 @@ main {
         .expect("Couldn't translate Amber code");
 
     assert!(
-        result.contains(r#"{ echo 2 | cat; } 2>/dev/null"#),
+        result.contains("{ echo 2 | cat\n} 2>/dev/null"),
         "Redirect should cover the whole pipeline"
     );
 }

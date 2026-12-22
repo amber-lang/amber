@@ -97,11 +97,13 @@ impl Command {
             // A redirect binds only to the last command of a pipeline or list,
             // so group a compound command to make the redirect cover all of it.
             // Plain commands and trailing `&` are left as they were
+            // The group closes on its own line so that a trailing `#` comment
+            // or `;` in the command cannot break it
             let rendered = body.clone().to_string(meta);
             let rendered = rendered.trim_end();
             if rendered.contains(['|', ';', '&', '\n']) && !rendered.ends_with('&') {
                 let group =
-                    ListFragment::new(vec![raw_fragment!("{{ "), body, raw_fragment!("; }}")])
+                    ListFragment::new(vec![raw_fragment!("{{ "), body, raw_fragment!("\n}}")])
                         .to_frag();
                 return ListFragment::new(vec![group, suppress, silent])
                     .with_spaces()
