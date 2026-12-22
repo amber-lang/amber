@@ -97,6 +97,10 @@ impl InterpolableFragment {
                 InterpolablePart::String(s) => result.push(self.translate_escaped_string(&s)),
                 InterpolablePart::Interp(frag) => {
                     let rendered = match frag {
+                        // Text nested in text is already inside double quotes
+                        frag if is_string_literal && is_text_fragment(&frag) => {
+                            unquote_text(frag).to_string(meta)
+                        }
                         FragmentKind::Interpolable(mut interpolable) => {
                             interpolable.render_type = InterpolableRenderType::GlobalContext;
                             interpolable.quoted = false;
@@ -163,6 +167,44 @@ impl InterpolableFragment {
             }
         }
         result
+    }
+}
+
+/// Checks if the fragment is a text literal or a concatenation of texts.
+fn is_text_fragment(fragment: &FragmentKind) -> bool {
+    match fragment {
+        FragmentKind::Interpolable(text) => {
+            text.render_type == InterpolableRenderType::StringLiteral && !text.with_condition
+        }
+        FragmentKind::List(list) => list.values.iter().all(|value| match value {
+            FragmentKind::VarExpr(_) | FragmentKind::Subprocess(_) => true,
+            // Numbers and booleans cast to text
+            FragmentKind::Arithmetic(value) => !value.with_condition,
+            FragmentKind::Raw(raw) => {
+                !raw.with_condition
+                    && raw
+                        .value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'))
+            }
+            value => is_text_fragment(value),
+        }),
+        _ => false,
+    }
+}
+
+fn unquote_text(fragment: FragmentKind) -> FragmentKind {
+    match fragment {
+        FragmentKind::List(mut list) => {
+            list.values = list.values.into_iter().map(unquote_text).collect();
+            FragmentKind::List(list)
+        }
+        // `[@]` would split the surrounding quoted text into several words
+        FragmentKind::VarExpr(var) => var
+            .with_quotes(false)
+            .with_array_to_string(true)
+            .to_frag(),
+        _ => fragment.with_quotes(false),
     }
 }
 
