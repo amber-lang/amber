@@ -5,6 +5,14 @@
 // deep: <in X $(echo no)>
 // ternary: "yes" $(echo no)
 // concat: [a  * X $(echo no)  b]
+// cast: [a  * X3]
+// cast literal: [a  * 2  b]
+// cast sum: [a  * 4  b]
+// cast float: [a  * -1.5  b]
+// cast bool: [a  * 1  b]
+// cast variable: [a  * 3]
+// compare: 1 0
+// condition
 // bang: !
 // command: [two  words]
 // variable: [$(echo no) "q"]
@@ -12,6 +20,8 @@
 main {
     const flag = true
     const value = "X"
+    const count = 3
+    const spaced = "a  * "
     const raw = "$(echo no) \"q\""
     echo("call: {"$(echo no) `echo no` $HOME"}")
     echo("quotes: {"a \"b\" \\ c"}")
@@ -19,6 +29,16 @@ main {
     echo("deep: {"<in {value} {"$(echo no)"}>"}")
     echo("ternary: {flag then "\"yes\" $(echo no)" else "no"}")
     echo("concat: [{"a  * " + value + " $(echo no)" + "  b"}]")
+    echo("cast: [{"a  * " + value + (count as Text)}]")
+    echo("cast literal: [{"a  * " + (2 as Text) + "  b"}]")
+    echo("cast sum: [{"a  * " + ((count + 1) as Text) + "  b"}]")
+    echo("cast float: [{"a  * " + (-1.5 as Text) + "  b"}]")
+    echo("cast bool: [{"a  * " + (true as Text) + "  b"}]")
+    echo("cast variable: [{spaced + (count as Text)}]")
+    echo("compare: {"[{"a  * " + (2 as Text)}]" == "[a  * 2]"} {"{"a  b"}" == "a b"}")
+    if "{"a  * " + value}" == "a  * X" {
+        echo("condition")
+    }
     echo("bang: {"!"}")
     echo("command: [{trust $ echo "two  words" $}]")
     echo("variable: [{"{raw}"}]")
