@@ -9,6 +9,12 @@
 // and
 // while
 // command
+// 0
+// 1
+
+fun set_both(ref target: Bool, first: Text, second: Text) {
+    target = "{first}" and "{second} g"
+}
 
 main {
     const name = "x"
@@ -45,4 +51,10 @@ main {
     if "{trust $ echo "two words" $}" {
         echo("command")
     }
+    // References are assigned through eval on bash-3.2 and zsh
+    let both = true
+    set_both(both, empty, name)
+    echo(both)
+    set_both(both, name, name)
+    echo(both)
 }
