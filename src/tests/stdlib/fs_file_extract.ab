@@ -1,7 +1,12 @@
 // Output
 // Succeeded
 // Succeeded
+// Succeeded
+// Succeeded
+// Succeeded
+// Succeeded
 
+import { is_command } from "std/env"
 import { dir_create, dir_exists, file_compress, file_exists, file_extract, temp_dir_create } from "std/fs"
 
 fun create_and_change_to_temp_dir(): Text? {
@@ -50,7 +55,15 @@ fun verify_format(format: Text, dir_base: Text): Bool? {
         fail(5)
     }
 
-    const dir_dst_test_file = "{dir_dst}/{test_file}"
+    if not file_exists(compress_file) {
+        echo("The \"{compress_file}\" file was removed")
+        fail(8)
+    }
+
+    // These formats hold a single file without its name
+    const single_file = format == "gz" or format == "bz2" or format == "xz"
+    const extracted_file = single_file then "compress" else test_file
+    const dir_dst_test_file = "{dir_dst}/{extracted_file}"
     const is_file_extracted = file_exists(dir_dst_test_file)
 
     if not is_file_extracted {
@@ -61,13 +74,28 @@ fun verify_format(format: Text, dir_base: Text): Bool? {
     return true
 }
 
+// Minimal systems do not come with all the tools
+fun is_supported(format: Text): Bool {
+    if {
+        format == "bz2": return is_command("bzip2")
+        format == "xz": return is_command("xz")
+        format == "7z": return is_command("7z")
+    }
+    return true
+}
+
 main {
     const dir_base = create_and_change_to_temp_dir()?
-    const formats = ["tar.gz", "zip"]
+    const formats = ["tar.gz", "zip", "gz", "bz2", "xz", "7z"]
 
     let all_extracted = true
 
     for format in formats {
+        if not is_supported(format) {
+            echo("Succeeded")
+            continue
+        }
+
         const extracted = verify_format(format, dir_base) failed(verify_format_error_code) {
             echo("{format}: Fail with error code: {verify_format_error_code}")
         }
