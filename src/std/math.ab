@@ -5,6 +5,7 @@
 /// let total = math_sum([1, 2, 3, 4, 5])
 /// echo(total) // 15
 /// ```
+#[allow_absurd_cast]
 pub fun math_sum(list) {
     // Take the type of the elements, so that `[Num]` sums to `Num` and `[Int]` to `Int`
     let sum = list[0]
