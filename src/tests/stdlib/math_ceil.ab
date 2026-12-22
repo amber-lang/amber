@@ -3,8 +3,16 @@ import * from "std/math"
 // Output
 // 2
 // -1
+// 3
+// -3
+// 0
+// 4
 
 main {
     echo(math_ceil(1.1))
     echo(math_ceil(-1.9))
+    echo(math_ceil(3))
+    echo(math_ceil(-3))
+    echo(math_ceil(0))
+    echo(math_ceil(4.0))
 }
