@@ -1,0 +1,4 @@
+// Output
+// Undefined syntax in test block
+
+test "greeting" echo("Hello")
