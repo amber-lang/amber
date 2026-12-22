@@ -19,7 +19,7 @@ pub fun file_download(url: Text, path: Text): Null? {
             silent trust $ wget -O "{path}" "{url}" $
         }
         is_command("aria2c") {
-            silent trust $ aria2c --allow-overwrite=true -d "\$(dirname "{path}")" -o "\$(basename "{path}")" "{url}" $
+            silent trust $ aria2c --allow-overwrite=true -d "\$(dirname -- "{path}")" -o "\$(basename -- "{path}")" "{url}" $
         }
         else {
             fail 1
