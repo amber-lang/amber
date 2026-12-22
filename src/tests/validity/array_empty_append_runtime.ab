@@ -1,0 +1,19 @@
+// Output
+// 0
+// 1
+// new
+
+let items = ["old"]
+let empty = ["initial"]
+
+fun clear_arrays(): Null {
+    items = []
+    empty = []
+}
+
+clear_arrays()
+items += empty
+echo(len(items))
+items += ["new"]
+echo(len(items))
+echo(items[0])
