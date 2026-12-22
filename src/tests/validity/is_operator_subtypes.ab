@@ -9,6 +9,7 @@
 // [Int] is not Num | []
 // [] is not [Int] | Text
 // Int | Text is Num | Text
+// Int | Text is not Num
 // Int variable is Num
 // 5
 
@@ -26,10 +27,11 @@ if 1 is Num | []: echo("Int is Num | []")
 if not ([1, 2] is Num | []): echo("[Int] is not Num | []")
 if not ([] is [Int] | Text): echo("[] is not [Int] | Text")
 
-fun check_union(value: Int | Text) {
-    if value is Num | Text: echo("Int | Text is Num | Text")
+fun int_or_text(): Int | Text {
+    return 1
 }
-check_union(1)
+if int_or_text() is Num | Text: echo("Int | Text is Num | Text")
+if not (int_or_text() is Num): echo("Int | Text is not Num")
 
 let number = 4
 if number is Num {
