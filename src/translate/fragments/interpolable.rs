@@ -199,8 +199,8 @@ impl FragmentRenderable for InterpolableFragment {
         let result = self.render_interpolated_region(meta);
         match render_type {
             InterpolableRenderType::StringLiteral => {
-                if with_condition { 
-                   empty_text_comparison(meta, result)
+                if with_condition {
+                    empty_text_comparison(meta, format!("{quote}{result}{quote}"))
                 } else {
                     format!("{quote}{result}{quote}")
                 }
