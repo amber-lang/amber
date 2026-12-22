@@ -1,0 +1,51 @@
+// Output
+// $(echo text) `echo text` "quoted" \ $HOME!
+// t+$(echo add)
+// <t+$(echo add)> \"$HOME\"
+// $(echo index)
+// $(echo append) "quoted"
+// $(echo param)
+// $(echo set) \ `echo set`
+// $(echo param)
+
+fun set_text(ref target: Text) {
+    target = "$(echo text) `echo text` \"quoted\" \\ $HOME!"
+}
+
+fun add_text(ref target: Text) {
+    target += "+$(echo add)"
+}
+
+fun wrap_text(ref target: Text) {
+    target = "<{target}> \\\"$HOME\\\""
+}
+
+fun change_array(ref target: [Text], value: Text) {
+    target[0] = "$(echo index)"
+    target += ["$(echo append) \"quoted\"", value]
+}
+
+fun set_array(ref target: [Text], value: Text) {
+    target = ["$(echo set) \\ `echo set`", value]
+}
+
+main {
+    let text = ""
+    set_text(text)
+    echo(text)
+    text = "t"
+    add_text(text)
+    echo(text)
+    wrap_text(text)
+    echo(text)
+
+    let list = ["first"]
+    change_array(list, "$(echo param)")
+    for item in list {
+        echo(item)
+    }
+    set_array(list, "$(echo param)")
+    for item in list {
+        echo(item)
+    }
+}

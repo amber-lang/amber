@@ -122,18 +122,25 @@ impl VarStmtFragment {
         let is_running_command = self.value.is_running_command();
         let mut assignment_parts = vec![];
         let is_eval = meta.eval_ctx;
-        let value = if matches!(self.kind, Type::Num) {
+        // Bash 3.2 and Zsh assign references with `eval "..."`. Render the value and the
+        // index as usual and escape the whole result, so that only `eval` expands them.
+        let escape_eval = is_eval
+            && matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Zsh);
+        if escape_eval || matches!(self.kind, Type::Num) {
             meta.eval_ctx = false;
-            self.value.to_string(meta)
-        } else {
-            self.value.to_string(meta)
-        };
+        }
+        let mut value = self.value.to_string(meta);
+        if !escape_eval {
+            meta.eval_ctx = is_eval;
+        }
+        let mut index = self.index.map(|index| index.to_string(meta));
         meta.eval_ctx = is_eval;
+        if escape_eval {
+            value = escape_for_eval(&value);
+            index = index.map(|index| escape_for_eval(&index));
+        }
         assignment_parts.push(var_name.clone());
-        assignment_parts.extend(
-            self.index
-                .map(|index| format!("[{}]", index.to_string(meta))),
-        );
+        assignment_parts.extend(index.map(|index| format!("[{index}]")));
         assignment_parts.push(self.operator);
         // it only adds () to the value IF the variable has already been declared, because otherwise namerefs fail with () syntax
         if self.kind.is_array() && !self.is_array_ref {
@@ -195,6 +202,18 @@ impl VarStmtFragment {
             }
         }
     }
+}
+
+/// Escapes rendered Bash so that it survives being passed to `eval` in double quotes.
+fn escape_for_eval(rendered: &str) -> String {
+    let mut result = String::with_capacity(rendered.len());
+    for c in rendered.chars() {
+        if matches!(c, '\\' | '"' | '$' | '`') {
+            result.push('\\');
+        }
+        result.push(c);
+    }
+    result
 }
 
 impl FragmentRenderable for VarStmtFragment {
