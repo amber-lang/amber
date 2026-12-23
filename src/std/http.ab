@@ -8,7 +8,9 @@ import * from "std/text"
 ///
 /// ### Usage
 /// ```ab
-/// file_download("https://example.com/file.zip", "/tmp/file.zip")
+/// main {
+///     file_download("https://example.com/file.zip", "/tmp/file.zip")?
+/// }
 /// ```
 pub fun file_download(url: Text, path: Text): Null? {
     if {

@@ -30,7 +30,9 @@ pub fun file_exists(path: Text): Bool {
 ///
 /// ### Usage
 /// ```ab
-/// let content = file_read("data.txt")
+/// main {
+///     const content = file_read("data.txt")?
+/// }
 /// ```
 pub fun file_read(path: Text): Text? {
     return $ < "{path}" $?
@@ -41,7 +43,9 @@ pub fun file_read(path: Text): Text? {
 ///
 /// ### Usage
 /// ```ab
-/// file_write("output.txt", "Hello, World!")
+/// main {
+///     file_write("output.txt", "Hello, World!")?
+/// }
 /// ```
 pub fun file_write(path: Text, content: Text): Text? {
     $ printf '%s\n' "{content}" > "{path}" $?
@@ -54,7 +58,9 @@ pub fun file_write(path: Text, content: Text): Text? {
 ///
 /// ### Usage
 /// ```ab
-/// file_append("log.txt", "New log entry")
+/// main {
+///     file_append("log.txt", "New log entry")?
+/// }
 /// ```
 pub fun file_append(path: Text, content: Text): Text? {
     $ printf '%s\n' "{content}" >> "{path}" $?
@@ -67,7 +73,9 @@ pub fun file_append(path: Text, content: Text): Text? {
 ///
 /// ### Usage
 /// ```ab
-/// symlink_create("/usr/bin/python3", "/usr/local/bin/python")
+/// main {
+///     symlink_create("/usr/bin/python3", "/usr/local/bin/python")?
+/// }
 /// ```
 pub fun symlink_create(origin: Text, destination: Text): Null? {
     if file_exists(origin) {
@@ -83,7 +91,9 @@ pub fun symlink_create(origin: Text, destination: Text): Null? {
 ///
 /// ### Usage
 /// ```ab
-/// dir_create("/tmp/my/nested/directory")
+/// main {
+///     dir_create("/tmp/my/nested/directory")?
+/// }
 /// ```
 pub fun dir_create(path: Text): Null? {
     if not dir_exists(path) {
@@ -119,7 +129,9 @@ fun temp_dirs_cleanup(): Null {
 ///
 /// ### Usage
 /// ```ab
-/// let temp = temp_dir_create("myapp.XXXXXX", true, false)
+/// main {
+///     const temp = temp_dir_create("myapp.XXXXXX", true, false)?
+/// }
 /// ```
 pub fun temp_dir_create(
     template: Text = "tmp.XXXXXXXXXX",
@@ -162,7 +174,9 @@ pub fun temp_dir_create(
 ///
 /// ### Usage
 /// ```ab
-/// file_chmod("script.sh", "755")
+/// main {
+///     file_chmod("script.sh", "755")?
+/// }
 /// ```
 pub fun file_chmod(path: Text, mode: Text): Null? {
     if file_exists(path) {
@@ -180,7 +194,9 @@ pub fun file_chmod(path: Text, mode: Text): Null? {
 ///
 /// ### Usage
 /// ```ab
-/// file_chown("/var/www/html", "www-data")
+/// main {
+///     file_chown("/var/www/html", "www-data")?
+/// }
 /// ```
 pub fun file_chown(path: Text, user: Text): Null? {
     if file_exists(path) or dir_exists(path) {
@@ -230,7 +246,9 @@ pub fun file_glob(path: Text): [Text] {
 ///
 /// ### Usage
 /// ```ab
-/// file_extract("archive.tar.gz", "/tmp/extracted")
+/// main {
+///     file_extract("archive.tar.gz", "/tmp/extracted")?
+/// }
 /// ```
 pub fun file_extract(path: Text, target: Text): Null? {
     if file_exists(path) {
@@ -263,8 +281,10 @@ pub fun file_extract(path: Text, target: Text): Null? {
 /// Note: Not all supported methods support multiple files/directories
 /// ### Usage
 /// ```ab
-/// file_compress(["main.ab", "src"], "amber.tar.gz")?
-/// file_compress(["amber"], "amber.gz")?
+/// main {
+///     file_compress(["main.ab", "src"], "amber.tar.gz")?
+///     file_compress(["amber"], "amber.gz")?
+/// }
 /// ```
 pub fun file_compress(files: [Text], target: Text): Null? {
     // Reject paths starting with '-' to prevent option injection
