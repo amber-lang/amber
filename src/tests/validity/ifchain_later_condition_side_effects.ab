@@ -1,0 +1,70 @@
+// Output
+// first
+// call first
+// call second
+// second
+// call one
+// call two
+// call three
+// else
+// always
+// text
+// command
+// nested 2
+// in function
+
+fun check(label: Text, result: Bool): Bool {
+    echo("call {label}")
+    return result
+}
+
+fun pick(value: Int): Text {
+    if {
+        value == 1 { return "one" }
+        // This condition runs a command
+        trust $ echo "{value}" $ == "2" { return "nested {value}" }
+        else { return "other" }
+    }
+}
+
+main {
+    let number = 3
+    number += 1
+    // Conditions after the matching one are not evaluated
+    if {
+        number == 4 { echo("first") }
+        check("skipped", true) { echo("unreachable") }
+        check("skipped", true) is Bool { echo("unreachable") }
+    }
+    if {
+        check("first", false) { echo("unreachable") }
+        check("second", true) { echo("second") }
+        check("skipped", true) == true { echo("unreachable") }
+    }
+    if {
+        check("one", false) { echo("unreachable") }
+        number == 5 { echo("unreachable") }
+        check("two", false) { echo("unreachable") }
+        check("three", false) { echo("unreachable") }
+        number == 6 { echo("unreachable") }
+        else { echo("else") }
+    }
+    if {
+        number == 5 { echo("unreachable") }
+        trust $ echo "checked" $ == "no" { echo("unreachable") }
+        true { echo("always") }
+    }
+    if {
+        number == 5 { echo("unreachable") }
+        trust $ echo "" $ == "" { echo("text") }
+    }
+    if {
+        number == 5 { echo("unreachable") }
+        (trust $ echo "command" $) == "command" { echo("command") }
+    }
+    echo(pick(2))
+    if {
+        pick(1) == "other" { echo("unreachable") }
+        pick(1) == "one" { echo("in function") }
+    }
+}

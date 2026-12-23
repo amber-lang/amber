@@ -80,11 +80,8 @@ impl TypeCheckModule for Ternary {
 
         // Handle static cases
         self.cfa = self.cond.analyze_control_flow();
-        match (
-            self.cfa.known_value,
-            self.cfa.has_side_effects,
-        ) {
-            (Some(true), false) => {
+        match self.cfa.known_value {
+            Some(true) => {
                 let (facts, _) = self.cond.extract_facts();
                 let true_expr = self.true_expr.as_mut().unwrap();
                 meta.with_narrowed_scope(facts, |meta| true_expr.typecheck(meta))?;
@@ -92,7 +89,7 @@ impl TypeCheckModule for Ternary {
                 self.false_expr = None;
                 return Ok(());
             }
-            (Some(false), false) => {
+            Some(false) => {
                 let (_, facts) = self.cond.extract_facts();
                 let false_expr = self.false_expr.as_mut().unwrap();
                 meta.with_narrowed_scope(facts, |meta| false_expr.typecheck(meta))?;
@@ -151,9 +148,13 @@ impl TranslateModule for Ternary {
         let true_expr = || self.true_expr.as_ref().expect("Ternary true branch missing");
         let false_expr = || self.false_expr.as_ref().expect("Ternary false branch missing");
 
-        match (self.cfa.known_value, self.cfa.has_side_effects) {
-            (Some(true), false) => true_expr().translate(meta),
-            (Some(false), false) => false_expr().translate(meta),
+        // A folded condition can still queue calls or commands before the selected branch.
+        if self.cfa.known_value.is_some() && self.cfa.has_side_effects {
+            self.cond.translate(meta);
+        }
+        match self.cfa.known_value {
+            Some(true) => true_expr().translate(meta),
+            Some(false) => false_expr().translate(meta),
             _ => {
                 let (true_expr, false_expr) = (true_expr(), false_expr());
                 let true_type = true_expr.get_type();

@@ -165,8 +165,8 @@ impl TypeCheckModule for IfChain {
             }
 
             let cfa = branch.cond.analyze_control_flow();
-            match (cfa.known_value, cfa.has_side_effects) {
-                (Some(true), false) => {
+            match cfa.known_value {
+                Some(true) => {
                     let (facts, _) = branch.cond.extract_facts();
                     // Merge accumulated negative facts with current positive facts for the block
                     let mut block_facts = accumulated_neg_facts.clone();
@@ -178,7 +178,7 @@ impl TypeCheckModule for IfChain {
                     first_true_pos = Some(pos);
                     first_true_depends_on_target = cfa.depends_on_target;
                 }
-                (Some(false), false) => {
+                Some(false) => {
                     if !cfa.depends_on_target {
                         Self::warn_dead_code(
                             meta,
@@ -186,8 +186,13 @@ impl TypeCheckModule for IfChain {
                             "Condition is always false, block will never execute",
                         );
                     }
+                    if cfa.has_side_effects {
+                        // Keep the condition in its original position, but discard the dead body.
+                        branch.block = Block::new().with_needs_noop().with_condition();
+                        new_chain.push(branch.with_cfa(cfa));
+                    }
                 }
-                _ => {
+                None => {
                     let (facts, neg_facts) = branch.cond.extract_facts();
                     // Merge accumulated negative facts with current positive facts for the block
                     let mut block_facts = accumulated_neg_facts.clone();
@@ -244,35 +249,44 @@ impl TranslateModule for IfChain {
       }
 
       let mut result = vec![];
+      // Statements and conditions that wait for the nested chain in their `else` block
+      let mut outer = vec![];
       let mut is_first = true;
+      let mut has_else = false;
       for branch in self.cond_blocks.iter() {
           // If a non-first branch is always true then it's an `else` clause
           if !is_first && branch.cfa.known_value == Some(true) && !branch.cfa.has_side_effects {
               result.push(fragments!("else"));
               result.push(branch.block.translate(meta));
-              result.push(fragments!("fi"));
-              return BlockFragment::new(result, false).to_frag()
+              has_else = true;
+              break;
           }
 
-          for comment in &branch.comments {
-              result.push(comment.translate(meta));
-          }
-
+          let comments: Vec<_> = branch.comments.iter().map(|comment| comment.translate(meta)).collect();
           let is_text = matches!(branch.cond.value, Some(ExprType::Text(_)));
-          let condition = branch.cond.translate(meta)
-              .with_quotes(is_text)
-              .with_condition(true);
+          let (stmts, condition) = meta.capture_stmt_queue(|meta| branch.cond.translate(meta));
+          let condition = condition.with_quotes(is_text).with_condition(true);
 
           if is_first {
+              meta.stmt_queue.extend(stmts);
+              result.extend(comments);
               result.push(fragments!("if ", condition, "; then"));
-              result.push(branch.block.translate(meta));
               is_first = false;
-          } else {
+          } else if stmts.is_empty() {
+              result.extend(comments);
               result.push(fragments!("elif ", condition, "; then"));
-              result.push(branch.block.translate(meta));
+          } else {
+              // `elif` can't hold the statements that this condition needs. Run them
+              // in a nested `else` so that they are skipped when an earlier branch matches.
+              result.push(fragments!("else"));
+              outer.push(std::mem::take(&mut result));
+              result.extend(comments);
+              result.extend(stmts);
+              result.push(fragments!("if ", condition, "; then"));
           }
+          result.push(branch.block.translate(meta));
       }
-      if let Some(false_branch) = &self.false_block {
+      if let Some(false_branch) = self.false_block.as_ref().filter(|_| !has_else) {
           for comment in &false_branch.comments {
               result.push(comment.translate(meta));
           }
@@ -280,6 +294,11 @@ impl TranslateModule for IfChain {
           result.push(false_branch.block.translate(meta));
       }
       result.push(fragments!("fi"));
+      while let Some(mut chain) = outer.pop() {
+          chain.push(BlockFragment::new(result, true).to_frag());
+          chain.push(fragments!("fi"));
+          result = chain;
+      }
       BlockFragment::new(result, false).to_frag()
   }
 }
