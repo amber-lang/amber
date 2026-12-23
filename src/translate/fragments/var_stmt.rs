@@ -119,18 +119,26 @@ impl VarStmtFragment {
 
     fn render_variable_statement(self, meta: &mut TranslateMetadata) -> String {
         let var_name = self.render_variable_name(meta);
+
+        let operator = self.operator;
         let is_running_command = self.value.is_running_command();
-        let mut assignment_parts = vec![];
         let is_eval = meta.eval_ctx;
         let is_array = self.kind.is_array();
+        let is_append = operator == "+=";
         let mut value = String::new();
-        if matches!(meta.target.shell, ShellType::Ash) {
-            let var_name = self.render_variable_name(meta);
+        
+
+        let escape_eval = meta.eval_ctx && matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Zsh);
+        let fragment_eval = meta.eval_ctx && !escape_eval;
+        let value_eval = fragment_eval && !matches!(self.kind, Type::Num);
+
+        let assignment = if matches!(meta.target.shell, ShellType::Ash) {
+            let mut assignment_parts = vec![];
             let index = self.index.unwrap_or_default().to_string(meta);
             let quotes = meta.gen_quote();
             let dollar = meta.gen_dollar();
             let indent = meta.gen_indent();
-            if self.operator == "+=" {
+            if is_append {
                 // when appending to array, we have to manually get the last index, increment it and then write the value to that index
                 if is_array {
                     meta.eval_ctx = true;
@@ -228,60 +236,40 @@ impl VarStmtFragment {
                         [
                             format!("{var_name}={quotes}{dollar}{{{var_name}}} {index}{quotes}\n"),
                             indent,
-                            format!("{var_name}_{index}")
+                            format!("{var_name}_{index}{operator}{value}")
                         ]
                     );
                 } else { 
-                    assignment_parts.push(var_name);
+                    assignment_parts.push(
+                        format!("{var_name}{operator}{value}")
+                    );
                 }
-                
-                assignment_parts.push(self.operator);
-                assignment_parts.push(value)
-                
             }
-        } else {
-            meta.eval_ctx = meta.eval_ctx && !matches!(self.kind, Type::Num);
-            value = self.value.to_string(meta);
-            meta.eval_ctx = is_eval;
-
-            assignment_parts.push(var_name.clone());
-            assignment_parts.extend(
-            self.index
-                .map(|index| format!("[{}]", index.to_string(meta))),
-            );
-            assignment_parts.push(self.operator);
-            // it only adds () to the value IF the variable has already been declared, because otherwise namerefs fail with () syntax
-            if self.kind.is_array() && !self.is_array_ref {
-                assignment_parts.push(format!("({})", value.clone()));
-            } else {
-                assignment_parts.push(value.clone());
-            }
-        }
-        let assignment = assignment_parts.join("");
-        let escape_eval = meta.eval_ctx && matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Zsh);
-        let fragment_eval = meta.eval_ctx && !escape_eval;
-        let value_eval = fragment_eval && !matches!(self.kind, Type::Num);
-
-        let value = eval_context!(meta, value_eval, { self.value.to_string(meta) });
-        let index = self.index.map(|index| {
+            assignment_parts.join("")
+        } else { 
+            value = eval_context!(meta, value_eval, { self.value.to_string(meta) });
+            let index = self.index.map(|index| {
                 eval_context!(meta, fragment_eval, {
                     format!("[{}]", index.to_string(meta))
                 })
             }).unwrap_or_default();
 
-        let operator = self.operator;
-        let is_append = operator == "+=";
-        let suffix = if self.kind.is_array() && !self.is_array_ref {
-            format!("{index}{operator}({value})")
-        } else {
-            format!("{index}{operator}{value}")
+
+            let suffix = if self.kind.is_array() && !self.is_array_ref {
+                format!("{index}{operator}({value})")
+            } else {
+                format!("{index}{operator}{value}")
+            };
+        
+            if escape_eval {
+                format!("{var_name}{}", escape_for_eval(&suffix))
+            } else {
+                format!("{var_name}{suffix}")
+            }
         };
+
         // Expand the reference name now, but defer the index and value until eval.
-        let assignment = if escape_eval {
-            format!("{var_name}{}", escape_for_eval(&suffix))
-        } else {
-            format!("{var_name}{suffix}")
-        };
+        
         match meta.target.shell {
             ShellType::BashModern => {
                 // `local` command consumes exit code of command that it is assigned to.
@@ -324,7 +312,7 @@ impl VarStmtFragment {
                     } else {
                         format!("typeset {assignment}")
                     }
-                } else if self.kind.is_array() && value.is_empty() {
+                } else if is_array && value.is_empty() {
                     // typeset inside a function would shadow a global array.
                     // set -A clears the existing binding, but leaves it untyped,
                     // so a subsequent +=() would create a compound value.

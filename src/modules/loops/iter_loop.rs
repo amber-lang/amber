@@ -86,11 +86,8 @@ impl TranslateModule for IterLoop {
         let pid_var = format!("__AMBER_PID_{}", meta.gen_value_id());
 
         // empty modifier statement to be inserted between loop suffix and the running block.
-        // reserved for modifying key/index before any code is executed.
-        // currently only used in ash target to set initial index variable to actual key value
+        // reserved for modifying key/index on each iteration before any code is executed.
         let mut modifier = None::<FragmentKind>;
-        // runs after the code block
-        let mut post_modifier = None::<FragmentKind>;
 
         let for_loop_prefix = match iter_lines.clone() {
             // NOTE: The same read-loop pattern also exists in lines.rs (LinesInvocation::translate).
@@ -196,51 +193,41 @@ impl TranslateModule for IterLoop {
             None => fragments!("done"),
         };
 
-        if let (Some(index), global_id) = (self.iter_index.as_ref(), self.iter_index_global_id) {
-            let indent = TranslateMetadata::single_indent();
-            let index = get_variable_name(index, global_id);
-            if matches!(meta.target.shell, ShellType::Ash) {
-                // since ash array implementation iterates over indexes directly, 
-                // we rebind the index variable to the element variable 
-                // before it gets rewritten back to the actual element value.
-                modifier = Some(raw_fragment!(
-                    "{indent}{index}=\"${{{iter_name_str}}}\";\n{indent}{}", 
-                    modifier.unwrap().to_string(meta)
-                ));
-            } else {
-                meta.stmt_queue.push_back(
-                    raw_fragment!("{index}=0;")
-                );
-                post_modifier = Some(raw_fragment!("{indent}(( {index}++ )) || true"));
         match (self.iter_index.as_ref(), self.iter_index_global_id) {
             (Some(index), global_id) => {
                 let indent = TranslateMetadata::single_indent();
                 let index = get_variable_name(index, global_id);
-                // Start at -1 and advance before the body, so `continue` cannot skip it
+                if matches!(meta.target.shell, ShellType::Ash) {
+                    // since ash array implementation iterates over indexes directly, 
+                    // we rebind the index variable to the element variable 
+                    // before it gets rewritten back to the actual element value.
+                    modifier = Some(raw_fragment!(
+                        "{indent}{index}=\"${{{iter_name_str}}}\";\n{indent}{}", 
+                        modifier.unwrap().to_string(meta)
+                    ));
+                } else {
+                    modifier = Some(raw_fragment!("{indent}(( {index}++ )) || true"));
+                }
+        
                 BlockFragment::new(
                     vec![
+                        // Start at -1 and advance before the body, so `continue` cannot skip it
                         RawFragment::from(format!("{index}=-1;")).to_frag(),
                         for_loop_prefix,
-                        RawFragment::from(format!("{indent}(( {index}++ )) || true")).to_frag(),
+                        modifier.unwrap_or_default(),
                         self.block.translate(meta),
-                        for_loop_suffix,
+                        for_loop_suffix
                     ],
                     false,
                 )
                 .to_frag()
             }
-        }
-        BlockFragment::new(
-                vec![
-                    for_loop_prefix,
-                    modifier.unwrap_or_default(),
-                    self.block.translate(meta),
-                    post_modifier.unwrap_or_default(),
-                    for_loop_suffix
-                ],
+            _ => BlockFragment::new(
+                vec![for_loop_prefix, self.block.translate(meta), for_loop_suffix],
                 false,
             )
             .to_frag()
+        }
     }
 }
 
