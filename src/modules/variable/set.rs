@@ -13,7 +13,7 @@ pub struct VariableSet {
     name: SymbolName,
     pub expr: Box<Expr>,
     global_id: Option<usize>,
-    index: Option<Expr>,
+    index: Option<Box<Expr>>,
     is_ref: bool,
     var_type: Type,
     tok: Option<Token>,
@@ -37,7 +37,7 @@ impl SyntaxModule<ParserMetadata> for VariableSet {
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         self.tok = meta.get_current_token();
         self.name.used = variable(meta, variable_name_extensions())?;
-        self.index = handle_index_accessor(meta, false)?;
+        self.index = handle_index_accessor(meta, false)?.map(Box::new);
 
         token(meta, "=")?;
         syntax(meta, &mut *self.expr)?;
