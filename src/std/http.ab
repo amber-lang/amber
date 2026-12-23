@@ -19,6 +19,8 @@ pub fun file_download(url: Text, path: Text): Null? {
             silent trust $ wget -O "{path}" "{url}" $
         }
         is_command("aria2c") {
+            // A path ending in `/` names a folder, and splitting it below would turn it into a file
+            if ends_with(path, "/"): fail 1
             silent trust $ aria2c --allow-overwrite=true -d "\$(dirname -- "{path}")" -o "\$(basename -- "{path}")" "{url}" $
         }
         else {

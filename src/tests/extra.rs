@@ -75,6 +75,7 @@ fn download() {
         "wget [-O] [out/file name.txt] [http://localhost/a.txt]",
         "aria2c [--allow-overwrite=true] [-d] [out] [-o] [file name.txt] [http://localhost/a.txt]",
         "aria2c [--allow-overwrite=true] [-d] [.] [-o] [-file.txt] [http://localhost/a.txt]",
+        "aria2c refused out/",
         "ok",
     ]
     .join("\n");

@@ -10,15 +10,18 @@ fun download_with(tool: Text, path: Text) {
     trust $ printf '%s\n' '#!/bin/sh' '\{ printf "%s" "\$\{0##*/}"; printf " [%s]" "\$@"; } > "\$\{0%/*}/args"' > "{dir}/{tool}" $
     trust $ chmod +x "{dir}/{tool}" $
     trust $ PATH="{dir}" $
-    trust file_download("http://localhost/a.txt", path)
+    file_download("http://localhost/a.txt", path) failed {
+        echo("{tool} refused {path}")
+    }
     trust $ PATH="{old_path}" $
-    echo(trust file_read("{dir}/args"))
+    if file_exists("{dir}/args"): echo(trust file_read("{dir}/args"))
 }
 
 main {
     download_with("wget", "out/file name.txt")
     download_with("aria2c", "out/file name.txt")
     download_with("aria2c", "-file.txt")
+    download_with("aria2c", "out/")
 
     const tmpdir = temp_dir_create("amber-XXXX", true, true)?
     trust cd(tmpdir)
