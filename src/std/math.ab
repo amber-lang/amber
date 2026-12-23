@@ -7,9 +7,11 @@
 /// ```
 #[allow_absurd_cast]
 pub fun math_sum(list) {
-    // Take the type of the elements, so that `[Num]` sums to `Num` and `[Int]` to `Int`
-    let sum = list[0]
-    sum = 0
+    // A zero with the type of the elements, so that `[Num]` sums to `Num` and `[Int]` to `Int`.
+    // The empty slice reads no element, so an empty list is fine too.
+    let zero = list[0..0]
+    zero += [0]
+    let sum = zero[0]
     for item in list: sum += item
     return sum
 }
