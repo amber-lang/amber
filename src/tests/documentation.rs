@@ -13,6 +13,7 @@ impl_documentation_noop!(TestType);
 mod documentation_tests {
     use super::*;
     use std::fs;
+    use std::path::PathBuf;
     use tempfile::tempdir;
 
     /// Library with one documented function that has a `### Usage` section,
@@ -45,8 +46,13 @@ pub fun undocumented(items: [Int]): Null? {
         fs::create_dir(&std_dir).unwrap();
         let path = std_dir.join("text.ab");
         fs::write(&path, LIBRARY).unwrap();
+        document_file(path, usage)
+    }
+
+    fn document_file(path: PathBuf, usage: bool) -> String {
+        let code = fs::read_to_string(&path).unwrap();
         let source = SourcePath::file(path).unwrap();
-        let compiler = AmberCompiler::new(LIBRARY.to_string(), source, CompilerOptions::default());
+        let compiler = AmberCompiler::new(code, source, CompilerOptions::default());
         let tokens = compiler.tokenize().unwrap();
         let (block, meta) = compiler.parse(tokens).unwrap();
         let (block, mut meta) = compiler.typecheck(block, meta).unwrap();
@@ -118,5 +124,37 @@ pub fun undocumented(items: [Int]): Null? {
         let err = compiler.generate_docs(Some("-".into()), true).unwrap_err();
         let message = err.message.unwrap_or_default();
         assert!(message.contains("'--usage' flag is only supported"), "Unexpected error: {message}");
+    }
+
+    /// Typechecks every `### Usage` example of the standard library, exactly as
+    /// `amber docs --usage` renders it for the website.
+    #[test]
+    fn test_stdlib_usage_examples_compile() {
+        let example = regex::Regex::new(r"(?s)### Usage\n+```ab\n(.*?)```").unwrap();
+        let mut count = 0;
+        let mut failures = vec![];
+        for file in crate::stdlib::STDLIB.files() {
+            let path = PathBuf::from("src/std").join(file.path());
+            for captures in example.captures_iter(&document_file(path, true)) {
+                let code = captures[1].to_string();
+                let compiler =
+                    AmberCompiler::new(code.clone(), SourcePath::Stdin, CompilerOptions::default());
+                let result = compiler
+                    .tokenize()
+                    .and_then(|tokens| compiler.parse(tokens))
+                    .and_then(|(block, meta)| compiler.typecheck(block, meta));
+                count += 1;
+                if let Err(err) = result {
+                    failures.push(format!("{}\n{code}", err.message.unwrap_or_default()));
+                }
+            }
+        }
+        assert!(count > 100, "Only {count} usage examples were found");
+        assert!(
+            failures.is_empty(),
+            "{} of {count} usage examples do not compile:\n\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
     }
 }
