@@ -2,7 +2,24 @@ import * from "std/math"
 
 // Output
 // 10
+// 11
+// 3.25
+// -1.5
+// 0
+// 0
+
+// The sum of integers must stay an `Int`
+fun total(numbers: [Int]): Int {
+    return math_sum(numbers)
+}
 
 main {
     echo(math_sum([1, 2, 3, 4]))
-} 
+    echo(total([5, 6]))
+    echo(math_sum([1.5, 2.25, -0.5]))
+    echo(math_sum([-2.0, 0.5]))
+    const empty = [Int]
+    echo(total(empty))
+    const empty_num = [Num]
+    echo(math_sum(empty_num))
+}
