@@ -15,7 +15,7 @@ macro_rules! parse_expression_group {
                         let end_index = $meta.get_index();
                         node = Expr {
                             kind: module.get_type(),
-                            value: Some(ExprType::$cur_modules(module)),
+                            value: Some(ExprType::$cur_modules(module.into())),
                             position: {
                                 let begin = $meta.get_token_at(start_index);
                                 let end = $meta.get_token_at(end_index);
@@ -48,7 +48,7 @@ macro_rules! parse_expression_group {
                         let end_index = $meta.get_index();
                         node = Expr {
                             kind: module.get_type(),
-                            value: Some(ExprType::$cur_modules(module)),
+                            value: Some(ExprType::$cur_modules(module.into())),
                             position: {
                                 let begin = $meta.get_token_at(start_index);
                                 let end = $meta.get_token_at(end_index);
@@ -84,7 +84,7 @@ macro_rules! parse_expression_group {
                         let end_index = $meta.get_index();
                         node = Expr {
                             kind: module.get_type(),
-                            value: Some(ExprType::$cur_modules(module)),
+                            value: Some(ExprType::$cur_modules(module.into())),
                             position: {
                                 let begin = $meta.get_token_at(start_index);
                                 let end = $meta.get_token_at(end_index);
@@ -112,7 +112,7 @@ macro_rules! parse_expression_group {
                     syntax($meta, &mut module)?;
                     return Ok(Expr {
                         kind: module.get_type(),
-                        value: Some(ExprType::$cur_modules(module)),
+                        value: Some(ExprType::$cur_modules(module.into())),
                         position: {
                             let begin = $meta.get_token_at(start_index);
                             let end = $meta.get_token_at($meta.get_index());
@@ -141,7 +141,7 @@ macro_rules! parse_expression_group {
                         let end_index = $meta.get_index();
                         node = Expr {
                             kind: module.get_type(),
-                            value: Some(ExprType::$cur_modules(module)),
+                            value: Some(ExprType::$cur_modules(module.into())),
                             position: {
                                 let begin = $meta.get_token_at(start_index);
                                 let end = $meta.get_token_at(end_index);
@@ -167,7 +167,7 @@ macro_rules! parse_expression_group {
             match syntax($meta, &mut module) {
                 Ok(()) => return Ok(Expr {
                     kind: module.get_type(),
-                    value: Some(ExprType::$cur_modules(module)),
+                    value: Some(ExprType::$cur_modules(module.into())),
                     position: {
                         let begin = $meta.get_token_at(start_index);
                         let end = $meta.get_token_at($meta.get_index());

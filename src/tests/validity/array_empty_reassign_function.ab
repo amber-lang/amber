@@ -1,0 +1,28 @@
+// Output
+// global: 0 []
+// global: new
+// ref: 0 []
+// ref: new
+
+let items = ["old", "values"]
+
+fun clear_global(): Null {
+    items = []
+}
+
+fun clear_ref(ref values: [Text]): Null {
+    values = [Text]
+}
+
+clear_global()
+items += [Text]
+echo("global: {len(items)} [{items}]")
+items += ["new"]
+items += [Text]
+echo("global: {items}")
+
+let other = ["old", "values"]
+clear_ref(other)
+echo("ref: {len(other)} [{other}]")
+other += ["new"]
+echo("ref: {other}")

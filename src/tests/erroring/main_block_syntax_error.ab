@@ -1,0 +1,4 @@
+// Output
+// Undefined syntax in main block
+
+main (args) echo("Hello")

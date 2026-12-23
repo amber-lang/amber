@@ -14,6 +14,15 @@ pub struct WhileLoop {
     block: Block,
 }
 
+impl WhileLoop {
+    pub fn flow(&self) -> Flow {
+        match self.condition.analyze_control_flow().known_value {
+            Some(false) => Flow::NEXT,
+            known => self.block.flow().loop_outcomes(known.is_none()),
+        }
+    }
+}
+
 impl SyntaxModule<ParserMetadata> for WhileLoop {
     syntax_name!("While Loop");
 

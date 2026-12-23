@@ -59,6 +59,13 @@ pub struct FailureHandler {
 }
 
 impl FailureHandler {
+    pub fn flow(&self) -> Flow {
+        match self.failure_type {
+            FailureType::Exited => self.block.flow(),
+            FailureType::Failed | FailureType::Succeeded => self.block.flow() | Flow::NEXT,
+        }
+    }
+
     /// Classify whether a given statement can be handled by this handler and if is failable
     pub fn stmt_can_fail(value: &StmtType) -> Option<bool> {
         if Self::stmt_is_failable_builtin(value) {
@@ -153,14 +160,14 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
                         // No parameter, parse block normally
                         syntax(meta, &mut *self.block)
                     }
-                }, |pos| { error_pos!(meta, pos, "Failed to parse failed block") })?
+                }, |pos| error_pos!(meta, pos, "Failed to parse failed block"))?
             }
 
             Some("succeeded") => {
                 context!({
                     self.failure_type = FailureType::Succeeded;
                     syntax(meta, &mut *self.block)
-                }, |pos| { error_pos!(meta, pos, "Failed to parse succeeded block") })?
+                }, |pos| error_pos!(meta, pos, "Failed to parse succeeded block"))?
             }
 
             Some("exited") => {
@@ -186,7 +193,7 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
                         // No parameter, parse block normally
                         syntax(meta, &mut *self.block)
                     }
-                }, |pos| { error_pos!(meta, pos, "Failed to parse exited block") })?
+                }, |pos| error_pos!(meta, pos, "Failed to parse exited block"))?
             }
 
             Some(keyword) => {

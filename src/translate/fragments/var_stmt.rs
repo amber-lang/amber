@@ -258,6 +258,30 @@ impl VarStmtFragment {
             }
         }
         let assignment = assignment_parts.join("");
+        let escape_eval = meta.eval_ctx && matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Zsh);
+        let fragment_eval = meta.eval_ctx && !escape_eval;
+        let value_eval = fragment_eval && !matches!(self.kind, Type::Num);
+
+        let value = eval_context!(meta, value_eval, { self.value.to_string(meta) });
+        let index = self.index.map(|index| {
+                eval_context!(meta, fragment_eval, {
+                    format!("[{}]", index.to_string(meta))
+                })
+            }).unwrap_or_default();
+
+        let operator = self.operator;
+        let is_append = operator == "+=";
+        let suffix = if self.kind.is_array() && !self.is_array_ref {
+            format!("{index}{operator}({value})")
+        } else {
+            format!("{index}{operator}{value}")
+        };
+        // Expand the reference name now, but defer the index and value until eval.
+        let assignment = if escape_eval {
+            format!("{var_name}{}", escape_for_eval(&suffix))
+        } else {
+            format!("{var_name}{suffix}")
+        };
         match meta.target.shell {
             ShellType::BashModern => {
                 // `local` command consumes exit code of command that it is assigned to.
@@ -300,12 +324,33 @@ impl VarStmtFragment {
                     } else {
                         format!("typeset {assignment}")
                     }
+                } else if self.kind.is_array() && value.is_empty() {
+                    // typeset inside a function would shadow a global array.
+                    // set -A clears the existing binding, but leaves it untyped,
+                    // so a subsequent +=() would create a compound value.
+                    if is_append {
+                        ":".to_string()
+                    } else {
+                        format!("set -A {var_name}")
+                    }
                 } else {
                     assignment
                 }
             }
         }
     }
+}
+
+/// Escapes rendered Bash so that it survives being passed to `eval` in double quotes.
+fn escape_for_eval(rendered: &str) -> String {
+    let mut result = String::with_capacity(rendered.len());
+    for c in rendered.chars() {
+        if matches!(c, '\\' | '"' | '$' | '`') {
+            result.push('\\');
+        }
+        result.push(c);
+    }
+    result
 }
 
 impl FragmentRenderable for VarStmtFragment {

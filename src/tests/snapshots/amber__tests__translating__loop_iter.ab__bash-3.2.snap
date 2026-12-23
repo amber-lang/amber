@@ -335,6 +335,12 @@ Block(
             Block(
                 BlockFragment {
                     statements: [
+                        Raw(
+                            RawFragment {
+                                value: "index_3=-1;",
+                                with_condition: false,
+                            },
+                        ),
                         List(
                             ListFragment {
                                 values: [
@@ -389,7 +395,12 @@ Block(
                                 separator: Empty,
                             },
                         ),
-                        Empty,
+                        Raw(
+                            RawFragment {
+                                value: "    (( index_3++ )) || true",
+                                with_condition: false,
+                            },
+                        ),
                         Block(
                             BlockFragment {
                                 statements: [
@@ -533,12 +544,6 @@ Block(
                                 increase_indent: true,
                                 needs_noop: true,
                                 is_conditional: true,
-                            },
-                        ),
-                        Raw(
-                            RawFragment {
-                                value: "    (( index_3++ )) || true",
-                                with_condition: false,
                             },
                         ),
                         List(

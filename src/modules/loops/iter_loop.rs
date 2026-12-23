@@ -212,6 +212,22 @@ impl TranslateModule for IterLoop {
                     raw_fragment!("{index}=0;")
                 );
                 post_modifier = Some(raw_fragment!("{indent}(( {index}++ )) || true"));
+        match (self.iter_index.as_ref(), self.iter_index_global_id) {
+            (Some(index), global_id) => {
+                let indent = TranslateMetadata::single_indent();
+                let index = get_variable_name(index, global_id);
+                // Start at -1 and advance before the body, so `continue` cannot skip it
+                BlockFragment::new(
+                    vec![
+                        RawFragment::from(format!("{index}=-1;")).to_frag(),
+                        for_loop_prefix,
+                        RawFragment::from(format!("{indent}(( {index}++ )) || true")).to_frag(),
+                        self.block.translate(meta),
+                        for_loop_suffix,
+                    ],
+                    false,
+                )
+                .to_frag()
             }
         }
         BlockFragment::new(
