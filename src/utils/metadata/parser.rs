@@ -107,13 +107,18 @@ impl ParserMetadata {
     }
 
     fn get_global_var(&self, name: &str) -> Option<&VariableDecl> {
-        self.import_cache
-            .get_global_scope(self.context.file_id)
-            .get_var(name, self.context.var_watermark)
+        self.context.inferred_globals.get(name).or_else(|| {
+            self.import_cache
+                .get_global_scope(self.context.file_id)
+                .get_var(name, self.context.var_watermark)
+        })
     }
 
     fn get_global_var_mut(&mut self, name: &str) -> Option<&mut VariableDecl> {
         let file_id = self.context.file_id;
+        if let Some(inferred) = self.context.inferred_globals.get_mut(name) {
+            return Some(inferred);
+        }
         let watermark = self.context.var_watermark;
         self.import_cache
             .get_global_scope_mut(file_id)
@@ -286,16 +291,24 @@ impl ParserMetadata {
             }
         }
         let file_id = self.context.file_id;
-        for (_, var) in self
-            .import_cache
-            .get_global_scope_mut(file_id)
-            .vars
-            .values_mut()
-        {
-            if var.global_id == Some(global_id) {
-                var.kind = new_type.clone();
+        if let Some(limit) = self.context.var_watermark {
+            // Keep refinements across nested blocks, but discard them with this specialization.
+            let globals = self.import_cache.get_global_scope(file_id);
+            for (name, (order, var)) in &globals.vars {
+                if *order < limit && var.global_id == Some(global_id) {
+                    let inferred = self
+                        .context
+                        .inferred_globals
+                        .entry(name.clone())
+                        .or_insert_with(|| var.clone());
+                    inferred.kind = new_type.clone();
+                }
             }
+            return;
         }
+        self.import_cache
+            .get_global_scope_mut(file_id)
+            .update_var_type(global_id, &new_type);
         // Exported variables must also match the type
         for var in self.context.pub_vars.values_mut() {
             if var.global_id == Some(global_id) {

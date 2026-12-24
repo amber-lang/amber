@@ -142,6 +142,8 @@ pub struct GlobalScope {
     pub vars: HashMap<String, (usize, VariableDecl)>,
     pub funs: HashMap<String, FunctionSignature>,
     pub next_var_order: usize,
+    /// Only globals whose types changed need historical declarations.
+    previous_types: HashMap<String, Vec<(usize, VariableDecl)>>,
 }
 
 /// Module-level scope shared by all declarations and functions in one file.
@@ -169,9 +171,36 @@ impl GlobalScope {
 
     /// Fetches a global variable visible before `watermark` (or any global when `None`)
     pub fn get_var(&self, name: &str, watermark: Option<usize>) -> Option<&VariableDecl> {
-        self.vars
-            .get(name)
-            .and_then(|(order, var)| watermark.map_or(true, |limit| *order < limit).then_some(var))
+        let (order, current) = self.vars.get(name)?;
+        if let Some(limit) = watermark {
+            if *order >= limit {
+                return None;
+            }
+            // The first change after the function declaration saved its visible type.
+            if let Some((_, previous)) = self
+                .previous_types
+                .get(name)
+                .and_then(|history| history.iter().find(|(at, _)| *at >= limit))
+            {
+                return Some(previous);
+            }
+        }
+        Some(current)
+    }
+
+    /// Records a module-level inference event for the variable and all its aliases.
+    pub fn update_var_type(&mut self, id: usize, kind: &Type) {
+        let at = self.next_var_order;
+        for (name, (_, var)) in &mut self.vars {
+            if var.global_id == Some(id) && var.kind != *kind {
+                self.previous_types
+                    .entry(name.clone())
+                    .or_default()
+                    .push((at, var.clone()));
+                var.kind = kind.clone();
+                self.next_var_order = at + 1;
+            }
+        }
     }
 
     /// Mutably fetches a global variable visible before `watermark` (or any global when `None`)
@@ -236,6 +265,8 @@ pub struct Context {
     pub scopes: Vec<ScopeUnit>,
     /// Optional visibility watermark for global variables when inside a function body
     pub var_watermark: Option<usize>,
+    /// Global declarations refined while checking this specialization only.
+    pub inferred_globals: HashMap<String, VariableDecl>,
     /// A trace of the current position in the file
     pub trace: Vec<PositionInfo>,
     /// Determines if the context is in a function
@@ -270,6 +301,7 @@ impl Context {
             file_id: 0,
             path,
             scopes: vec![],
+            inferred_globals: HashMap::new(),
             var_watermark: None,
             trace: vec![],
             is_fun_ctx: false,
@@ -302,6 +334,7 @@ impl Context {
             file_id,
             path,
             scopes: vec![],
+            inferred_globals: HashMap::new(),
             var_watermark: Some(var_watermark),
             trace,
             is_fun_ctx: true,
