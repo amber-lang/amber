@@ -1,7 +1,8 @@
 use crate::compiler::SourcePath;
 use crate::modules::block::Block;
 use crate::modules::function::core::signature::FunctionSignature;
-use crate::utils::context::VariableDecl;
+use crate::utils::context::{GlobalScope, VariableDecl};
+use heraclitus_compiler::prelude::PositionInfo;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
@@ -15,6 +16,8 @@ pub struct FileMetadata {
 pub struct FileCache {
     pub path: SourcePath,
     pub code: Option<String>,
+    pub trace: Vec<PositionInfo>,
+    pub global_scope: GlobalScope,
     pub metadata: Option<FileMetadata>,
 }
 
@@ -36,6 +39,8 @@ impl ImportCache {
             files: vec![FileCache {
                 path: initial_path,
                 code: Some(initial_code),
+                trace: Vec::new(),
+                global_scope: GlobalScope::new(),
                 metadata: None,
             }],
             import_graph: vec![vec![]],
@@ -82,6 +87,8 @@ impl ImportCache {
                 self.files.push(FileCache {
                     path: dst_path.clone(),
                     code: None,
+                    trace: Vec::new(),
+                    global_scope: GlobalScope::new(),
                     metadata: None,
                 });
                 self.import_graph.push(vec![]);
@@ -140,6 +147,23 @@ impl ImportCache {
     pub fn get_code(&self, path: &SourcePath) -> Option<&str> {
         let id = self.get_path_id(path)?;
         self.files[id].code.as_deref()
+    }
+
+    pub fn set_trace(&mut self, file_id: usize, trace: Vec<PositionInfo>) {
+        self.files[file_id].trace = trace;
+    }
+
+    pub fn get_file_location(&self, file_id: usize) -> (SourcePath, Vec<PositionInfo>) {
+        let file = &self.files[file_id];
+        (file.path.clone(), file.trace.clone())
+    }
+
+    pub fn get_global_scope(&self, file_id: usize) -> &GlobalScope {
+        &self.files[file_id].global_scope
+    }
+
+    pub fn get_global_scope_mut(&mut self, file_id: usize) -> &mut GlobalScope {
+        &mut self.files[file_id].global_scope
     }
 
     fn topological_sort_util(&self, v: usize, visited: &mut Vec<bool>, stack: &mut Vec<usize>) {

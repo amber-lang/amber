@@ -21,7 +21,7 @@ use crate::modules::variable::variable_name_extensions;
 use crate::modules::SymbolName;
 use crate::raw_fragment;
 use crate::utils::cc_flags::{get_ccflag_by_name, CCFlags};
-use crate::utils::context::Context;
+use crate::utils::context::{Context, FunctionEnv};
 use crate::utils::ParserMetadata;
 use amber_meta::AutoKeyword;
 use heraclitus_compiler::prelude::*;
@@ -164,15 +164,13 @@ impl TypeCheckModule for FunctionDeclaration {
             validate_unique_param_names(meta, &self.params)?;
             validate_optional_params(meta, &mut self.params)?;
 
-            // Create function context and add to memory
+            // Capture lightweight declaration-site environment referencing the shared GlobalScope
             let block = self.function_body.take().unwrap_or_else(Block::new);
-            // TODO (performance): Every function declaration snapshots the whole context: on
-            // average ~74 KB per declaration across the test programs, of which ~46 KB are the
-            // scopes (every visible variable and function signature) and ~28 KB the
-            // `pub_funs`/`pub_vars` maps. The snapshot is then cloned again on every
-            // monomorphization run.
-            let mut ctx = meta.context.clone_snapshot();
-            ctx.is_fun_ctx = true;
+            let env = FunctionEnv {
+                file_id: meta.context.file_id,
+                var_watermark: meta.current_global_var_watermark(),
+                cc_flags: meta.context.cc_flags.clone(),
+            };
 
             let signature = FunctionSignature {
                 id: meta.gen_fun_id(),
@@ -185,7 +183,7 @@ impl TypeCheckModule for FunctionDeclaration {
                 is_failable: self.is_failable,
             };
             self.id = signature.id;
-            register_function(meta, &self.name_token, signature, ctx, block)
+            register_function(meta, &self.name_token, signature, env, block)
         })
     }
 }
