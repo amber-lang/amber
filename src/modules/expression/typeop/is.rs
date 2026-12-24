@@ -20,18 +20,19 @@ pub struct Is {
 impl Is {
     pub fn analyze_control_flow(&self) -> BoolAnalysis {
         let expr_type = self.expr.get_type();
+        let has_side_effects = self.expr.analyze_control_flow().has_side_effects;
 
         // If types are identical, it's always true
         if expr_type == self.kind {
-            return BoolAnalysis { known_value: Some(true), ..BoolAnalysis::default() };
+            return BoolAnalysis { known_value: Some(true), has_side_effects, ..BoolAnalysis::default() };
         }
 
         // If types cannot possibly intersect, it's always false
         if !expr_type.can_intersect(&self.kind) {
-            return BoolAnalysis { known_value: Some(false), ..BoolAnalysis::default() };
+            return BoolAnalysis { known_value: Some(false), has_side_effects, ..BoolAnalysis::default() };
         }
 
-        BoolAnalysis::default()
+        BoolAnalysis { has_side_effects, ..BoolAnalysis::default() }
     }
 
     pub fn extract_facts(&self) -> (HashMap<String, Type>, HashMap<String, Type>) {
@@ -94,7 +95,11 @@ impl TypeCheckModule for Is {
 }
 
 impl TranslateModule for Is {
-    fn translate(&self, _meta: &mut TranslateMetadata) -> FragmentKind {
+    fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        // The check never reads the value, but calls and commands still have to run
+        if self.expr.analyze_control_flow().has_side_effects {
+            self.expr.translate(meta);
+        }
         if self.expr.get_type() == self.kind {
             raw_fragment!("1")
         } else {

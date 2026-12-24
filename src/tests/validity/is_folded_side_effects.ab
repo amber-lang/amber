@@ -1,0 +1,32 @@
+// Output
+// if
+// else
+// first
+// second
+// matched
+// ternary
+// 42
+// 1
+
+fun mark(label: Text): Bool {
+    echo(label)
+    return true
+}
+
+#[allow_dead_code]
+fun run() {
+    if mark("if") is Text {
+        undefined_if()
+    } else {
+        echo("else")
+    }
+    if {
+        mark("first") is Int { undefined_first() }
+        mark("second") is Bool { echo("matched") }
+        else { undefined_else() }
+    }
+    echo(mark("ternary") is Bool then 42 else "unreachable")
+    echo((1 + 2) is Int then 1 else "unreachable")
+}
+
+run()

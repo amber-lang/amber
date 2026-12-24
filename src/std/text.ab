@@ -119,8 +119,8 @@ pub fun split(text: Text, delimiter: Text): [Text] {
 ///
 /// ### Usage
 /// ```ab
-/// const lines = split_lines("line1\nline2\nline3")
-/// echo(lines[0]) // "line1"
+/// const text_lines = split_lines("line1\nline2\nline3")
+/// echo(text_lines[0]) // "line1"
 /// ```
 pub fun split_lines(text: Text): [Text] {
     return split(text, "\n")
@@ -230,8 +230,10 @@ pub fun uppercase(text: Text): Text {
 ///
 /// ### Usage
 /// ```ab
-/// const num = parse_int("42")?
-/// echo(num) // 42
+/// main {
+///     const num = parse_int("42")?
+///     echo(num) // 42
+/// }
 /// ```
 #[allow_absurd_cast]
 pub fun parse_int(text: Text): Int? {
@@ -243,8 +245,10 @@ pub fun parse_int(text: Text): Int? {
 ///
 /// ### Usage
 /// ```ab
-/// const num = parse_num("3.14")?
-/// echo(num) // 3.14
+/// main {
+///     const num = parse_num("3.14")?
+///     echo(num) // 3.14
+/// }
 /// ```
 #[allow_absurd_cast]
 pub fun parse_num(text: Text): Num? {
@@ -365,7 +369,7 @@ pub fun match_regex(source: Text, search: Text, extended: Bool = false): Bool {
 ///
 /// ### Usage
 /// ```ab
-/// if match_regex_any("test123", ["[a-z]+", "[0-9]+"]) {
+/// if match_regex_any("test123", ["[a-z]", "[0-9]"]) {
 ///     echo("Matches at least one pattern!")
 /// }
 /// ```
@@ -484,7 +488,7 @@ pub fun lpad(text: Text, pad: Text, length: Int): Text {
     const pad_len = length - len(text)
     let padding = ""
     trust $ printf -v {nameof(padding)} "%{pad_len}s" "" $
-    trust $ {nameof(padding)}="\$\{{nameof(padding)}// /{pad}}" $
+    padding = replace(padding, " ", pad)
     return padding + text
 }
 
@@ -500,7 +504,7 @@ pub fun rpad(text: Text, pad: Text, length: Int): Text {
     const pad_len = length - len(text)
     let padding = ""
     trust $ printf -v {nameof(padding)} "%{pad_len}s" "" $
-    trust $ {nameof(padding)}="\$\{{nameof(padding)}// /{pad}}" $
+    padding = replace(padding, " ", pad)
     return text + padding
 }
 
@@ -508,9 +512,7 @@ pub fun rpad(text: Text, pad: Text, length: Int): Text {
 ///
 /// ### Usage
 /// ```ab
-/// let padded: Text
-///
-/// padded = cpad("42", "0", 5)
+/// let padded = cpad("42", "0", 5)
 /// echo(padded) // "04200"
 ///
 /// padded = cpad("42", "0", 6)
@@ -606,7 +608,7 @@ pub fun sort_lines(text: Text, desc: Bool = false, numeric: Bool = false): Text 
 /// let result = uniq_lines("foo\nfoo\nbar\nbar\nbaz")
 /// echo(result) // "foo\nbar\nbaz"
 ///
-/// let result = uniq_lines("foo\nbar\nfoo\nbaz\nbar", true) // Removes all duplicate lines from text (not just consecutive)
+/// result = uniq_lines("foo\nbar\nfoo\nbaz\nbar", true) // Removes all duplicate lines from text (not just consecutive)
 /// echo(result) // "foo\nbar\nbaz"
 /// ```
 pub fun uniq_lines(text: Text, remove_all: Bool = false): Text {
@@ -622,13 +624,12 @@ pub fun uniq_lines(text: Text, remove_all: Bool = false): Text {
 ///
 /// ### Usage
 /// ```ab
-/// text_find("abba", "b") // Outputs 1
+/// echo(text_find("abba", "b")) // Outputs 1
+/// echo(text_find("hello world", "world")) // Outputs 6
 /// ```
 pub fun text_find(text: Text, value: Text): Int {
-    for index, element in split_chars(text) {
-        if value == element {
-            return index
-        }
-    }
-    return -1
+    if not text_contains(text, value): return -1
+    let before = ""
+    trust $ {nameof(before)}="\$\{{nameof(text)}%%"\$\{{nameof(value)}}"*}" $
+    return len(before)
 }
