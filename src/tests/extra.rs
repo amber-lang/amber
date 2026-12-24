@@ -90,7 +90,11 @@ fn download() {
 fn temp_dir_create_and_lock_cleanup() {
     let lock = "lock(path)?";
     let create = r#"const dir = temp_dir_create("amber-dir-XXXX", true)?"#;
-    for (first, second) in [(lock, create), (create, lock)] {
+    for (first, second, exit_code) in [
+        (lock, create, 0),
+        (create, lock, 0),
+        (create, "trust $ trap : EXIT $\n    lock(path)?", 37),
+    ] {
         let code = format!(
             r#"import {{ temp_dir_create, file_exists, dir_exists }} from "std/fs"
 fun child(): Null {{
@@ -101,15 +105,20 @@ main {{
     const path = "{{root}}/test.lock"
     {first}
     {second}
+    trust $ ( : $
+    lock("{{root}}/child.lock")?
+    trust $ : ) $
+    if file_exists("{{root}}/child.lock"): echo("Child lock left behind")
     trust $ : && ( {{nameof(child)}} ) $
     if file_exists(path) and dir_exists(dir) {{
         echo(root)
         echo(dir)
     }}
+    exit({exit_code})
 }}"#
         );
         let (output, status) = super::eval_amber(&code).unwrap();
-        assert!(status.success(), "{output}");
+        assert_eq!(status.code(), Some(exit_code), "{output}");
         let paths: Vec<_> = output.lines().collect();
         assert_eq!(paths.len(), 2, "{output}");
         // Run the check in the same environment, including Docker test runs.

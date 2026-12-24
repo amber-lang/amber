@@ -117,14 +117,12 @@ let temp_dirs_force_delete = [Text]
 /// Remove every directory registered by `temp_dir_create` for auto deletion.
 /// Runs from the EXIT trap, so each directory is removed independently.
 fun temp_dirs_cleanup(): Null {
-    // Release locks first so an otherwise empty directory can be removed.
-    // Only the main shell owns locks. Subshells inherit the lock array.
-    if temp_dirs_subshell == "0" {
-        trust $ if [ -n "\$\{__amber_cleanup_files+x}" ]; then __amber_cleanup_locks; fi $
-    }
     for dir in temp_dirs_force_delete {
         trust $ rm -rf "{dir}" $
     }
+    // Keep locks through recursive deletion, then allow rmdir on a directory
+    // whose only remaining entry was a lock owned by this shell.
+    trust $ if [ "\$\{__amber_lock_scope:-}" = "{temp_dirs_subshell}" ]; then __amber_cleanup_locks; fi $
     for dir in temp_dirs_delete {
         trust $ rmdir "{dir}" $
     }
@@ -162,6 +160,9 @@ fun temp_dirs_cleanup_handler(): Text {
 }
 
 /// Create a temporary directory and return the path.
+/// Auto deletion runs on shell exit and cannot run after SIGKILL.
+/// Keep shared lock files outside force-deleted directories, since recursive
+/// deletion removes every entry, including files created by another process.
 /// Please note this does not respect _CS_DARWIN_USER_TEMP_DIR environment variable.
 ///
 /// ### Usage
@@ -199,7 +200,9 @@ pub fun temp_dir_create(
         } else {
             temp_dirs_delete += [filename]
         }
-        $ trap "{handler}" EXIT && __amber_cleanup_trap_installed=1 $ failed {
+        // A later lock in the same shell reinstalls this handler at script scope.
+        trust $ __amber_cleanup_dirs() \{ {nameof(temp_dirs_cleanup)}; } $
+        $ trap "{handler}" EXIT && __amber_temp_scope="{temp_dirs_subshell}" $ failed {
             echo("Setting auto deletion fails. You must delete temporary dir {filename}.")
         }
     }
