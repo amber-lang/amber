@@ -198,7 +198,7 @@ variable_index = '[', expression, ']' ;
 variable_init_mut = { attribute }, [ VISIBILITY ], KEYWORD_LET, identifier, '=', expression ;
 variable_init_const = { attribute }, [ VISIBILITY ], KEYWORD_CONST, identifier, '=', expression ;
 variable_get = identifier ;
-variable_set = identifier, [ variable_index ], '=', expression ;
+variable_set = identifier, { variable_index }, '=', expression ;
 
 (* Function *)
 function_call = command_modifier, identifier, '(', [ expression, { ',', expression } ], ')' ;

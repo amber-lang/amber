@@ -3,7 +3,7 @@ use crate::modules::prelude::*;
 use crate::modules::typecheck::TypeCheckModule;
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::{validate_index_accessor, variable_name_extensions};
-use crate::translate::fragments::var_stmt::VarStmtFragment;
+use crate::translate::fragments::var_expr::VarIndexValue;
 use crate::translate::module::TranslateModule;
 use crate::utils::{ParserMetadata, TranslateMetadata};
 use heraclitus_compiler::prelude::*;
@@ -134,22 +134,24 @@ impl TypeCheckModule for Access {
 impl TranslateModule for Access {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let left_frag = self.left.translate(meta);
-        match left_frag {
-            FragmentKind::VarExpr(mut var) => {
-                var.kind = self.get_type();
-                var.with_index_by_expr(meta, *self.index.clone()).to_frag()
-            }
-            _ => {
+        let mut var = match left_frag {
+            FragmentKind::VarExpr(var) if var.index.is_none() => var,
+            // A slice must be materialized before applying another subscript.
+            value => {
                 let id = meta.gen_value_id();
-                let name = format!("access_{id}");
-                let stmt = VarStmtFragment::new(&name, self.left.get_type(), left_frag)
-                    .with_ephemeral(true);
-                meta.stmt_queue.push_back(stmt.clone().to_frag());
-                let mut var = VarExprFragment::from_stmt(&stmt);
-                var.kind = self.get_type();
-                var.with_index_by_expr(meta, *self.index.clone()).to_frag()
+                let stmt =
+                    VarStmtFragment::new("access", self.left.get_type(), value).with_global_id(id);
+                meta.push_ephemeral_variable(stmt)
             }
+        };
+        let kind = self.get_type();
+        var = var.with_index_by_expr(meta, *self.index.clone());
+        if matches!(var.index.as_deref(), Some(VarIndexValue::Index(_))) && kind.is_array() {
+            var.kind = Type::Text;
+            return crate::translate::array::unpack(meta, var.to_frag(), &kind);
         }
+        var.kind = kind;
+        var.to_frag()
     }
 }
 

@@ -1,6 +1,6 @@
-use crate::modules::skip_comments_and_newlines;
 use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
+use crate::modules::skip_comments_and_newlines;
 use crate::modules::types::{try_parse_type, Type, Typed};
 use heraclitus_compiler::prelude::*;
 
@@ -33,114 +33,76 @@ impl SyntaxModule<ParserMetadata> for Array {
             self.kind = Type::Array(Box::new(Type::Generic));
             return Ok(());
         }
-        // Try to parse array type
+        // A type must fill the entire literal. In particular, [[], [1]]
+        // starts with an empty value, and [[]] contains one empty row.
+        let start = meta.get_index();
         match try_parse_type(meta) {
-            Ok(kind) => {
-                if matches!(kind, Type::Array(_)) {
-                    return error!(
-                        meta,
-                        tok, "Arrays cannot be nested due to the Bash limitations"
-                    );
-                }
-                if matches!(kind, Type::Union(_)) {
-                    return error!(meta, tok, "Arrays don't support mixed type values");
-                }
-                self.kind = Type::Array(Box::new(kind));
-                token(meta, "]")?;
+            Ok(Type::Union(_)) => {
+                return error!(meta, tok, "Arrays don't support mixed type values")
+            }
+            Ok(kind) if !kind.has_generic() && token(meta, "]").is_ok() => {
+                self.kind = Type::array_of(kind);
+                return Ok(());
             }
             Err(Failure::Loud(err)) => return Err(Failure::Loud(err)),
-            // Parse the array values
-            Err(Failure::Quiet(_)) => {
-                loop {
-                    // Skip comments and newlines
-                    if skip_comments_and_newlines(meta) {
-                        continue;
-                    }
-                    if token(meta, "]").is_ok() {
-                        break;
-                    }
-                    // Parse array value
-                    let mut value = Expr::new();
-                    syntax(meta, &mut value)?;
-                    let tok = meta.get_current_token();
-                    if token(meta, "]").is_ok() {
-                        self.exprs.push(value);
-                        break;
-                    }
-                    if token(meta, ",").is_ok() {
-                        self.exprs.push(value);
-                        continue;
-                    }
-                    return error!(meta, tok, "Expected ',' or ']' after array value");
-                }
+            _ => meta.set_index(start),
+        }
+        loop {
+            // Skip comments and newlines
+            if skip_comments_and_newlines(meta) {
+                continue;
             }
-        };
+            if token(meta, "]").is_ok() {
+                break;
+            }
+            // Parse array value
+            let mut value = Expr::new();
+            syntax(meta, &mut value)?;
+            let tok = meta.get_current_token();
+            if token(meta, "]").is_ok() {
+                self.exprs.push(value);
+                break;
+            }
+            if token(meta, ",").is_ok() {
+                self.exprs.push(value);
+                continue;
+            }
+            return error!(meta, tok, "Expected ',' or ']' after array value");
+        }
+        if self.exprs.is_empty() {
+            self.kind = Type::array_of(Type::Generic);
+        }
         Ok(())
     }
 }
 
 impl TypeCheckModule for Array {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        // First type-check all the expressions
-        for expr in &mut self.exprs {
+        let Some((first, rest)) = self.exprs.split_first_mut() else {
+            // Empty arrays keep their explicit or generic type.
+            return Ok(());
+        };
+        first.typecheck(meta)?;
+        let mut element_type = first.get_type();
+        for expr in rest {
             expr.typecheck(meta)?;
-            // Handle nested arrays
-            if expr.get_type().is_array() {
-                let pos = expr.get_position();
+            let expr_type = expr.get_type();
+            if expr_type == element_type {
+                continue;
+            }
+            if let Some(inferred) = element_type.infer_array_type(&expr_type) {
+                element_type = inferred;
+            } else {
                 return error_pos!(
                     meta,
-                    pos,
-                    "Arrays cannot be nested due to the Bash limitations"
+                    expr.get_position(),
+                    format!(
+                        "Array elements must have the same type. Expected '{element_type}', found '{expr_type}'"
+                    )
                 );
             }
         }
-
-        // Then determine the array type
-        if self.exprs.is_empty() {
-            // Empty array keeps its existing type (from explicit type annotation or default)
-            return Ok(());
-        }
-
-        match self.kind {
-            Type::Generic => {
-                // Infer type from first element
-                self.kind = Type::Array(Box::new(self.exprs[0].get_type()));
-            }
-            Type::Array(ref expected_type) => {
-                // Type already specified, validate all elements match
-                for expr in &self.exprs {
-                    let expr_type = expr.get_type();
-                    if expr_type != **expected_type {
-                        let pos = expr.get_position();
-                        return error_pos!(
-                            meta,
-                            pos,
-                            format!("Expected array value of type '{expected_type}'")
-                        );
-                    }
-                }
-            }
-            _ => unimplemented!("Unexpected array type state {0}.", self.kind),
-        }
-
-        // Validate all elements have the same type
-        if let Type::Array(ref element_type) = self.kind {
-            for expr in &self.exprs[1..] {
-                let expr_type = expr.get_type();
-                if expr_type != **element_type {
-                    let pos = expr.get_position();
-                    return error_pos!(
-                        meta,
-                        pos,
-                        format!(
-                            "Array elements must have the same type. Expected '{}', found '{}'",
-                            element_type, expr_type
-                        )
-                    );
-                }
-            }
-        }
-
+        self.kind = Type::array_of(element_type);
         Ok(())
     }
 }
@@ -151,7 +113,10 @@ impl TranslateModule for Array {
         let args = self
             .exprs
             .iter()
-            .map(|expr| expr.translate_eval(meta, false))
+            .map(|expr| {
+                let value = expr.translate_eval(meta, false);
+                crate::translate::array::pack(meta, value, &expr.kind)
+            })
             .collect::<Vec<FragmentKind>>();
         let args = ListFragment::new(args).with_spaces().to_frag();
         let var_stmt = VarStmtFragment::new("array", self.kind.clone(), args).with_global_id(id);

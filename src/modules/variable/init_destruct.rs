@@ -154,7 +154,10 @@ impl VariableInitDestruct {
         // A failed operation leaves nothing to destructure, so the variables
         // are declared empty and destructured only on success
         let mut statements: Vec<FragmentKind> = (0..self.names.len())
-            .map(|index| self.declare_variable_fragment(meta, index, FragmentKind::Empty))
+            .map(|index| {
+                self.declare_variable_fragment(meta, index, FragmentKind::Empty)
+                    .to_frag()
+            })
             .collect();
         statements.push(FailureHandler::translate_on_success(destructure));
         statements.push(handler.translate_check(meta));
@@ -173,20 +176,25 @@ impl VariableInitDestruct {
                 .with_index_by_value(VarIndexValue::Index(raw_fragment!("{index}")))
                 .with_index_pos(self.position_of(index))
                 .to_frag();
-            statements.push(self.declare_variable_fragment(meta, index, element));
+            let stmt = self.declare_variable_fragment(meta, index, element);
+            statements.push(crate::translate::array::assign_element(meta, stmt));
         }
         BlockFragment::new(statements, false).to_frag()
     }
 
     /// Declares the variable at the given index with a value
-    fn declare_variable_fragment(&self, meta: &TranslateMetadata, index: usize, value: FragmentKind) -> FragmentKind {
+    fn declare_variable_fragment(
+        &self,
+        meta: &TranslateMetadata,
+        index: usize,
+        value: FragmentKind,
+    ) -> VarStmtFragment {
         let Type::Array(inner_type) = self.expr.get_type() else {
             unreachable!("Type of expression must be array in init descruct")
         };
         VarStmtFragment::new(&self.names[index], *inner_type, value)
             .with_global_id(self.global_ids[index])
             .with_local(meta.is_fun_ctx())
-            .to_frag()
     }
 
     /// Position of the variable at the given index, reported when its element is out of bounds

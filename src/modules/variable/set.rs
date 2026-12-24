@@ -2,8 +2,12 @@ use super::{
     handle_index_accessor, handle_variable_reference, prevent_constant_mutation,
     validate_index_accessor, variable_name_extensions,
 };
-use crate::modules::{SymbolName, prelude::*};
 use crate::modules::types::{Type, Typed};
+use crate::modules::{prelude::*, SymbolName};
+use crate::translate::{
+    array,
+    fragments::var_expr::{format_position, VarIndexValue},
+};
 use crate::utils::{ParserMetadata, TranslateMetadata};
 use crate::{modules::expression::expr::Expr, translate::module::TranslateModule};
 use heraclitus_compiler::prelude::*;
@@ -13,7 +17,7 @@ pub struct VariableSet {
     name: SymbolName,
     pub expr: Box<Expr>,
     global_id: Option<usize>,
-    index: Option<Box<Expr>>,
+    indices: Vec<Expr>,
     is_ref: bool,
     var_type: Type,
     tok: Option<Token>,
@@ -27,7 +31,7 @@ impl SyntaxModule<ParserMetadata> for VariableSet {
             name: SymbolName::default(),
             expr: Box::new(Expr::new()),
             global_id: None,
-            index: None,
+            indices: vec![],
             is_ref: false,
             var_type: Type::Null,
             tok: None,
@@ -37,7 +41,9 @@ impl SyntaxModule<ParserMetadata> for VariableSet {
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         self.tok = meta.get_current_token();
         self.name.used = variable(meta, variable_name_extensions())?;
-        self.index = handle_index_accessor(meta, false)?.map(Box::new);
+        while let Some(index) = handle_index_accessor(meta)? {
+            self.indices.push(index);
+        }
 
         token(meta, "=")?;
         syntax(meta, &mut *self.expr)?;
@@ -48,7 +54,7 @@ impl SyntaxModule<ParserMetadata> for VariableSet {
 impl TypeCheckModule for VariableSet {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         self.expr.typecheck(meta)?;
-        if let Some(index) = &mut self.index {
+        for index in &mut self.indices {
             index.typecheck(meta)?;
         }
 
@@ -60,83 +66,115 @@ impl TypeCheckModule for VariableSet {
         prevent_constant_mutation(meta, &self.tok, &self.name.used, variable.is_const)?;
         meta.mark_var_modified(&self.name.used);
 
-        if let Some(ref index_expr) = self.index {
-            if !matches!(variable.kind, Type::Array(_)) {
-                let left_type = variable.kind.clone();
+        let mut target = &mut self.var_type;
+        for index in &self.indices {
+            let Type::Array(inner) = target else {
                 return error!(
                     meta,
                     self.tok.clone(),
-                    format!("Cannot assign a value to an index of a non-array variable of type '{left_type}'")
+                    format!("Cannot assign a value to an index of a non-array variable of type '{target}'")
                 );
-            }
-
-            // Validate the index type (must be integer, not range, for assignment)
+            };
             validate_index_accessor(
                 meta,
-                index_expr,
+                index,
                 false,
                 PositionInfo::from_token(meta, self.tok.clone()),
             )?;
+            target = inner;
         }
 
         let expr_type = self.expr.get_type();
-
-        if self.index.is_some() {
-            if let Type::Array(kind) = &self.var_type {
-                // Handle type inference
-                if **kind == Type::Generic {
-                    let new_type = Type::array_of(expr_type.clone());
-                    meta.update_var_type(&self.name.used, new_type.clone());
-                    self.var_type = new_type;
-                    return Ok(());
-                }
-
-                if !expr_type.is_allowed_in(kind) {
-                    let tok = self.expr.get_position();
-                    return error_pos!(
-                        meta,
-                        tok,
-                        format!(
-                            "Cannot assign value of type '{expr_type}' to an array of '{kind}'"
-                        )
-                    );
-                }
-            }
-        } else {
-            // Check for type inference
-            if let (Type::Array(inner_var), Type::Array(inner_right)) = (&self.var_type, &expr_type)
-            {
-                if **inner_var == Type::Generic && **inner_right != Type::Generic {
-                    meta.update_var_type(&self.name.used, expr_type.clone());
-                    self.var_type = expr_type;
-                    return Ok(());
-                }
-            }
-
-            if !expr_type.is_allowed_in(&self.var_type) {
-                let tok = self.expr.get_position();
-                return error_pos!(
-                    meta,
-                    tok,
-                    format!(
-                        "Cannot assign value of type '{expr_type}' to a variable of type '{}'",
-                        self.var_type
-                    )
-                );
-            }
+        if !expr_type.is_allowed_in(target) {
+            let destination = if self.indices.is_empty() {
+                format!("a variable of type '{target}'")
+            } else {
+                format!("an array of '{target}'")
+            };
+            return error_pos!(
+                meta,
+                self.expr.get_position(),
+                format!("Cannot assign value of type '{expr_type}' to {destination}")
+            );
         }
-
+        if target.has_generic() && expr_type.is_subset_of(target) {
+            *target = expr_type;
+            meta.update_var_type(&self.name.used, self.var_type.clone());
+        }
         Ok(())
     }
 }
 
 impl TranslateModule for VariableSet {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        let index = self.index.as_ref().map(|v| v.translate(meta));
-        let expr = self.expr.translate(meta);
-        VarStmtFragment::new(&self.name.declared, self.expr.get_type(), expr)
+        let mut target = VarExprFragment::new(&self.name.declared, self.var_type.clone())
             .with_global_id(self.global_id)
-            .with_ref(self.is_ref)
+            .with_ref(self.is_ref);
+        let Some((last, indices)) = self.indices.split_last() else {
+            return VarStmtFragment::new(
+                &target.name,
+                self.expr.get_type(),
+                self.expr.translate(meta),
+            )
+            .with_global_id(target.global_id)
+            .with_ref(target.is_ref)
+            .to_frag();
+        };
+
+        // Read each parent once. Retain the subscript for writing the
+        // modified child back, even when evaluating the RHS changes it.
+        let mut parents = Vec::new();
+        for index in indices {
+            let value = index.translate(meta);
+            let key = VarStmtFragment::new("AMBER_INDEX", Type::Int, value)
+                .with_global_id(meta.gen_value_id());
+            let key = meta.push_ephemeral_variable(key).to_frag();
+            let Type::Array(kind) = &target.kind else {
+                unreachable!()
+            };
+            let mut item = target
+                .clone()
+                .with_index_by_value(VarIndexValue::Index(key.clone()))
+                .with_index_pos(format_position(index.position.as_ref()));
+            item.kind = Type::Text;
+            let FragmentKind::VarExpr(child) = array::unpack(meta, item.to_frag(), kind) else {
+                unreachable!()
+            };
+            parents.push((target, key));
+            target = child;
+        }
+
+        let index = last.translate(meta);
+        let value = self.expr.translate(meta);
+        let value = array::pack(meta, value, &self.expr.kind);
+        let mut write = Self::write_element(&target, index, value);
+        if parents.is_empty() {
+            return write;
+        }
+
+        // Keep the writes together so a failed RHS skips the entire update.
+        let (steps, ()) = meta.capture_stmt_queue(|meta| {
+            while let Some((parent, key)) = parents.pop() {
+                meta.stmt_queue.push_back(write);
+                let value = array::pack(meta, target.clone().to_frag(), &target.kind);
+                write = Self::write_element(&parent, key, value);
+                target = parent;
+            }
+            meta.stmt_queue.push_back(write);
+        });
+        BlockFragment::new(steps, false).to_frag()
+    }
+}
+
+impl VariableSet {
+    fn write_element(
+        target: &VarExprFragment,
+        index: FragmentKind,
+        value: FragmentKind,
+    ) -> FragmentKind {
+        VarStmtFragment::new(&target.name, Type::Text, value)
+            .with_global_id(target.global_id)
+            .with_ref(target.is_ref)
             .with_index(index)
             .to_frag()
     }

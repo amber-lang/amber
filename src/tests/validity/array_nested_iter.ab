@@ -1,0 +1,25 @@
+// Output
+// 0:2
+// 1:0
+// 2:1
+// A
+// B
+// C
+// 0:A B
+// 2:C
+
+const rows = [["A", "B"], [], ["C"]]
+for i, row in rows {
+    echo("{i}:{len(row)}")
+}
+for row in rows {
+    for cell in row {
+        echo(cell)
+    }
+}
+for i, row in rows + [[]] {
+    if not row {
+        continue
+    }
+    echo("{i}:{row}")
+}

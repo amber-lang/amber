@@ -56,12 +56,10 @@ impl TypeCheckModule for ShorthandAdd {
         self.is_ref = variable.is_ref;
 
         let right_type = self.expr.get_type();
-        if let (Type::Array(inner_left), Type::Array(inner_right)) = (&self.kind, &right_type) {
-            if *inner_left.as_ref() == Type::Generic && *inner_right.as_ref() != Type::Generic {
-                meta.update_var_type(&self.name.used, right_type.clone());
-                self.kind = right_type;
-                return Ok(());
-            }
+        if self.kind.is_array() && self.kind.has_generic() && right_type.is_subset_of(&self.kind) {
+            meta.update_var_type(&self.name.used, right_type.clone());
+            self.kind = right_type;
+            return Ok(());
         }
 
         shorthand_typecheck_allowed_types(
