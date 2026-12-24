@@ -1,7 +1,7 @@
 use crate::modules::expression::expr::{Expr, ExprType};
 use crate::modules::function::core::monomorphize::{Monomorphizer, Persistence, ResolvedCall};
 use crate::modules::function::core::signature::{FunctionParam, FunctionSignature, VariantArg};
-use crate::modules::types::{Type, Typed};
+use crate::modules::types::Typed;
 use ordinal::ToOrdinal as _;
 use crate::utils::ParserMetadata;
 use heraclitus_compiler::prelude::*;
@@ -60,21 +60,28 @@ pub fn resolve_arguments(
 ) -> Result<Vec<VariantArg>, Failure> {
     let mut resolved = Vec::with_capacity(args.len());
     for (index, expr) in args.iter_mut().enumerate() {
-        let Some(param) = fun.params.get(index).filter(|param| param.is_ref) else {
+        let Some(param) = fun.params.get(index) else {
             resolved.push(VariantArg::by_type(expr.get_type()));
             continue;
         };
+        // Empty rows acquire the declared type even when nested several levels deep.
+        let infer = expr.kind.has_generic()
+            && param.kind.is_array()
+            && param.kind.is_subset_of(&expr.kind);
+        if infer {
+            expr.kind = param.kind.clone();
+        }
+        if !param.is_ref {
+            resolved.push(VariantArg::by_type(expr.get_type()));
+            continue;
+        }
         let Some(ExprType::VariableGet(var)) = &expr.value else {
             let message = ref_argument_is_not_a_variable(fun, index, param);
             return error!(meta, tok, message);
         };
 
-        // Infer the element type of an empty array from the reference parameter.
-        if let (Type::Array(inner), Type::Array(expected)) = (&expr.kind, &param.kind) {
-            if **inner == Type::Generic && **expected != Type::Generic {
-                meta.update_var_type(&var.name.used, param.kind.clone());
-                expr.kind = param.kind.clone();
-            }
+        if infer {
+            meta.update_var_type(&var.name.used, param.kind.clone());
         }
         if !var.is_const {
             meta.mark_var_modified(&var.name.used);

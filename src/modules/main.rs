@@ -95,8 +95,8 @@ impl TranslateModule for Main {
             let quote = meta.gen_quote();
             let dollar = meta.gen_dollar();
             let global_id = meta.gen_value_id();
-            let args = self.args.clone().map_or_else(
-                || FragmentKind::Empty,
+            let args = self.args.clone().map_or(
+                FragmentKind::Empty,
                 |name| {
                     let id = self.args_global_id.unwrap_or(global_id);
                     // The trailing read keeps ShellCheck from flagging the

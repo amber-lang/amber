@@ -59,37 +59,27 @@ pub trait BinOp: SyntaxModule<ParserMetadata> + TypeCheckModule {
         left: &mut Expr,
         right: &mut Expr,
     ) -> Result<Type, Failure> {
-        match (left.get_type(), right.get_type()) {
-            (Type::Int, Type::Num) | (Type::Num, Type::Int) => Ok(Type::Num),
-            // Array type inference
-            (Type::Array(left_inner), Type::Array(right_inner))
-                if *left_inner == Type::Generic || *right_inner == Type::Generic =>
-            {
-                if *left_inner == Type::Generic && *right_inner != Type::Generic {
-                    if let Some(ExprType::VariableGet(var)) = &left.value {
-                        meta.update_var_type(&var.name.used, Type::Array(right_inner.clone()));
+        if left.kind == right.kind {
+            return Ok(left.get_type());
+        }
+        if let Some(inferred) = left.kind.infer_array_type(&right.kind) {
+            for operand in [&mut *left, &mut *right] {
+                if operand.kind != inferred {
+                    if let Some(ExprType::VariableGet(var)) = &operand.value {
+                        meta.update_var_type(&var.name.used, inferred.clone());
                     }
-                    left.kind = Type::Array(right_inner.clone());
-                    Ok(Type::Array(right_inner))
-                } else if *left_inner != Type::Generic && *right_inner == Type::Generic {
-                    if let Some(ExprType::VariableGet(var)) = &right.value {
-                        meta.update_var_type(&var.name.used, Type::Array(left_inner.clone()));
-                    }
-                    right.kind = Type::Array(left_inner.clone());
-                    Ok(Type::Array(left_inner))
-                } else {
-                    Ok(Type::Array(Box::new(Type::Generic)))
+                    operand.kind = inferred.clone();
                 }
             }
+            return Ok(inferred);
+        }
+        match (&left.kind, &right.kind) {
+            (Type::Int, Type::Num) | (Type::Num, Type::Int) => Ok(Type::Num),
             (left_type, right_type) => {
-                if left_type != right_type {
-                    let pos = get_binop_position_info(meta, left, right);
-                    let message = Message::new_err_at_position(meta, pos)
-                        .message(format!("Expected both operands to be of the same type, but got '{left_type}' and '{right_type}'."));
-                    Err(Failure::Loud(message))
-                } else {
-                    Ok(left_type)
-                }
+                let pos = get_binop_position_info(meta, left, right);
+                let message = Message::new_err_at_position(meta, pos)
+                    .message(format!("Expected both operands to be of the same type, but got '{left_type}' and '{right_type}'."));
+                Err(Failure::Loud(message))
             }
         }
     }

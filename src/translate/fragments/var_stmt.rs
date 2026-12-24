@@ -133,7 +133,14 @@ impl VarStmtFragment {
 
         let operator = self.operator;
         let is_append = operator == "+=";
-        let suffix = if self.kind.is_array() && !self.is_array_ref {
+        // An inferred [] may already be a Bash indexed variable. Its scalar
+        // slot is index zero. Make that explicit when rebinding a nested array.
+        let suffix = if self.kind.is_array() && self.kind.is_handle()
+            && matches!(meta.target.shell, ShellType::BashModern | ShellType::BashLegacy)
+            && !self.is_local && !self.is_ref && index.is_empty()
+        {
+            format!("[0]{operator}{value}")
+        } else if self.kind.is_native_array() && !self.is_array_ref {
             format!("{index}{operator}({value})")
         } else {
             format!("{index}{operator}{value}")
@@ -178,18 +185,18 @@ impl VarStmtFragment {
                     // In ksh93, `arr=()` becomes a literal `()` value, and `typeset -a arr`
                     // does not clear an existing value. `typeset -a arr=()` is required to
                     // create a real empty array while preserving overwrite semantics.
-                    if self.kind.is_array() && value.is_empty() {
+                    if self.kind.is_native_array() && value.is_empty() {
                         format!("typeset -a {assignment}")
                     } else if self.is_ref {
                         format!("typeset -n {assignment}")
-                    } else if self.kind.is_array() {
+                    } else if self.kind.is_native_array() {
                         // ksh function-local arrays are required for recursive array operations to keep
                         // each frame isolated once the argument has been rebound through a nameref.
                         format!("typeset {assignment}")
                     } else {
                         format!("typeset {assignment}")
                     }
-                } else if self.kind.is_array() && value.is_empty() {
+                } else if self.kind.is_native_array() && value.is_empty() {
                     // typeset inside a function would shadow a global array.
                     // set -A clears the existing binding, but leaves it untyped,
                     // so a subsequent +=() would create a compound value.
@@ -232,7 +239,7 @@ impl FragmentRenderable for VarStmtFragment {
                 }
             }
             ShellType::Ksh => {
-                if self.kind.is_array() && !self.is_declared {
+                if self.kind.is_native_array() && !self.is_declared {
                     let stmt =
                         eval_context!(meta, self.is_ref, { self.render_variable_statement(meta) });
                     format!("eval \"{stmt}\"")

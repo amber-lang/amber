@@ -78,6 +78,10 @@ impl TranslateModule for Add {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let left = self.left.translate(meta);
         let right = self.right.translate(meta);
+        if self.kind.is_handle() {
+            crate::translate::array::call(meta, "array_concat", vec![left, right, fragments!("copy")]);
+            return crate::translate::array::capture(meta, "AMBER_ID", self.kind.clone());
+        }
         match self.kind {
             Type::Array(_) => {
                 let id = meta.gen_value_id();

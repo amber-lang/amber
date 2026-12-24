@@ -48,6 +48,9 @@ impl TypeCheckModule for Return {
         let expr_type = &self.expr.get_type();
         match ret_type {
             Some(ret_type) => {
+                if ret_type.is_handle() && expr_type.is_native_array() && expr_type.has_generic() {
+                    self.expr.kind = ret_type.clone();
+                }
                 if !expr_type.is_allowed_in(ret_type) {
                     let tok = meta.get_current_token();
                     return error!(meta, tok => {
@@ -78,6 +81,7 @@ impl Return {
             .expect("Function name and return type not set");
         let fun_name = return_variable_name(&fun.name, fun.declaration_id, fun.variant_id);
         let mut result = self.expr.translate(meta);
+        crate::translate::array::share(meta, &self.expr, &result);
         if let Some(handler) = handler {
             // The handler may call this function and overwrite the return
             // binding, so the value waits in a local until the handler is done

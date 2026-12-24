@@ -1,0 +1,19 @@
+// Output
+// [1 2 3] [3 2 1]
+// 1 2 3
+// [1 2 3] [3 2 1]
+// [9 2 3] [5]
+// 1
+
+let a = [1, 2, 3]
+const b = [3, 2, 1]
+const rows = [a, b]
+echo(rows)
+a[0] = 8
+echo(rows[0])
+let copy = rows
+copy[0][0] = 9
+copy[1] = [5]
+echo(rows)
+echo("{copy}")
+echo(rows == [[1, 2, 3], [3, 2, 1]])

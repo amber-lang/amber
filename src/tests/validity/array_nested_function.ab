@@ -1,0 +1,39 @@
+// Output
+// 0
+// [3 4] [1 2]
+// [1 2] [3 4]
+// 3 4
+// 9 2
+// 2
+// 9
+
+fun swap(rows: [[Int]]): [[Int]] {
+    const [first, second] = rows
+    return [second, first]
+}
+
+fun update(ref rows: [[Int]], i: Int): Null {
+    rows[i][0] = 9
+    rows[1] = rows[0]
+}
+
+fun count(row: [Int]): Int {
+    return len(row)
+}
+
+let rows = [[Int]]
+echo(len(rows))
+rows += [[1, 2], [3, 4]]
+echo(swap(rows))
+echo(rows)
+let a = []
+let b = [Int]
+[a, b] = swap(rows)
+echo(a)
+update(rows, 0)
+echo(rows[1])
+echo(count(rows[0]))
+let empty = [[]]
+empty += [[1]]
+update(empty, 0)
+echo(empty[0][0])

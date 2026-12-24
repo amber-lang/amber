@@ -3,7 +3,7 @@ use crate::modules::prelude::*;
 use crate::modules::typecheck::TypeCheckModule;
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::{validate_index_accessor, variable_name_extensions};
-use crate::translate::fragments::var_stmt::VarStmtFragment;
+use crate::translate::array;
 use crate::translate::module::TranslateModule;
 use crate::utils::{ParserMetadata, TranslateMetadata};
 use heraclitus_compiler::prelude::*;
@@ -42,6 +42,36 @@ impl Default for Access {
 impl Access {
     pub fn new() -> Self {
         Access::default()
+    }
+
+    /// Return the stored word, including for a flat row inside a collection.
+    pub fn read_stored(&self, meta: &mut TranslateMetadata) -> Option<FragmentKind> {
+        let index = self.index.as_ref().as_ref()?;
+        let root = array::handle(meta, &self.left)?;
+        let kind = self.get_type();
+        if let Some(ExprType::Range(range)) = &index.value {
+            let (start, len) = range.get_array_index(meta);
+            let mode = if kind.is_handle() { "share" } else { "read" };
+            array::call(
+                meta,
+                "array_slice",
+                vec![root, start, len, RawFragment::new(mode).to_frag()],
+            );
+            let stored = if kind.is_native_array() {
+                Type::Int
+            } else {
+                kind
+            };
+            return Some(array::capture(meta, "AMBER_ID", stored));
+        }
+        let key = index.translate_eval(meta, false);
+        array::call(meta, "array_get", vec![root, key, array::location(index)]);
+        let stored = if kind.is_native_array() {
+            Type::Int
+        } else {
+            kind
+        };
+        Some(array::capture(meta, "AMBER_VALUE", stored))
     }
 
     pub fn set_left(&mut self, left: Expr) {
@@ -133,23 +163,24 @@ impl TypeCheckModule for Access {
 
 impl TranslateModule for Access {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        let left_frag = self.left.translate(meta);
-        match left_frag {
-            FragmentKind::VarExpr(mut var) => {
-                var.kind = self.get_type();
-                var.with_index_by_expr(meta, *self.index.clone()).to_frag()
-            }
-            _ => {
-                let id = meta.gen_value_id();
-                let name = format!("access_{id}");
-                let stmt = VarStmtFragment::new(&name, self.left.get_type(), left_frag)
-                    .with_ephemeral(true);
-                meta.stmt_queue.push_back(stmt.clone().to_frag());
-                let mut var = VarExprFragment::from_stmt(&stmt);
-                var.kind = self.get_type();
-                var.with_index_by_expr(meta, *self.index.clone()).to_frag()
-            }
+        if let Some(value) = self.read_stored(meta) {
+            return array::materialize(meta, value, &self.get_type());
         }
+        let left_frag = self.left.translate(meta);
+        let mut var = match left_frag {
+            FragmentKind::VarExpr(var) if var.index.is_none() => var,
+            // A slice must be materialized before applying another subscript.
+            value => {
+                let id = meta.gen_value_id();
+                let stmt =
+                    VarStmtFragment::new("access", self.left.get_type(), value).with_global_id(id);
+                meta.push_ephemeral_variable(stmt)
+            }
+        };
+        let kind = self.get_type();
+        var = var.with_index_by_expr(meta, *self.index.clone());
+        var.kind = kind;
+        var.to_frag()
     }
 }
 

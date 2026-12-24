@@ -113,6 +113,7 @@ impl TypeCheckModule for VariableInit {
 impl TranslateModule for VariableInit {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let expr = self.expr.translate(meta);
+        crate::translate::array::share(meta, &self.expr, &expr);
         VarStmtFragment::new(&self.name, self.expr.get_type(), expr)
             .with_global_id(self.global_id)
             .with_local(meta.is_fun_ctx())

@@ -2,8 +2,9 @@ use super::{
     handle_index_accessor, handle_variable_reference, prevent_constant_mutation,
     validate_index_accessor, variable_name_extensions,
 };
-use crate::modules::{SymbolName, prelude::*};
 use crate::modules::types::{Type, Typed};
+use crate::modules::{prelude::*, SymbolName};
+use crate::translate::array;
 use crate::utils::{ParserMetadata, TranslateMetadata};
 use crate::{modules::expression::expr::Expr, translate::module::TranslateModule};
 use heraclitus_compiler::prelude::*;
@@ -13,7 +14,7 @@ pub struct VariableSet {
     name: SymbolName,
     pub expr: Box<Expr>,
     global_id: Option<usize>,
-    index: Option<Box<Expr>>,
+    indices: Vec<Expr>,
     is_ref: bool,
     var_type: Type,
     tok: Option<Token>,
@@ -27,7 +28,7 @@ impl SyntaxModule<ParserMetadata> for VariableSet {
             name: SymbolName::default(),
             expr: Box::new(Expr::new()),
             global_id: None,
-            index: None,
+            indices: vec![],
             is_ref: false,
             var_type: Type::Null,
             tok: None,
@@ -37,7 +38,9 @@ impl SyntaxModule<ParserMetadata> for VariableSet {
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         self.tok = meta.get_current_token();
         self.name.used = variable(meta, variable_name_extensions())?;
-        self.index = handle_index_accessor(meta, false)?.map(Box::new);
+        while let Some(index) = handle_index_accessor(meta)? {
+            self.indices.push(index);
+        }
 
         token(meta, "=")?;
         syntax(meta, &mut *self.expr)?;
@@ -48,7 +51,7 @@ impl SyntaxModule<ParserMetadata> for VariableSet {
 impl TypeCheckModule for VariableSet {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         self.expr.typecheck(meta)?;
-        if let Some(index) = &mut self.index {
+        for index in &mut self.indices {
             index.typecheck(meta)?;
         }
 
@@ -60,84 +63,93 @@ impl TypeCheckModule for VariableSet {
         prevent_constant_mutation(meta, &self.tok, &self.name.used, variable.is_const)?;
         meta.mark_var_modified(&self.name.used);
 
-        if let Some(ref index_expr) = self.index {
-            if !matches!(variable.kind, Type::Array(_)) {
-                let left_type = variable.kind.clone();
+        let mut target = &mut self.var_type;
+        for index in &self.indices {
+            let Type::Array(inner) = target else {
                 return error!(
                     meta,
                     self.tok.clone(),
-                    format!("Cannot assign a value to an index of a non-array variable of type '{left_type}'")
+                    format!("Cannot assign a value to an index of a non-array variable of type '{target}'")
                 );
-            }
-
-            // Validate the index type (must be integer, not range, for assignment)
+            };
             validate_index_accessor(
                 meta,
-                index_expr,
+                index,
                 false,
                 PositionInfo::from_token(meta, self.tok.clone()),
             )?;
+            target = inner;
         }
 
         let expr_type = self.expr.get_type();
-
-        if self.index.is_some() {
-            if let Type::Array(kind) = &self.var_type {
-                // Handle type inference
-                if **kind == Type::Generic {
-                    let new_type = Type::array_of(expr_type.clone());
-                    meta.update_var_type(&self.name.used, new_type.clone());
-                    self.var_type = new_type;
-                    return Ok(());
-                }
-
-                if !expr_type.is_allowed_in(kind) {
-                    let tok = self.expr.get_position();
-                    return error_pos!(
-                        meta,
-                        tok,
-                        format!(
-                            "Cannot assign value of type '{expr_type}' to an array of '{kind}'"
-                        )
-                    );
-                }
-            }
-        } else {
-            // Check for type inference
-            if let (Type::Array(inner_var), Type::Array(inner_right)) = (&self.var_type, &expr_type)
-            {
-                if **inner_var == Type::Generic && **inner_right != Type::Generic {
-                    meta.update_var_type(&self.name.used, expr_type.clone());
-                    self.var_type = expr_type;
-                    return Ok(());
-                }
-            }
-
-            if !expr_type.is_allowed_in(&self.var_type) {
-                let tok = self.expr.get_position();
-                return error_pos!(
-                    meta,
-                    tok,
-                    format!(
-                        "Cannot assign value of type '{expr_type}' to a variable of type '{}'",
-                        self.var_type
-                    )
-                );
-            }
+        if !expr_type.is_allowed_in(target) {
+            let destination = if self.indices.is_empty() {
+                format!("a variable of type '{target}'")
+            } else {
+                format!("an array of '{target}'")
+            };
+            return error_pos!(
+                meta,
+                self.expr.get_position(),
+                format!("Cannot assign value of type '{expr_type}' to {destination}")
+            );
         }
-
+        if target.is_handle() && expr_type.is_native_array() {
+            self.expr.kind = target.clone();
+        }
+        if target.has_generic() && expr_type.is_subset_of(target) {
+            *target = expr_type;
+            meta.update_var_type(&self.name.used, self.var_type.clone());
+        }
         Ok(())
     }
 }
 
 impl TranslateModule for VariableSet {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        let index = self.index.as_ref().map(|v| v.translate(meta));
-        let expr = self.expr.translate(meta);
-        VarStmtFragment::new(&self.name.declared, self.expr.get_type(), expr)
+        let target = VarExprFragment::new(&self.name.declared, self.var_type.clone())
             .with_global_id(self.global_id)
-            .with_ref(self.is_ref)
-            .with_index(index)
+            .with_ref(self.is_ref);
+        let value = if self.indices.is_empty() {
+            let value = self.expr.translate(meta);
+            array::share(meta, &self.expr, &value);
+            value
+        } else if self.var_type.is_native_array() {
+            let key = self.indices[0].translate(meta);
+            return VarStmtFragment::new(&target.name, Type::Text, self.expr.translate(meta))
+                .with_global_id(target.global_id)
+                .with_ref(target.is_ref)
+                .with_index(Some(key))
+                .to_frag();
+        } else {
+            let mut path = Vec::new();
+            for index in &self.indices {
+                let value = index.translate_eval(meta, false);
+                let key = VarStmtFragment::new("AMBER_INDEX", index.get_type(), value)
+                    .with_global_id(meta.gen_value_id());
+                path.push(meta.push_ephemeral_variable(key).to_frag());
+                path.push(array::location(index));
+            }
+            let value = array::element(meta, &self.expr);
+            let mut args = vec![
+                array::shape(&self.var_type),
+                target.clone().to_frag(),
+                value,
+            ];
+            args.extend(path);
+            let (mut steps, ()) = meta.capture_stmt_queue(|meta| array::call(meta, "write", args));
+            let result = VarExprFragment::new("AMBER_ID", Type::Int).to_frag();
+            steps.push(
+                VarStmtFragment::new(&target.name, self.var_type.clone(), result)
+                    .with_global_id(target.global_id)
+                    .with_ref(target.is_ref)
+                    .to_frag(),
+            );
+            return BlockFragment::new(steps, false).to_frag();
+        };
+        VarStmtFragment::new(&target.name, self.var_type.clone(), value)
+            .with_global_id(target.global_id)
+            .with_ref(target.is_ref)
             .to_frag()
     }
 }

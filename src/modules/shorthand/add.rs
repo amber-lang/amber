@@ -1,3 +1,4 @@
+use crate::fragments;
 use crate::modules::expression::expr::Expr;
 use crate::modules::{SymbolName, prelude::*};
 use crate::modules::types::{Type, Typed};
@@ -56,14 +57,15 @@ impl TypeCheckModule for ShorthandAdd {
         self.is_ref = variable.is_ref;
 
         let right_type = self.expr.get_type();
-        if let (Type::Array(inner_left), Type::Array(inner_right)) = (&self.kind, &right_type) {
-            if *inner_left.as_ref() == Type::Generic && *inner_right.as_ref() != Type::Generic {
-                meta.update_var_type(&self.name.used, right_type.clone());
-                self.kind = right_type;
-                return Ok(());
-            }
+        if self.kind.is_array() && self.kind.has_generic() && right_type.is_subset_of(&self.kind) {
+            meta.update_var_type(&self.name.used, right_type.clone());
+            self.kind = right_type;
+            return Ok(());
         }
 
+        if self.kind.is_handle() && right_type.is_native_array() && right_type.has_generic() {
+            self.expr.kind = self.kind.clone();
+        }
         shorthand_typecheck_allowed_types(
             meta,
             "add",
@@ -85,6 +87,15 @@ impl TranslateModule for ShorthandAdd {
         let var = VarExprFragment::new(&self.name.declared, self.kind.clone())
             .with_global_id(self.global_id)
             .with_ref(self.is_ref);
+        if self.kind.is_handle() {
+            let right = self.expr.translate_eval(meta, false);
+            crate::translate::array::call(meta, "array_concat", vec![var.to_frag(), right, fragments!("append")]);
+            let result = VarExprFragment::new("AMBER_ID", Type::Int).to_frag();
+            return VarStmtFragment::new(&self.name.declared, self.kind.clone(), result)
+                .with_global_id(self.global_id)
+                .with_ref(self.is_ref)
+                .to_frag();
+        }
         match self.kind {
             Type::Text | Type::Array(_) => {
                 let expr = self.expr.translate_eval(meta, self.is_ref);

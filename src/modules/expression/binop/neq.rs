@@ -101,6 +101,9 @@ impl TranslateModule for Neq {
             return RawFragment::from((if constant_value { "1" } else { "0" }).to_string()).to_frag();
         }
 
+        if self.left.kind.is_handle() {
+            return crate::translate::array::compare(meta, &self.left, &self.right, true);
+        }
         let left = self.left.translate(meta).with_quotes(false);
         let right = self.right.translate(meta).with_quotes(false);
         match (self.left.get_type(), self.right.get_type()) {
@@ -108,7 +111,7 @@ impl TranslateModule for Neq {
             (Type::Int, _) | (Type::Bool, _) => ArithmeticFragment::new(left, ArithOp::Neq, right).to_frag(),
             (Type::Array(_), _) => {
                 if let (FragmentKind::VarExpr(left), FragmentKind::VarExpr(right)) = (left, right) {
-                    translate_array_equality(left, right, true)
+                    translate_array_equality(meta, left, right, true)
                 } else {
                     unreachable!(
                         "Arrays are always represented as variable expressions when used as values"

@@ -11,7 +11,7 @@ use super::BoolAnalysis;
 
 #[derive(Debug, Clone)]
 pub struct Parentheses {
-    value: Box<Expr>,
+    pub(crate) value: Box<Expr>,
     kind: Type,
 }
 
