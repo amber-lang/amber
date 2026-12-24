@@ -110,6 +110,7 @@ fun is_mac_os_mktemp(): Bool {
     return false
 }
 
+let temp_dirs_subshell = ""
 let temp_dirs_delete = [Text]
 let temp_dirs_force_delete = [Text]
 
@@ -119,12 +120,49 @@ fun temp_dirs_cleanup(): Null {
     for dir in temp_dirs_force_delete {
         trust $ rm -rf "{dir}" $
     }
+    // Keep locks through recursive deletion, then allow rmdir on a directory
+    // whose only remaining entry was a lock owned by this shell.
+    trust $ if [ "\$\{__amber_lock_scope:-}" = "{temp_dirs_subshell}" ]; then __amber_cleanup_locks; fi $
     for dir in temp_dirs_delete {
         trust $ rmdir "{dir}" $
     }
 }
 
+// ksh runs EXIT in the caller's scope on function return. Emit the next
+// trap until the level repeats, which means the shell itself is exiting.
+fun temp_dirs_on_exit(previous: Text): Null {
+    const level = ""
+    trust $ {nameof(level)}=\$((.sh.level)) $
+    if level == previous {
+        temp_dirs_cleanup()
+    } else {
+        echo("trap \"$({nameof(temp_dirs_on_exit)} {level})\" EXIT")
+    }
+}
+
+fun temp_dirs_cleanup_handler(): Text {
+    const subshell = ""
+    if {
+        shellname() == "ksh": trust $ {nameof(subshell)}=\$((.sh.subshell)) $
+        shellname() == "zsh": trust $ {nameof(subshell)}=\$ZSH_SUBSHELL $
+        else: trust $ {nameof(subshell)}=\$BASH_SUBSHELL $
+    }
+    // Discard the parent's registrations when entering a subshell.
+    if subshell != temp_dirs_subshell {
+        temp_dirs_delete = []
+        temp_dirs_force_delete = []
+        temp_dirs_subshell = subshell
+    }
+    if shellname() == "ksh" {
+        return "trap \"$({nameof(temp_dirs_on_exit)} 0)\" EXIT"
+    }
+    return nameof(temp_dirs_cleanup)
+}
+
 /// Create a temporary directory and return the path.
+/// Auto deletion runs on shell exit and cannot run after SIGKILL.
+/// Keep shared lock files outside force-deleted directories, since recursive
+/// deletion removes every entry, including files created by another process.
 /// Please note this does not respect _CS_DARWIN_USER_TEMP_DIR environment variable.
 ///
 /// ### Usage
@@ -155,13 +193,16 @@ pub fun temp_dir_create(
         echo("Failed to make a temporary directory")
         fail(1)
     }
-    if auto_delete and shellname() != "ksh"  {
+    if auto_delete {
+        const handler = temp_dirs_cleanup_handler()
         if force_delete {
             temp_dirs_force_delete += [filename]
         } else {
             temp_dirs_delete += [filename]
         }
-        $ trap '{nameof(temp_dirs_cleanup)}' EXIT $ failed {
+        // A later lock in the same shell reinstalls this handler at script scope.
+        trust $ __amber_cleanup_dirs() \{ {nameof(temp_dirs_cleanup)}; } $
+        $ trap "{handler}" EXIT && __amber_temp_scope="{temp_dirs_subshell}" $ failed {
             echo("Setting auto deletion fails. You must delete temporary dir {filename}.")
         }
     }
