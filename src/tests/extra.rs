@@ -90,11 +90,18 @@ fn download() {
 fn temp_dir_create_and_lock_cleanup() {
     let lock = "lock(path)?";
     let create = r#"const dir = temp_dir_create("amber-dir-XXXX", true)?"#;
-    for (first, second, exit_code) in [
-        (lock, create, 0),
-        (create, lock, 0),
-        (create, "trust $ trap : EXIT $\n    lock(path)?", 37),
+    for (first, second, exit_code, wrap_cleanup) in [
+        (lock, create, 0, false),
+        (create, lock, 0, false),
+        (create, lock, 0, true),
+        (create, "trust $ trap : EXIT $\n    lock(path)?", 37, false),
     ] {
+        let extra = if wrap_cleanup {
+            r#"trust $ trap 'echo wrapped; __amber_cleanup_dirs' EXIT $
+    lock("{root}/second.lock")?"#
+        } else {
+            ""
+        };
         let code = format!(
             r#"import {{ temp_dir_create, file_exists, dir_exists }} from "std/fs"
 fun child(): Null {{
@@ -105,6 +112,7 @@ main {{
     const path = "{{root}}/test.lock"
     {first}
     {second}
+    {extra}
     trust $ ( : $
     lock("{{root}}/child.lock")?
     trust $ : ) $
@@ -119,7 +127,10 @@ main {{
         );
         let (output, status) = super::eval_amber(&code).unwrap();
         assert_eq!(status.code(), Some(exit_code), "{output}");
-        let paths: Vec<_> = output.lines().collect();
+        let mut paths: Vec<_> = output.lines().collect();
+        if wrap_cleanup {
+            assert_eq!(paths.pop(), Some("wrapped"), "{output}");
+        }
         assert_eq!(paths.len(), 2, "{output}");
         // Run the check in the same environment, including Docker test runs.
         let result = AmberCompiler::find_shell(None)

@@ -116,20 +116,26 @@ impl TranslateModule for Lock {
             ShellType::Zsh => "$ZSH_SUBSHELL",
             ShellType::BashModern | ShellType::BashLegacy => "$BASH_SUBSHELL",
         };
-        let cleanup_array_update = fragments!(
+        // Install EXIT only for the first lock in this shell. A caller may
+        // wrap Amber's cleanup between acquisitions to run its own shutdown work.
+        let register_lock = fragments!(
             raw_fragment!(
-                r#"if [ "${{__amber_lock_scope:-}}" != "{depth}" ]; then __amber_lock_scope={depth}; __amber_cleanup_files=( ""#
+                r#"if [ "${{__amber_lock_scope:-}}" != "{depth}" ]; then
+    __amber_lock_scope={depth}
+    __amber_cleanup_files=( ""#
             ),
             lock_var_frag.clone(),
-            "\" ); else __amber_cleanup_files+=( \"",
+            r#"" )
+    __amber_cleanup_locks() { for f in "${__amber_cleanup_files[@]}"; do rm -f -- "$f"; done; }
+    if [ "${__amber_temp_scope:-}" = "$__amber_lock_scope" ]; then
+        trap __amber_cleanup_dirs EXIT
+    else
+        trap __amber_cleanup_locks EXIT
+    fi
+else
+    __amber_cleanup_files+=( ""#,
             lock_var_frag.clone(),
-            "\" ); fi\n"
-        );
-
-        // The std/fs EXIT handler also calls this function when locks are registered.
-        let cleanup_trap_setup = raw_fragment!(
-            r#"__amber_cleanup_locks() {{ for f in "${{__amber_cleanup_files[@]}}"; do rm -f -- "$f"; done; }}
-if [ "${{__amber_temp_scope:-}}" = "$__amber_lock_scope" ]; then trap __amber_cleanup_dirs EXIT; else trap __amber_cleanup_locks EXIT; fi"#
+            "\" )\nfi"
         );
 
         let blocker = BlockFragment::new(
@@ -142,8 +148,7 @@ if [ "${{__amber_temp_scope:-}}" = "$__amber_lock_scope" ]; then trap __amber_cl
                 BlockFragment::new(
                     vec![
                         fragments!("touch \"", lock_var_frag.clone(), "\""),
-                        cleanup_array_update,
-                        cleanup_trap_setup,
+                        register_lock,
                     ],
                     true,
                 )
