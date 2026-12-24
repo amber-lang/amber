@@ -41,7 +41,11 @@ pub fun math_round(number: Num): Int {
 /// ```
 #[allow_absurd_cast]
 pub fun math_floor(number: Num): Int {
-    return trust $ awk '\{i = int(\$1); printf "%.0f", (i > \$1 ? i - 1 : i) + 0}' <<< "{number}" $ as Int
+    // Keep whole numbers as strings to preserve digits beyond awk's numeric precision.
+    return trust $ awk '
+        /^-?[1-9][0-9]*([.]0+)?\$/ \{ sub(/[.]0+\$/, ""); print \$0; next }
+        \{i = int(\$1); printf "%.0f", (i > \$1 ? i - 1 : i) + 0}
+    ' <<< "{number}" $ as Int
 }
 
 /// Returns the smallest integer greater than or equal to a number
@@ -53,7 +57,11 @@ pub fun math_floor(number: Num): Int {
 /// ```
 #[allow_absurd_cast]
 pub fun math_ceil(number: Num): Int {
-    return trust $ awk '\{i = int(\$1); printf "%.0f", (i < \$1 ? i + 1 : i) + 0}' <<< "{number}" $ as Int
+    // Keep whole numbers as strings to preserve digits beyond awk's numeric precision.
+    return trust $ awk '
+        /^-?[1-9][0-9]*([.]0+)?\$/ \{ sub(/[.]0+\$/, ""); print \$0; next }
+        \{i = int(\$1); printf "%.0f", (i < \$1 ? i + 1 : i) + 0}
+    ' <<< "{number}" $ as Int
 }
 
 /// Returns the absolute value of a number
