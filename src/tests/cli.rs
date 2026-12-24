@@ -509,6 +509,41 @@ fn test_cli_bash_32_nested_ref_runtime() {
         .stdout(predicate::str::contains("John\n1\n2\n3"));
 }
 
+/// Runs amber with a shell that reports the given Bash version and prints the code it is given.
+#[cfg(not(windows))]
+fn code_executed_by_bash(version: &str, args: &[&str]) -> String {
+    let output = Command::new(amber_bin())
+        .env("AMBER_SHELL", "src/tests/utils/fake_bash")
+        .env("FAKE_BASH_VERSION", version)
+        .env_remove("AMBER_TEST_TARGET")
+        .env_remove("AMBER_TEST_STRATEGY")
+        .args(args)
+        .output()
+        .expect("Failed to run amber");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[cfg(not(windows))]
+#[test]
+fn test_cli_execution_targets_the_installed_bash_version() {
+    let file = "src/tests/validity/variable_ref_set_number.ab";
+    let eval_code = "fun set(ref a) { a = 1 }\nlet b = 0\nset(b)";
+    for args in [vec![file], vec!["run", file], vec!["eval", eval_code]] {
+        let code = code_executed_by_bash("3 2", &args);
+        assert!(code.contains("eval ") && !code.contains("local -n"), "{args:?}: {code}");
+        let code = code_executed_by_bash("5 3", &args);
+        assert!(code.contains("local -n"), "{args:?}: {code}");
+    }
+}
+
+#[cfg(not(windows))]
+#[test]
+fn test_cli_execution_keeps_an_explicit_target() {
+    let file = "src/tests/validity/variable_ref_set_number.ab";
+    let code = code_executed_by_bash("3 2", &["run", "--target", "bash-4.3", file]);
+    assert!(code.contains("local -n"), "{code}");
+}
+
 #[test]
 fn test_cli_build_dir_no_output() {
     let tmp_dir = TempDir::new().expect("Failed to create temp dir");

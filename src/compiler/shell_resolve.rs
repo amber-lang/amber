@@ -86,6 +86,34 @@ impl AmberCompiler {
         }
     }
 
+    /// Returns the target for code that is executed right away on this machine.
+    ///
+    /// The shell is asked for its version if the target would be the default Bash one,
+    /// because the Bash that comes with macOS is 3.2.
+    pub fn target_for_execution(target: Option<ShellType>) -> Option<ShellType> {
+        if target.is_some()
+            || env::var_os("AMBER_TEST_TARGET").is_some()
+            || Self::resolve_target_shell(None) != ShellType::BashModern
+        {
+            return target;
+        }
+        let output = Self::find_shell(None)?
+            .args(["-c", r#"echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}""#])
+            .output()
+            .ok()?;
+        Self::is_legacy_bash_version(&String::from_utf8_lossy(&output.stdout))
+            .then_some(ShellType::BashLegacy)
+    }
+
+    /// Checks if a `<major> <minor>` Bash version is older than 4.3.
+    pub(crate) fn is_legacy_bash_version(version: &str) -> bool {
+        let mut parts = version.split_whitespace().map(str::parse::<u32>);
+        match (parts.next(), parts.next()) {
+            (Some(Ok(major)), Some(Ok(minor))) => (major, minor) < (4, 3),
+            _ => false,
+        }
+    }
+
     pub(crate) fn target_from_shell_path(shell: &str) -> Option<ShellType> {
         let shell = shell.to_ascii_lowercase();
         if shell.contains("zsh") {

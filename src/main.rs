@@ -311,7 +311,7 @@ fn handle_eval_with_target(
     command: EvalCommand,
     cli_target: Option<ShellType>,
 ) -> Result<i32, Box<dyn Error>> {
-    let target = resolve_command_target(command.target, cli_target);
+    let target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli_target));
     let options = CompilerOptions::default()
         .with_target(target)
         .with_env_vars();
@@ -484,6 +484,7 @@ fn handle_bad_command_name(
         std::process::exit(1);
     }
 
+    let target = AmberCompiler::target_for_execution(target);
     let options = CompilerOptions::from_args(no_proc, false, false, None)
         .with_target(target)
         .with_env_vars();
@@ -515,7 +516,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let exit_code = match command {
         CommandKind::Eval(command) => handle_eval_with_target(command, cli.target)?,
         CommandKind::Run(command) => {
-            let target = resolve_command_target(command.target, cli.target);
+            let target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli.target));
             let options = CompilerOptions::from_args(&command.no_proc, false, false, None)
                 .with_target(target)
                 .with_env_vars();
@@ -549,7 +550,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             0
         }
         CommandKind::Test(mut command) => {
-            command.target = resolve_command_target(command.target, cli.target);
+            command.target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli.target));
             testing::handle_test(command)?
         }
     };
