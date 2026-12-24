@@ -114,17 +114,16 @@ impl TranslateModule for IterLoop {
                 // Producer writes into the FIFO in the background so that:
                 // - sudo works (process substitution `<(sudo ...)` strips sudo's TTY access)
                 // - the producer's exit status is properly captured via `wait`
-                let producer = if has_sudo {
-                    fragments!(
-                        sudo_prefix,
-                        " cat ",
-                        path,
-                        suppress,
-                        raw_fragment!(" >\"${fifo_var}\" &")
-                    )
-                } else {
-                    fragments!("cat ", path, suppress, raw_fragment!(" >\"${fifo_var}\" &"))
-                };
+                let mut producer = vec![
+                    raw_fragment!("cat"),
+                    path,
+                    suppress,
+                    raw_fragment!(">\"${fifo_var}\" &"),
+                ];
+                if has_sudo {
+                    producer.insert(0, sudo_prefix);
+                }
+                let producer = ListFragment::new(producer).with_spaces().to_frag();
 
                 BlockFragment::new(
                     vec![

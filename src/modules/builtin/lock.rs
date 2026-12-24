@@ -6,6 +6,7 @@ use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
 use crate::raw_fragment;
 use crate::translate::fragments::var_stmt::VarStmtFragment;
+use crate::utils::ShellType;
 use heraclitus_compiler::prelude::*;
 
 #[derive(Debug, Clone, AutoKeyword)]
@@ -109,16 +110,32 @@ impl TranslateModule for Lock {
         let lock_var_expr = meta.push_ephemeral_variable(lock_var_stmt);
         let lock_var_frag = lock_var_expr.with_quotes(false).to_frag();
 
-        let cleanup_array_update = fragments!(
-            "if [ -z \"${__amber_cleanup_files+x}\" ]; then __amber_cleanup_files=( \"",
+        // A subshell inherits variables but not the parent's EXIT trap.
+        let depth = match meta.target.shell {
+            ShellType::Ksh => "$((.sh.subshell))",
+            ShellType::Zsh => "$ZSH_SUBSHELL",
+            ShellType::BashModern | ShellType::BashLegacy => "$BASH_SUBSHELL",
+        };
+        // Install EXIT only for the first lock in this shell. A caller may
+        // wrap Amber's cleanup between acquisitions to run its own shutdown work.
+        let register_lock = fragments!(
+            raw_fragment!(
+                r#"if [ "${{__amber_lock_scope:-}}" != "{depth}" ]; then
+    __amber_lock_scope={depth}
+    __amber_cleanup_files=( ""#
+            ),
             lock_var_frag.clone(),
-            "\" ); else __amber_cleanup_files+=( \"",
+            r#"" )
+    __amber_cleanup_locks() { for f in "${__amber_cleanup_files[@]}"; do rm -f -- "$f"; done; }
+    if [ "${__amber_temp_scope:-}" = "$__amber_lock_scope" ]; then
+        trap __amber_cleanup_dirs EXIT
+    else
+        trap __amber_cleanup_locks EXIT
+    fi
+else
+    __amber_cleanup_files+=( ""#,
             lock_var_frag.clone(),
-            "\" ); fi\n"
-        );
-
-        let cleanup_trap_setup = raw_fragment!(
-            "if [ -z \"${{__amber_cleanup_trap_installed+x}}\" ]; then __amber_cleanup_trap_installed=1; trap 'for f in \"${{__amber_cleanup_files[@]}}\"; do rm -f -- \"$f\"; done' EXIT; fi"
+            "\" )\nfi"
         );
 
         let blocker = BlockFragment::new(
@@ -131,8 +148,7 @@ impl TranslateModule for Lock {
                 BlockFragment::new(
                     vec![
                         fragments!("touch \"", lock_var_frag.clone(), "\""),
-                        cleanup_array_update,
-                        cleanup_trap_setup,
+                        register_lock,
                     ],
                     true,
                 )
