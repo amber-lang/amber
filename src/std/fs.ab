@@ -117,6 +117,11 @@ let temp_dirs_force_delete = [Text]
 /// Remove every directory registered by `temp_dir_create` for auto deletion.
 /// Runs from the EXIT trap, so each directory is removed independently.
 fun temp_dirs_cleanup(): Null {
+    // Release locks first so an otherwise empty directory can be removed.
+    // Only the main shell owns locks. Subshells inherit the lock array.
+    if temp_dirs_subshell == "0" {
+        trust $ if [ -n "\$\{__amber_cleanup_files+x}" ]; then __amber_cleanup_locks; fi $
+    }
     for dir in temp_dirs_force_delete {
         trust $ rm -rf "{dir}" $
     }
@@ -128,7 +133,8 @@ fun temp_dirs_cleanup(): Null {
 // ksh runs EXIT in the caller's scope on function return. Emit the next
 // trap until the level repeats, which means the shell itself is exiting.
 fun temp_dirs_on_exit(previous: Text): Null {
-    const level = trust $ echo \$((.sh.level)) $
+    const level = ""
+    trust $ {nameof(level)}=\$((.sh.level)) $
     if level == previous {
         temp_dirs_cleanup()
     } else {
@@ -137,15 +143,19 @@ fun temp_dirs_on_exit(previous: Text): Null {
 }
 
 fun temp_dirs_cleanup_handler(): Text {
+    const subshell = ""
+    if {
+        shellname() == "ksh": trust $ {nameof(subshell)}=\$((.sh.subshell)) $
+        shellname() == "zsh": trust $ {nameof(subshell)}=\$ZSH_SUBSHELL $
+        else: trust $ {nameof(subshell)}=\$BASH_SUBSHELL $
+    }
+    // Discard the parent's registrations when entering a subshell.
+    if subshell != temp_dirs_subshell {
+        temp_dirs_delete = []
+        temp_dirs_force_delete = []
+        temp_dirs_subshell = subshell
+    }
     if shellname() == "ksh" {
-        // Discard the parent's registrations when entering a subshell.
-        const subshell = trust $ echo \$((.sh.subshell)) $
-        if subshell != temp_dirs_subshell {
-            temp_dirs_delete = []
-            temp_dirs_force_delete = []
-            temp_dirs_subshell = subshell
-        }
-
         return "trap \"$({nameof(temp_dirs_on_exit)} 0)\" EXIT"
     }
     return nameof(temp_dirs_cleanup)
@@ -189,7 +199,7 @@ pub fun temp_dir_create(
         } else {
             temp_dirs_delete += [filename]
         }
-        $ trap "{handler}" EXIT $ failed {
+        $ trap "{handler}" EXIT && __amber_cleanup_trap_installed=1 $ failed {
             echo("Setting auto deletion fails. You must delete temporary dir {filename}.")
         }
     }

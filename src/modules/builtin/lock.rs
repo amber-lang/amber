@@ -117,8 +117,10 @@ impl TranslateModule for Lock {
             "\" ); fi\n"
         );
 
+        // The std/fs EXIT handler also calls this function when locks are registered.
         let cleanup_trap_setup = raw_fragment!(
-            "if [ -z \"${{__amber_cleanup_trap_installed+x}}\" ]; then __amber_cleanup_trap_installed=1; trap 'for f in \"${{__amber_cleanup_files[@]}}\"; do rm -f -- \"$f\"; done' EXIT; fi"
+            r#"__amber_cleanup_locks() {{ for f in "${{__amber_cleanup_files[@]}}"; do rm -f -- "$f"; done; }}
+if [ -z "${{__amber_cleanup_trap_installed+x}}" ]; then __amber_cleanup_trap_installed=1; trap __amber_cleanup_locks EXIT; fi"#
         );
 
         let blocker = BlockFragment::new(

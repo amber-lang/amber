@@ -85,3 +85,44 @@ fn download() {
     std::thread::sleep(Duration::from_millis(150));
     assert!(server.is_finished(), "Server has not stopped!");
 }
+
+#[test]
+fn temp_dir_create_and_lock_cleanup() {
+    let lock = "lock(path)?";
+    let create = r#"const dir = temp_dir_create("amber-dir-XXXX", true)?"#;
+    for (first, second) in [(lock, create), (create, lock)] {
+        let code = format!(
+            r#"import {{ temp_dir_create, file_exists, dir_exists }} from "std/fs"
+fun child(): Null {{
+    trust temp_dir_create("amber-child-XXXX", true)
+}}
+main {{
+    const root = temp_dir_create("amber-root-XXXX")?
+    const path = "{{root}}/test.lock"
+    {first}
+    {second}
+    trust $ : && ( {{nameof(child)}} ) $
+    if file_exists(path) and dir_exists(dir) {{
+        echo(root)
+        echo(dir)
+    }}
+}}"#
+        );
+        let (output, status) = super::eval_amber(&code).unwrap();
+        assert!(status.success(), "{output}");
+        let paths: Vec<_> = output.lines().collect();
+        assert_eq!(paths.len(), 2, "{output}");
+        // Run the check in the same environment, including Docker test runs.
+        let result = AmberCompiler::find_shell(None)
+            .unwrap()
+            .args([
+                "-c",
+                r#"[ ! -e "$1/test.lock" ] && [ ! -d "$2" ] && rmdir "$1""#,
+                "check",
+            ])
+            .args(paths)
+            .status()
+            .unwrap();
+        assert!(result.success(), "{first} followed by {second}");
+    }
+}
