@@ -29,6 +29,8 @@ pub enum VarRenderType {
     BashRef,
     BashValue,
     ArrayKeys,
+    /// Preserve occupied keys when assigning this whole exported row.
+    ArrayWithKeys,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,7 +241,7 @@ impl VarExprFragment {
         let with_condition = self.with_condition;
         let index = self.index.take();
         let kind = self.kind.clone();
-        self.is_length = if matches!(kind.clone(), Type::Array(_)) && with_condition {
+        self.is_length = if kind.is_native_array() && with_condition {
             true
         } else {
             self.is_length
@@ -351,7 +353,7 @@ impl VarExprFragment {
                             let var_name = self.get_name();
                             meta.stmt_queue.push_back(
                                 RawFragment::from(format!(
-                                    "(( {index} >= -${{#{var_name}[@]}} && {index} < ${{#{var_name}[@]}} )) || {{ echo \"Index out of bounds (at {location})\" >&2; exit 1; }}"
+                                    "[[ ${{{var_name}[{index}]+set}} ]] || {{ echo \"Index out of bounds (at {location})\" >&2; exit 1; }}"
                                 ))
                                 .to_frag(),
                             );
@@ -361,8 +363,14 @@ impl VarExprFragment {
                     _ => format!("[{index}]?\"Index out of bounds (at {location})\""),
                 }
             }
+            (Type::Array(_), None) if self.kind.is_handle() => {
+                match meta.target.shell {
+                    ShellType::BashModern | ShellType::BashLegacy if !self.is_ref => "[0]:-0".into(),
+                    _ => ":-0".into(),
+                }
+            }
             (Type::Array(_), None) if self.is_array_to_string => String::from("[*]"),
-            (Type::Array(_), None) => String::from("[@]"),
+            (Type::Array(_), None) if self.kind.is_native_array() => String::from("[@]"),
             _ => String::new(),
         }
     }
@@ -374,10 +382,13 @@ impl VarExprFragment {
         name: &str,
         suffix: &str,
     ) -> String {
-        let arr_open = if self.kind.is_array() { "(" } else { "" };
-        let arr_close = if self.kind.is_array() { ")" } else { "" };
+        let arr_open = if self.kind.is_native_array() { "(" } else { "" };
+        let arr_close = if self.kind.is_native_array() { ")" } else { "" };
         let quote = if self.is_quoted { meta.gen_quote() } else { "" };
         let dollar = meta.gen_dollar();
+        if matches!(meta.target.shell, ShellType::BashLegacy) && suffix == ":-0" {
+            return format!("{quote}{dollar}{{!{name}:-0}}{quote}");
+        }
         if prefix.is_empty() && suffix.is_empty() {
             match meta.target.shell {
                 ShellType::BashModern | ShellType::BashLegacy => {
@@ -415,7 +426,7 @@ impl VarExprFragment {
             .to_frag(),
         );
 
-        if self.kind.is_array() {
+        if self.kind.is_native_array() {
             format!("{quote}{dollar}{{{var_name}[@]}}{quote}")
         } else {
             format!("{quote}{dollar}{{{var_name}}}{quote}")
@@ -428,7 +439,9 @@ impl FragmentRenderable for VarExprFragment {
         match self.render_type {
             VarRenderType::NameOf => self.get_name(),
             VarRenderType::BashRef => self.render_variable_reference(meta),
-            VarRenderType::BashValue | VarRenderType::ArrayKeys => self.render_variable_value(meta),
+            VarRenderType::BashValue | VarRenderType::ArrayKeys | VarRenderType::ArrayWithKeys => {
+                self.render_variable_value(meta)
+            }
         }
     }
 

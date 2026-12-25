@@ -33,12 +33,9 @@ impl TextPart {
             .map(|part| match part {
                 TextPart::String(s) => InterpolablePart::String(s.clone()),
                 TextPart::Expr(expr) => {
-                    let frag = expr.translate(meta).with_quotes(false);
-                    if let FragmentKind::VarExpr(var) = frag {
-                        InterpolablePart::Interp(var.to_frag())
-                    } else {
-                        InterpolablePart::Interp(frag)
-                    }
+                    let value = expr.translate(meta);
+                    let value = crate::translate::array::display(meta, value, &expr.kind);
+                    InterpolablePart::Interp(value.with_quotes(false))
                 }
             })
             .collect()

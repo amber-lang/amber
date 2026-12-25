@@ -1,0 +1,31 @@
+// Output
+// 9
+// 1
+// 5
+// 9
+// 6
+// 9
+// 9
+// 9
+// 9
+
+let rows = [[1]]
+rows[0][3] = 9
+echo(rows[0][3])
+let other = rows
+other[0][0] = 5
+echo(rows[0][0])
+echo(other[0][0])
+echo(other[0][3])
+rows[4] = [6]
+echo(rows[4][0])
+
+let row = rows[0]
+echo(row[3])
+row = other[0]
+echo(row[3])
+const [first] = other
+echo(first[3])
+for item in other {
+    echo(item[3])
+}

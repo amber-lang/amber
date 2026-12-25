@@ -218,7 +218,7 @@ pub struct FunctionFragmentSignature {
 impl FunctionFragmentSignature {
     /// The default value to be returned when function doesn't return anything or fails.
     pub fn default_return(&self) -> FragmentKind {
-        if self.return_type.is_array() {
+        if self.return_type.is_native_array() {
             raw_fragment!("")
         } else {
             raw_fragment!("''")

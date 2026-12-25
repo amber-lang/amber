@@ -346,15 +346,9 @@ impl AmberCompiler {
         footer_template.replace("{{ version }}", get_version())
     }
 
-    fn gen_preamble(
-        &self,
-        sudo_used: bool,
-        shellname_used: bool,
-        shellversion_used: bool,
-        target_shell: &ShellType,
-    ) -> FragmentKind {
+    fn gen_preamble(&self, meta: &TranslateMetadata) -> FragmentKind {
         let mut preamble = Vec::new();
-        match target_shell {
+        match meta.target.shell {
             ShellType::BashModern | ShellType::BashLegacy => (),
             ShellType::Zsh => {
                 preamble.push(RawFragment::new(r#"emulate ksh"#).to_frag());
@@ -365,16 +359,24 @@ impl AmberCompiler {
                 preamble.push(RawFragment::new(r#"set -m"#).to_frag());
             }
         }
-        if sudo_used {
+        if meta.array_used {
+            let heap = match meta.target.shell {
+                ShellType::BashLegacy => include_str!("preambles/heap-legacy.sh"),
+                _ => include_str!("preambles/heap.sh"),
+            };
+            preamble.push(RawFragment::new(heap.trim_end()).to_frag());
+            preamble.push(RawFragment::new(include_str!("preambles/array.sh").trim_end()).to_frag());
+        }
+        if meta.sudo_used {
             preamble.push(RawFragment::new(include_str!("preambles/sudo.sh").trim_end()).to_frag());
         }
-        if shellname_used {
+        if meta.shellname_used {
             preamble.push(
                 RawFragment::new(include_str!("preambles/shellname.sh").trim_end())
                     .to_frag(),
             );
         }
-        if shellversion_used {
+        if meta.shellversion_used {
             preamble.push(
                 RawFragment::new(include_str!("preambles/shellversion.sh").trim_end())
                     .to_frag(),
@@ -403,12 +405,7 @@ impl AmberCompiler {
         let mut result = BlockFragment::new(Vec::new(), false);
         // The preamble is generated after the body so that only builtins
         // actually present in the output pull in their preamble variables.
-        result.append(self.gen_preamble(
-            meta_translate.sudo_used,
-            meta_translate.shellname_used,
-            meta_translate.shellversion_used,
-            &meta_translate.target.shell,
-        ));
+        result.append(self.gen_preamble(&meta_translate));
         result.append(body.to_frag());
 
         let mut result = result.to_frag();

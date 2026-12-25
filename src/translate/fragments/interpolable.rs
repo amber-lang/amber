@@ -76,7 +76,7 @@ impl InterpolableFragment {
             matches!(p, InterpolablePart::String(s) if !s.is_empty())
         };
         let is_array_interp = |p: &InterpolablePart| {
-            matches!(p, InterpolablePart::Interp(FragmentKind::VarExpr(var)) if var.kind.is_array())
+            matches!(p, InterpolablePart::Interp(FragmentKind::VarExpr(var)) if var.kind.is_native_array())
         };
         // An array embedded next to literal text ends up in a single
         // quoted argument ("Array ${arr[@]}"); `[@]` and `[*]` produce the

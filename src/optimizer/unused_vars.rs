@@ -303,7 +303,7 @@ fn insert_unread_touches(
                     && !reads.contains(&name)
                     && touched.insert(name.clone())
                 {
-                    let expansion = if var_stmt.kind.is_array() {
+                    let expansion = if var_stmt.kind.is_native_array() {
                         format!("{name}[@]")
                     } else {
                         name

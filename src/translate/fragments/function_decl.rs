@@ -133,10 +133,10 @@ impl FunctionDeclFragment {
             // Represents the positional parameter in shell script ex. `$1`
             let positional = VarExprFragment::new(&format!("{}", index + 1), Type::Generic);
             match (param.is_ref, &param.kind) {
-                (false, Type::Array(_)) => {
+                (false, Type::Array(_)) if param.kind.is_native_array() => {
                     Self::bind_array_by_value(shell, &mut result, positional, param)
                 }
-                (true, Type::Array(_)) => {
+                (true, Type::Array(_)) if param.kind.is_native_array() => {
                     Self::bind_array_ref(shell, &mut result, positional, param)
                 }
                 _ => Self::bind_scalar(&mut result, positional, param),

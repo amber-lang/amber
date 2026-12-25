@@ -53,6 +53,13 @@ impl TypeCheckModule for Cast {
         self.expr.typecheck(meta)?;
 
         let pos = self.expr.get_position();
+        if (self.kind.is_handle() || self.expr.kind.is_handle())
+            && self.expr.kind != self.kind
+            && self.kind != Type::Text
+            && !(self.expr.kind.has_generic() && self.kind.is_subset_of(&self.expr.kind))
+        {
+            return error_pos!(meta, pos, "Cannot cast between incompatible nested array types");
+        }
         if !meta.context.cc_flags.contains(&CCFlags::AllowAbsurdCast) {
             let flag_name = get_ccflag_name(CCFlags::AllowAbsurdCast);
             let l_type = self.expr.get_type();
@@ -86,6 +93,9 @@ impl TypeCheckModule for Cast {
 impl TranslateModule for Cast {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let value = self.expr.translate(meta);
+        if self.expr.kind.is_handle() && self.kind == Type::Text {
+            return crate::translate::array::display(meta, value, &self.expr.kind);
+        }
         // `null` translates to an empty string, which would become an array
         // holding one empty element. Cast it to an empty array instead.
         if self.expr.get_type() == Type::Null && self.kind.is_array() {
