@@ -2,7 +2,7 @@ import { parse_int } from "std/text"
 
 // Output
 // handled
-// Succeeded
+// Slept
 
 main {
     // The error message for a negative sleep must be hidden by `suppress`,
@@ -16,7 +16,7 @@ main {
     sleep(2)?
     const seconds = trust $ printf '%s' "\$SECONDS" $
     if parse_int(seconds)? >= 2 {
-        echo("Succeeded")
+        echo("Slept")
     } else {
         echo("No Sleep")
     }
