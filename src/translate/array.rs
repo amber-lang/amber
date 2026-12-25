@@ -88,7 +88,14 @@ pub fn materialize(meta: &mut TranslateMetadata, value: FragmentKind, kind: &Typ
         return value;
     }
     call(meta, "array_export", vec![value, fragments!("read")]);
-    capture(meta, "AMBER_ITEMS", kind.clone())
+    let output = VarExprFragment::new("AMBER_ITEMS", kind.clone())
+        .with_render_type(VarRenderType::ArrayWithKeys)
+        .to_frag();
+    let stmt = VarStmtFragment::new("AMBER_ROW", kind.clone(), output)
+        .with_global_id(meta.gen_value_id());
+    meta.push_ephemeral_variable(stmt)
+        .with_render_type(VarRenderType::ArrayWithKeys)
+        .to_frag()
 }
 
 pub fn snapshot(meta: &mut TranslateMetadata, value: FragmentKind, children: bool) -> VarExprFragment {
@@ -102,7 +109,9 @@ pub fn assign_element(meta: &mut TranslateMetadata, mut stmt: VarStmtFragment) -
         return stmt.to_frag();
     }
     meta.array_used = true;
-    let output = VarExprFragment::new("AMBER_ITEMS", stmt.kind.clone()).to_frag();
+    let output = VarExprFragment::new("AMBER_ITEMS", stmt.kind.clone())
+        .with_render_type(VarRenderType::ArrayWithKeys)
+        .to_frag();
     let id = std::mem::replace(&mut *stmt.value, output);
     BlockFragment::new(
         vec![

@@ -117,6 +117,21 @@ impl VarStmtFragment {
         }
     }
 
+    // Expanding values with [@] silently renumbers sparse indices.
+    // Zsh uses dense arrays under emulate ksh.
+    fn sparse_source(&self, meta: &TranslateMetadata) -> Option<String> {
+        let FragmentKind::VarExpr(source) = self.value.as_ref() else {
+            return None;
+        };
+        (source.render_type == VarRenderType::ArrayWithKeys
+            && source.index.is_none()
+            && self.kind.is_native_array()
+            && self.operator == "="
+            && self.index.is_none()
+            && !matches!(meta.target.shell, ShellType::Zsh))
+        .then(|| source.get_name())
+    }
+
     fn render_variable_statement(self, meta: &mut TranslateMetadata) -> String {
         let var_name = self.render_variable_name(meta);
         let is_running_command = self.value.is_running_command();
@@ -226,7 +241,24 @@ fn escape_for_eval(rendered: &str) -> String {
 }
 
 impl FragmentRenderable for VarStmtFragment {
-    fn to_string(self, meta: &mut TranslateMetadata) -> String {
+    fn to_string(mut self, meta: &mut TranslateMetadata) -> String {
+        if let Some(name) = self.sparse_source(meta) {
+            self.value = Box::new(FragmentKind::Empty);
+            let write = VarStmtFragment::new(
+                &self.name,
+                Type::Text,
+                crate::raw_fragment!("\"${{{name}[__AMBER_KEY]}}\""),
+            )
+            .with_global_id(self.global_id)
+            .with_ref(self.is_ref)
+            .with_index(RawFragment::new("__AMBER_KEY").to_frag())
+            .to_string(meta);
+            let clear = self.to_string(meta);
+            let indent = meta.gen_indent();
+            return format!(
+                "{clear}\n{indent}for __AMBER_KEY in \"${{!{name}[@]}}\"; do {write}; done"
+            );
+        }
         match meta.target.shell {
             // if array is a direct reference and is already declared, use eval to modify directly
             ShellType::BashLegacy | ShellType::Zsh => {

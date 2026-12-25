@@ -29,6 +29,8 @@ pub enum VarRenderType {
     BashRef,
     BashValue,
     ArrayKeys,
+    /// Preserve occupied keys when assigning this whole exported row.
+    ArrayWithKeys,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,7 +353,7 @@ impl VarExprFragment {
                             let var_name = self.get_name();
                             meta.stmt_queue.push_back(
                                 RawFragment::from(format!(
-                                    "(( {index} >= -${{#{var_name}[@]}} && {index} < ${{#{var_name}[@]}} )) || {{ echo \"Index out of bounds (at {location})\" >&2; exit 1; }}"
+                                    "[[ ${{{var_name}[{index}]+set}} ]] || {{ echo \"Index out of bounds (at {location})\" >&2; exit 1; }}"
                                 ))
                                 .to_frag(),
                             );
@@ -437,7 +439,9 @@ impl FragmentRenderable for VarExprFragment {
         match self.render_type {
             VarRenderType::NameOf => self.get_name(),
             VarRenderType::BashRef => self.render_variable_reference(meta),
-            VarRenderType::BashValue | VarRenderType::ArrayKeys => self.render_variable_value(meta),
+            VarRenderType::BashValue | VarRenderType::ArrayKeys | VarRenderType::ArrayWithKeys => {
+                self.render_variable_value(meta)
+            }
         }
     }
 
