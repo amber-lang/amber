@@ -113,14 +113,14 @@ impl TranslateModule for Sleep {
                 raw_fragment!("else"),
                 BlockFragment::new(
                     vec![
-                        fragments!(
-                            RawFragment::from(format!(
-                                "echo \"Sleep value needs to be >= 0 (at {location})\" >&2"
-                            ))
-                            .to_frag(),
+                        ListFragment::new(vec![
+                            raw_fragment!("echo \"Sleep value needs to be >= 0 (at {location})\""),
                             silent,
-                            suppress
-                        ),
+                            suppress,
+                            raw_fragment!(">&2"),
+                        ])
+                        .with_spaces()
+                        .to_frag(),
                         raw_fragment!("false"),
                     ],
                     true,
