@@ -129,6 +129,8 @@ pub struct CompilerOptions {
     pub debug_parser: bool,
     pub debug_time: bool,
     pub no_optimize: bool,
+    /// Print each command of the script before it runs
+    pub trace: bool,
     pub header_path: Option<String>,
     pub footer_path: Option<String>,
     pub shebang: Option<String>,
@@ -146,6 +148,7 @@ impl Default for CompilerOptions {
             debug_parser: false,
             debug_time: false,
             no_optimize: false,
+            trace: false,
             header_path: None,
             footer_path: None,
             shebang: None,
@@ -170,6 +173,7 @@ impl CompilerOptions {
             debug_parser: false,
             debug_time: false,
             no_optimize: false,
+            trace: false,
             header_path: None,
             footer_path: None,
             shebang: None,
@@ -199,6 +203,11 @@ impl CompilerOptions {
 
     pub fn with_target(mut self, target: Option<ShellType>) -> Self {
         self.target = target;
+        self
+    }
+
+    pub fn with_trace(mut self, trace: bool) -> Self {
+        self.trace = trace;
         self
     }
 
@@ -409,6 +418,9 @@ impl AmberCompiler {
             meta_translate.shellversion_used,
             &meta_translate.target.shell,
         ));
+        if self.options.trace {
+            result.append(RawFragment::new("set -x").to_frag());
+        }
         result.append(body.to_frag());
 
         let mut result = result.to_frag();
