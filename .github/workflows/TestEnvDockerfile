@@ -4,6 +4,7 @@ ARG SED_VERSION
 
 RUN apk add \
   curl \
+  jq \
   # Includes mktemp
   coreutils \
   unzip \
