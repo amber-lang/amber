@@ -1,4 +1,5 @@
 import * from "std/env"
+import { file_exists } from "std/fs"
 import * from "std/text"
 
 /// Downloads a file from a given URL and saves it to a specified path using available command-line tools.
@@ -29,6 +30,89 @@ pub fun file_download(url: Text, path: Text): Null? {
             fail 1
         }
     }
+}
+
+/// Uploads the content of a file to a given URL and returns the response of the server.
+///
+/// It uses `curl`, or `wget` if `curl` is not available.
+/// The function fails if the file does not exist, if none of the tools are available,
+/// or if the server responds with an error.
+///
+/// By default the content is sent as the body of a `PUT` request. Pass another `method` or `headers[]` to change the request.
+/// To send the file like an HTML form does, use `file_upload_form`.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     file_upload("https://example.com/backup.zip", "/tmp/backup.zip")?
+///
+///     // POST request with a header
+///     const response = file_upload("https://example.com/api", "data.json", "POST", [
+///         "content-type: application/json"
+///     ])?
+///     echo(response)
+/// }
+/// ```
+pub fun file_upload(url: Text, path: Text, method: Text = "PUT", headers: [Text] = [Text]): Text? {
+    if not file_exists(path): fail 1
+    // `-` would read the standard input
+    if starts_with(path, "-"): path = "./{path}"
+
+    let header_args = [Text]
+    if {
+        is_command("curl") {
+            for header in headers {
+                header_args += ["-H", header]
+            }
+            let body_args = ["-X", method, "--upload-file", path]
+            // `-X` also applies after a 303 redirect, where `curl` would send the request again without the file
+            if method == "PUT": body_args = ["--upload-file", path]
+            // `--upload-file` adds the name of the file to a URL that ends with a slash or has no path.
+            // `--data-binary` reads the file into memory, and needs `--post30x` to send it again after a redirect.
+            if ends_with(url, "/") or not text_contains(replace_one(url, "://", ""), "/") {
+                body_args = ["-X", method, "-H", "Content-Type:", "--post301", "--post302", "--data-binary", "@{path}"]
+            }
+            return $ curl -L --silent -S --fail --globoff "{body_args}" "{header_args}" "{url}" $?
+        }
+        is_command("wget") {
+            for header in headers {
+                header_args += ["--header", header]
+            }
+            return $ wget -qO- --method="{method}" "{header_args}" --body-file="{path}" "{url}" $?
+        }
+        else {
+            fail 1
+        }
+    }
+}
+
+/// Uploads a file as a field of a `multipart/form-data` POST request, like an HTML form does, and returns the response of the server.
+///
+/// The function uses `curl`. It fails if the file does not exist, if `curl` is not available, if `field` contains `=`,
+/// or if the server responds with an error.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     const response = file_upload_form("https://example.com/upload", "photo.png", "image")?
+///     echo(response)
+/// }
+/// ```
+pub fun file_upload_form(url: Text, path: Text, field: Text = "file", headers: [Text] = [Text]): Text? {
+    if not file_exists(path): fail 1
+    if not is_command("curl"): fail 1
+    // `curl` separates the name of the field from the file with the first `=`
+    if text_contains(field, "="): fail 1
+    if starts_with(path, "-"): path = "./{path}"
+
+    let header_args = [Text]
+    for header in headers {
+        header_args += ["-H", header]
+    }
+    // Inside of quotes `;` and `,` belong to the path instead of starting an option of `curl`
+    const quoted = replace(replace(path, "\\", "\\\\"), "\"", "\\\"")
+    const form = "{field}=@\"{quoted}\""
+    return $ curl -L --silent -S --fail --globoff "{header_args}" -F "{form}" "{url}" $?
 }
 
 /// Makes a HTTP request using available command-line tools or bash's network sockets as failover.
