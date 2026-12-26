@@ -2,7 +2,7 @@ import { file_upload, file_upload_form } from "std/http"
 import { temp_dir_create } from "std/fs"
 
 // Output
-// curl [-L] [--silent] [-S] [--fail] [--globoff] [-X] [PUT] [--upload-file] [a b.txt] [http://localhost/a]
+// curl [-L] [--silent] [-S] [--fail] [--globoff] [--upload-file] [a b.txt] [http://localhost/a]
 // curl [-L] [--silent] [-S] [--fail] [--globoff] [-X] [POST] [--upload-file] [./-b.txt] [-H] [x-a: 1 2] [http://localhost/a]
 // curl [-L] [--silent] [-S] [--fail] [--globoff] [-X] [PUT] [-H] [Content-Type:] [--post301] [--post302] [--data-binary] [@a b.txt] [http://localhost/a/]
 // curl [-L] [--silent] [-S] [--fail] [--globoff] [-X] [PUT] [-H] [Content-Type:] [--post301] [--post302] [--data-binary] [@a b.txt] [http://localhost]

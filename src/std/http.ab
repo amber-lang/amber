@@ -64,13 +64,15 @@ pub fun file_upload(url: Text, path: Text, method: Text = "PUT", headers: [Text]
             for header in headers {
                 header_args += ["-H", header]
             }
-            let body_args = ["--upload-file", path]
+            let body_args = ["-X", method, "--upload-file", path]
+            // `-X` also applies after a 303 redirect, where `curl` would send the request again without the file
+            if method == "PUT": body_args = ["--upload-file", path]
             // `--upload-file` adds the name of the file to a URL that ends with a slash or has no path.
             // `--data-binary` reads the file into memory, and needs `--post30x` to send it again after a redirect.
             if ends_with(url, "/") or not text_contains(replace_one(url, "://", ""), "/") {
-                body_args = ["-H", "Content-Type:", "--post301", "--post302", "--data-binary", "@{path}"]
+                body_args = ["-X", method, "-H", "Content-Type:", "--post301", "--post302", "--data-binary", "@{path}"]
             }
-            return $ curl -L --silent -S --fail --globoff -X "{method}" "{body_args}" "{header_args}" "{url}" $?
+            return $ curl -L --silent -S --fail --globoff "{body_args}" "{header_args}" "{url}" $?
         }
         is_command("wget") {
             for header in headers {
