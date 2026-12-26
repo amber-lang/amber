@@ -110,7 +110,7 @@ main {
     let far = "abc"
     far[9223372036854775807] = "X"
     echo(far)
-    let position = 1
+    const position = 1
     let middle = "abc"
     middle[position] = "X"
     echo(middle)
