@@ -1,6 +1,6 @@
 use std::ops::Index;
 
-use super::statement::stmt::Statement;
+use super::statement::stmt::{Statement, StmtType};
 use crate::modules::prelude::*;
 use heraclitus_compiler::prelude::*;
 use itertools::Itertools;
@@ -163,6 +163,12 @@ impl TypeCheckModule for Block {
             // Type check all statements in the block
             for statement in &mut self.statements {
                 statement.typecheck(meta)?;
+            }
+            // Exported functions are compiled without a call, once every function is declared
+            for statement in &mut self.statements {
+                if let Some(StmtType::FunctionDeclaration(function)) = &mut statement.value {
+                    function.typecheck_export(meta)?;
+                }
             }
             Ok(())
         })
