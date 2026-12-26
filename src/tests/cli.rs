@@ -750,3 +750,63 @@ fn test_cli_import_from_home_folder() {
         .stderr(predicate::str::contains("Could not resolve path"))
         .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
 }
+
+/// Runs the script with the argument and returns its output
+fn run_script_with_arg(code: &str, arg: &str) -> String {
+    let options = CompilerOptions::default();
+    let compiler = AmberCompiler::new(code.to_string(), SourcePath::Stdin, options);
+    let (_, code) = compiler.compile().expect("Failed to compile");
+    let output = AmberCompiler::find_shell(None)
+        .expect("Failed to find shell")
+        .arg("-c")
+        .arg(format!("set -- '{arg}'\n{code}"))
+        .output()
+        .expect("Failed to execute the script");
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
+}
+
+#[test]
+fn script_help_prints_top_doc_comment() {
+    let code = r#"#!/usr/bin/env amber
+// License
+
+/// Greets a person. It's "simple", costs $0 and `needs` no \ tools.
+///
+/// Usage: greet.sh NAME
+///   NAME  Name of the person
+
+const greeting = "Hello"
+echo("Before main")
+
+main(args) {
+    echo("{greeting} {args[1]}")
+}
+"#;
+    assert_eq!(
+        run_script_with_arg(code, "--help"),
+        concat!(
+            "Greets a person. It's \"simple\", costs $0 and `needs` no \\ tools.\n",
+            "\n",
+            "Usage: greet.sh NAME\n",
+            "  NAME  Name of the person\n",
+        )
+    );
+    assert_eq!(run_script_with_arg(code, "Ada"), "Before main\nHello Ada\n");
+}
+
+#[test]
+fn script_help_needs_script_doc_comment() {
+    let main = "main(args) {\n    echo(args[1])\n}\n";
+    for top in [
+        "",
+        "// Regular comment\n\n",
+        // Documents the function, not the script
+        "/// Says hi\nfun hi() {\n    echo(\"hi\")\n}\n",
+        "///\n\n",
+        "echo(\"First\")\n\n/// Not at the top\n\n",
+    ] {
+        let output = run_script_with_arg(&format!("{top}{main}"), "--help");
+        assert!(output.ends_with("--help\n"), "{top:?} printed {output:?}");
+    }
+}
