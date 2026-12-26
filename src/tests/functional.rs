@@ -394,3 +394,34 @@ fn test_build_file() {
     assert!(content.contains("echo"));
     assert!(content.contains("Hello World"));
 }
+
+/// Test that the debug option turns on the tracing of commands
+#[test]
+fn test_build_file_with_debug() {
+    use crate::{build_file, handle_bad_command_name, BuildCommand};
+    use std::fs;
+
+    let temp_dir = tempdir().unwrap();
+    let input = temp_dir.path().join("test.ab");
+    fs::write(&input, "echo(\"Hello World\")").unwrap();
+
+    for debug in [true, false] {
+        let output = temp_dir.path().join("test.sh");
+        let command = BuildCommand {
+            debug,
+            input: input.clone(),
+            output: None,
+            no_proc: vec![],
+            minify: false,
+            target: None,
+            shebang: None,
+        };
+        build_file(&command, &None, input.clone(), output.clone());
+        let content = fs::read_to_string(output).unwrap();
+        assert_eq!(content.contains("\nset -x\n"), debug);
+
+        // The short form `amber test.ab`
+        let status = handle_bad_command_name(&input, &["*".to_string()], vec![], None, debug);
+        assert_eq!(status.unwrap(), 0);
+    }
+}
