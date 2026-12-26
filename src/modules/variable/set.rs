@@ -149,26 +149,36 @@ impl VariableSet {
             .with_ref(self.is_ref)
             .with_quotes(false);
 
-        let (start, end) = match index.get_integer_value() {
-            Some(value) if value >= 0 => (raw_fragment!("{value}"), raw_fragment!("{}", value + 1)),
-            _ => {
-                let id = meta.gen_value_id();
-                let value = index.translate(meta).with_quotes(false);
-                let stmt = VarStmtFragment::new("text_index", Type::Int, value).with_global_id(id);
-                let index = meta.push_ephemeral_variable(stmt).with_quotes(false).to_frag();
-                // Count a negative index from the end of the text
+        // Runs before the new value, because a call in the value can change the variables of the index
+        let literal = index.get_integer_value().filter(|value| *value >= 0);
+        let index = literal.is_none().then(|| {
+            let id = meta.gen_value_id();
+            let value = index.translate(meta).with_quotes(false);
+            let stmt = VarStmtFragment::new("text_index", Type::Int, value).with_global_id(id);
+            (id, meta.push_ephemeral_variable(stmt).with_quotes(false).to_frag())
+        });
+        let value = self.expr.translate(meta);
+
+        let (start, end) = match (literal, index) {
+            (None, Some((id, index))) => {
+                // Count a negative index from the end of the text. The new value can come from
+                // a function that changes the text, so its length is read after the call.
                 let length = text.clone().with_length_getter(true).to_frag();
-                let value = fragments!("$(( ", index.clone(), " < 0 ? ", index.clone(), " + ", length, " : ", index, " ))");
-                let stmt = VarStmtFragment::new("text_index", Type::Int, value).with_global_id(id);
+                let position = fragments!("$(( ", index.clone(), " < 0 ? ", index.clone(), " + ", length, " : ", index, " ))");
+                let stmt = VarStmtFragment::new("text_index", Type::Int, position).with_global_id(id);
                 let index = meta.push_ephemeral_variable(stmt).with_quotes(false).to_frag();
                 // An index before the start of the text puts the value at the start
                 let start = fragments!("$(( ", index.clone(), " < 0 ? 0 : ", index.clone(), " ))");
                 let end = fragments!("$(( ", index.clone(), " < 0 ? 0 : ", index, " + 1 ))");
                 (start, end)
             }
+            (literal, _) => {
+                // Ksh reads an index as a 32-bit number
+                let value = literal.unwrap_or_default().min(i32::MAX as isize - 1);
+                (raw_fragment!("{value}"), raw_fragment!("{}", value + 1))
+            }
         };
 
-        let value = self.expr.translate(meta);
         let before = text.clone().with_index_by_value(VarIndexValue::Range(raw_fragment!("0"), start));
         let after = text.with_index_by_value(VarIndexValue::Range(end, FragmentKind::Empty));
         let value = InterpolableFragment::new(

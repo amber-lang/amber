@@ -17,6 +17,8 @@
 // Xabc abcX abX
 // a
 // xa
+// wxyzX
+// abcX
 
 let picked = ""
 
@@ -32,6 +34,11 @@ fun last_to(ref text: Text, index: Int, value: Text): Null {
 fun first(depth: Int): Text {
     if depth == 0: return "abc"
     return first(depth - 1)[0]
+}
+
+fun extend(ref text: Text): Text {
+    text = "wxyzw"
+    return "X"
 }
 
 // Each call has its own text to index
@@ -94,4 +101,12 @@ main {
     echo(first(2))
     pick(1, ["abc"])
     echo(picked)
+
+    // The function changes the text before the character is replaced
+    let changed = "abc"
+    changed[-1] = extend(changed)
+    echo(changed)
+    let far = "abc"
+    far[9223372036854775807] = "X"
+    echo(far)
 }
