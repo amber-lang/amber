@@ -115,17 +115,50 @@ impl TranslateModule for Lock {
             ShellType::Ksh => "$((.sh.subshell))",
             ShellType::Zsh => "$ZSH_SUBSHELL",
             ShellType::BashModern | ShellType::BashLegacy => "$BASH_SUBSHELL",
+            ShellType::Ash => "$SUBSHELL_PID"
         };
         // Install EXIT only for the first lock in this shell. A caller may
         // wrap Amber's cleanup between acquisitions to run its own shutdown work.
-        let register_lock = fragments!(
-            raw_fragment!(
-                r#"if [ "${{__amber_lock_scope:-}}" != "{depth}" ]; then
+
+        // POSIX shell doesn't provide any subshell variable,
+        // so we extract the subshell PID from /proc/self/stat and compare those.
+        // To preserve filenames with space, we use custom IFS `|` for `for` iterator
+        let register_lock = if matches!(meta.target.shell, ShellType::Ash) {
+            fragments!(
+                raw_fragment!(
+                    r#"read -r __stat < /proc/self/stat
+SUBSHELL_PID="${{__stat%% *}}"
+if [ "${{__amber_lock_scope:-}}" != "{depth}" ]; then
+    __amber_lock_scope={depth}
+    __amber_cleanup_files=""#
+                ),
+                lock_var_frag.clone(),
+                r#""
+    __amber_cleanup_locks() { 
+        __original_ifs="$IFS"; 
+        IFS='|'; 
+        for f in ${__amber_cleanup_files}; do rm -f -- "$f"; done; 
+        IFS="$__original_ifs"; 
+    }
+    if [ "${__amber_temp_scope:-}" = "$__amber_lock_scope" ]; then
+        trap __amber_cleanup_dirs EXIT
+    else
+        trap __amber_cleanup_locks EXIT
+    fi
+else
+    __amber_cleanup_files="${__amber_cleanup_files}|"#,
+                lock_var_frag.clone(),
+                "\"\nfi"
+            )
+        } else {
+            fragments!(
+                raw_fragment!(
+                    r#"if [ "${{__amber_lock_scope:-}}" != "{depth}" ]; then
     __amber_lock_scope={depth}
     __amber_cleanup_files=( ""#
-            ),
-            lock_var_frag.clone(),
-            r#"" )
+                ),
+                lock_var_frag.clone(),
+                r#"" )
     __amber_cleanup_locks() { for f in "${__amber_cleanup_files[@]}"; do rm -f -- "$f"; done; }
     if [ "${__amber_temp_scope:-}" = "$__amber_lock_scope" ]; then
         trap __amber_cleanup_dirs EXIT
@@ -134,10 +167,10 @@ impl TranslateModule for Lock {
     fi
 else
     __amber_cleanup_files+=( ""#,
-            lock_var_frag.clone(),
-            "\" )\nfi"
-        );
-
+                lock_var_frag.clone(),
+                "\" )\nfi"
+            )
+    };
         let blocker = BlockFragment::new(
             vec![
                 fragments!(
