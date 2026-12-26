@@ -1,5 +1,8 @@
 // Every function in this file needs the `jq` command.
-// `jq -n` with `input` fails on an empty text, plain `jq` prints nothing and succeeds.
+// They read the text with `[inputs]` to accept exactly one JSON value. Plain `jq` succeeds on
+// an empty text and runs the filter once for each of several values.
+
+const single_value = "[inputs] | if length == 1 then .[0] else error(\"expected one JSON value\") end"
 
 /// Checks if the text is a single, valid JSON value. Also returns `false` if `jq` is not installed.
 ///
@@ -29,7 +32,7 @@ pub fun json_is_valid(json: Text): Bool {
 /// }
 /// ```
 pub fun json_get(json: Text, path: Text): Text? {
-    return $ printf "%s" "{json}" | jq -rn "input | ({path}) | if . == null then error else . end | if type == \"string\" then . else tojson end" 2> /dev/null $?
+    return $ printf "%s" "{json}" | jq -rn "{single_value} | ({path}) | if . == null then error(\"missing value\") else . end | if type == \"string\" then . else tojson end" 2> /dev/null $?
 }
 
 /// Returns the elements of the array, or the values of the object, at the given `jq` path.
@@ -47,7 +50,7 @@ pub fun json_get(json: Text, path: Text): Text? {
 pub fun json_get_array(json: Text, path: Text = "."): [Text]? {
     let result = [Text]
     // `@sh` quotes each element for the shell, so that spaces and new lines in it are kept
-    const quoted = $ printf "%s" "{json}" | jq -rn "input | [({path}) | .[] | if type == \"string\" then . else tojson end] | @sh" 2> /dev/null $?
+    const quoted = $ printf "%s" "{json}" | jq -rn "{single_value} | [({path}) | .[] | if type == \"string\" then . else tojson end] | @sh" 2> /dev/null $?
     trust $ eval "{nameof(result)}=({quoted})" $
     return result
 }
@@ -63,7 +66,7 @@ pub fun json_get_array(json: Text, path: Text = "."): [Text]? {
 /// }
 /// ```
 pub fun json_keys(json: Text, path: Text = "."): [Text]? {
-    return json_get_array(json, "({path}) | to_entries | map(.key)")?
+    return json_get_array(json, "({path}) | if type == \"object\" then to_entries | map(.key) else error(\"not an object\") end")?
 }
 
 /// Sets a text at the given `jq` path and returns the new JSON.
@@ -77,7 +80,7 @@ pub fun json_keys(json: Text, path: Text = "."): [Text]? {
 /// }
 /// ```
 pub fun json_set(json: Text, path: Text, value: Text): Text? {
-    return $ printf "%s" "{json}" | jq -cn --arg value "{value}" "input | ({path}) = \\\$value" 2> /dev/null $?
+    return $ printf "%s" "{json}" | jq -cn --arg value "{value}" "{single_value} | ({path}) = \\\$value" 2> /dev/null $?
 }
 
 /// Sets a JSON value, such as a number, an array or an object, at the given `jq` path and returns the new JSON.
@@ -91,7 +94,7 @@ pub fun json_set(json: Text, path: Text, value: Text): Text? {
 /// }
 /// ```
 pub fun json_set_raw(json: Text, path: Text, value: Text): Text? {
-    return $ printf "%s" "{json}" | jq -cn --argjson value "{value}" "input | ({path}) = \\\$value" 2> /dev/null $?
+    return $ printf "%s" "{json}" | jq -cn --argjson value "{value}" "{single_value} | ({path}) = \\\$value" 2> /dev/null $?
 }
 
 /// Removes the value at the given `jq` path and returns the new JSON.
@@ -105,5 +108,5 @@ pub fun json_set_raw(json: Text, path: Text, value: Text): Text? {
 /// }
 /// ```
 pub fun json_remove(json: Text, path: Text): Text? {
-    return $ printf "%s" "{json}" | jq -cn "input | del({path})" 2> /dev/null $?
+    return $ printf "%s" "{json}" | jq -cn "{single_value} | del({path})" 2> /dev/null $?
 }

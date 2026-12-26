@@ -11,6 +11,7 @@ import { json_get } from "std/json"
 // Null
 // Empty
 // Not valid
+// Not a single value
 
 const data = "\{\"name\": \"Ada \\\"L\\\"\", \"n\": 0, \"f\": false, \"none\": null, \"empty\": \"\", \"tags\": [\"it's $HOME `id` *\", \{\"k\": 1}]}"
 
@@ -25,4 +26,5 @@ main {
     json_get(data, ".none") failed { echo("Null") }
     json_get("", ".name") failed { echo("Empty") }
     json_get("\{", ".name") failed { echo("Not valid") }
+    json_get("\{\"a\": 1} x", ".a") failed { echo("Not a single value") }
 }

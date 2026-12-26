@@ -12,6 +12,7 @@ import { json_get_array, json_keys } from "std/json"
 // Not an array
 // zeta alpha
 // k
+// Not an object
 
 main {
     const data = "\{\"zeta\": [\"a b\", \"it's $HOME `id` *\", \"\", 5, \{\"k\": 1}], \"alpha\": \{\"k\": 1}}"
@@ -26,4 +27,5 @@ main {
     json_get_array("5") failed { echo("Not an array") }
     echo(json_keys(data)?)
     echo(json_keys(data, ".alpha")?)
+    json_keys("[1, 2]") failed { echo("Not an object") }
 }
