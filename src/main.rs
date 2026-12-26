@@ -189,6 +189,10 @@ pub struct TestCommand {
     #[arg(long, verbatim_doc_comment)]
     pub no_proc: Vec<String>,
 
+    /// Run the tests in the current directory instead of a temporary one
+    #[arg(long)]
+    pub no_temp_dir: bool,
+
     /// Code generation target shell
     #[arg(long)]
     pub target: Option<ShellType>,
