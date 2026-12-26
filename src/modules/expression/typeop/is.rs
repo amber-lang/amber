@@ -18,12 +18,30 @@ pub struct Is {
 }
 
 impl Is {
+    /// Checks if every value of the expression's type is also a value of the tested type
+    fn is_always_true(&self) -> bool {
+        Self::is_subtype(&self.expr.get_type(), &self.kind)
+    }
+
+    /// Stricter than `Type::is_subseteq_of`, which follows assignment rules and lets `[]` stand
+    /// for any array. A generic type stands for an unknown type here, so it only matches itself.
+    fn is_subtype(current: &Type, tested: &Type) -> bool {
+        match (current, tested) {
+            (current, tested) if current == tested => true,
+            (Type::Int, Type::Num) => true,
+            (Type::Array(current), Type::Array(tested)) => Self::is_subtype(current, tested),
+            (Type::Union(types), tested) => types.iter().all(|kind| Self::is_subtype(kind, tested)),
+            (current, Type::Union(types)) => types.iter().any(|kind| Self::is_subtype(current, kind)),
+            _ => false,
+        }
+    }
+
     pub fn analyze_control_flow(&self) -> BoolAnalysis {
         let expr_type = self.expr.get_type();
         let has_side_effects = self.expr.analyze_control_flow().has_side_effects;
 
-        // If types are identical, it's always true
-        if expr_type == self.kind {
+        // If the type is the same or narrower, it's always true
+        if self.is_always_true() {
             return BoolAnalysis { known_value: Some(true), has_side_effects, ..BoolAnalysis::default() };
         }
 
@@ -38,7 +56,13 @@ impl Is {
     pub fn extract_facts(&self) -> (HashMap<String, Type>, HashMap<String, Type>) {
         if let Some(ExprType::VariableGet(var)) = &self.expr.value {
             let mut true_facts = HashMap::new();
-            true_facts.insert(var.name.used.clone(), self.kind.clone());
+            // Keep the current type if it's already narrower than the tested one
+            let type_true = if self.is_always_true() {
+                self.expr.get_type()
+            } else {
+                self.kind.clone()
+            };
+            true_facts.insert(var.name.used.clone(), type_true);
 
             let mut false_facts = HashMap::new();
             // Calculate false facts (narrowing in else branch)
@@ -74,7 +98,7 @@ impl TypeOp for Is {
 }
 
 impl SyntaxModule<ParserMetadata> for Is {
-    syntax_name!("Add");
+    syntax_name!("Is");
 
     fn new() -> Self {
         Is {
@@ -100,7 +124,7 @@ impl TranslateModule for Is {
         if self.expr.analyze_control_flow().has_side_effects {
             self.expr.translate(meta);
         }
-        if self.expr.get_type() == self.kind {
+        if self.is_always_true() {
             raw_fragment!("1")
         } else {
             raw_fragment!("0")
