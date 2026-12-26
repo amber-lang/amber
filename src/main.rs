@@ -55,6 +55,10 @@ struct Cli {
     #[arg(long, verbatim_doc_comment)]
     no_proc: Vec<String>,
 
+    /// Print each command of the script to standard error before it runs
+    #[arg(long)]
+    debug: bool,
+
     /// Code generation target shell
     #[arg(long)]
     target: Option<ShellType>,
@@ -106,6 +110,10 @@ struct RunCommand {
     #[arg(long, verbatim_doc_comment)]
     no_proc: Vec<String>,
 
+    /// Print each command of the script to standard error before it runs
+    #[arg(long)]
+    debug: bool,
+
     /// Code generation target shell
     #[arg(long)]
     target: Option<ShellType>,
@@ -142,6 +150,10 @@ struct BuildCommand {
     /// Argument also supports a wildcard match, like "*" or "b*chk"
     #[arg(long, verbatim_doc_comment)]
     no_proc: Vec<String>,
+
+    /// Print each command of the script to standard error before it runs
+    #[arg(long)]
+    debug: bool,
 
     /// Minify the output file
     #[arg(long)]
@@ -432,6 +444,7 @@ fn create_output_dir(command: &BuildCommand, file: &Path) -> PathBuf {
 fn build_file(command: &BuildCommand, target: &Option<ShellType>, input: PathBuf, output: PathBuf) {
     let options = CompilerOptions::from_args(&command.no_proc, command.minify, false, None)
         .with_target(*target)
+        .with_trace(command.debug)
         .with_env_vars()
         .with_shebang(command.shebang.clone());
 
@@ -454,6 +467,7 @@ fn handle_bad_command_name(
     no_proc: &[String],
     args: Vec<String>,
     target: Option<ShellType>,
+    debug: bool,
 ) -> Result<i32, Box<dyn Error>> {
     let input_str = input.to_string_lossy();
 
@@ -486,6 +500,7 @@ fn handle_bad_command_name(
 
     let options = CompilerOptions::from_args(no_proc, false, false, None)
         .with_target(target)
+        .with_trace(debug)
         .with_env_vars();
     let (code, messages) = compile_input(input.to_path_buf(), options);
     execute_output(code, args, messages, target)
@@ -503,6 +518,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             &cli.no_proc,
             cli.args,
             cli.target,
+            cli.debug,
         )?);
     }
 
@@ -518,6 +534,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let target = resolve_command_target(command.target, cli.target);
             let options = CompilerOptions::from_args(&command.no_proc, false, false, None)
                 .with_target(target)
+                .with_trace(command.debug)
                 .with_env_vars();
             let (code, messages) = compile_input(command.input, options);
             execute_output(code, command.args, messages, target)?

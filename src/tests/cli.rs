@@ -750,3 +750,36 @@ fn test_cli_import_from_home_folder() {
         .stderr(predicate::str::contains("Could not resolve path"))
         .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
 }
+
+#[test]
+fn test_cli_debug_prints_commands() {
+    let script = NamedTempFile::with_suffix(".ab").expect("Failed to create a script");
+    std::fs::write(script.path(), "main(args) {\n    echo(\"Hello {args[1]}\")\n}\n")
+        .expect("Failed to write the script");
+    let path = script.path().to_str().unwrap();
+
+    for args in [vec!["run", "--debug", path, "Ada"], vec!["--debug", path, "Ada"]] {
+        Command::new(amber_bin())
+            .args(args)
+            .assert()
+            .success()
+            .stdout("Hello Ada\n")
+            .stderr(predicate::str::contains("'Hello Ada'"));
+    }
+    Command::new(amber_bin())
+        .args(["run", path, "Ada"])
+        .assert()
+        .success()
+        .stderr("");
+
+    let build = |debug: &[&str]| {
+        let output = Command::new(amber_bin())
+            .args(["build", path, "-"])
+            .args(debug)
+            .output()
+            .expect("Failed to build the script");
+        String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
+    };
+    assert!(build(&["--debug"]).contains("\nset -x\n"));
+    assert!(!build(&[]).contains("set -x"));
+}

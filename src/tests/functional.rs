@@ -17,6 +17,7 @@ fn test_create_output_with_output_flag() {
     use crate::BuildCommand;
 
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("test.ab"),
         output: Some(PathBuf::from("output.sh")),
         no_proc: vec![],
@@ -35,6 +36,7 @@ fn test_create_output_with_stdin() {
     use crate::BuildCommand;
 
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("-"),
         output: None,
         no_proc: vec![],
@@ -53,6 +55,7 @@ fn test_create_output_default_extension() {
     use crate::BuildCommand;
 
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("test.amber"),
         output: None,
         no_proc: vec![],
@@ -239,6 +242,7 @@ fn test_create_output_dir_with_output_flag() {
     use crate::create_output_dir;
     
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("src/"),
         output: Some(PathBuf::from("out")),
         no_proc: vec![],
@@ -258,6 +262,7 @@ fn test_create_output_dir_without_output_flag() {
     use crate::create_output_dir;
     
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("src/"),
         output: None,
         no_proc: vec![],
@@ -367,6 +372,7 @@ fn test_build_file() {
     fs::write(&input_file, "echo(\"Hello World\")").unwrap();
     
     let command = BuildCommand {
+        debug: false,
         input: temp_dir.path().to_path_buf(),
         output: None,
         no_proc: vec![],
