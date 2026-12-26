@@ -145,7 +145,12 @@ pub fun split_words(text: Text): [Text] {
 /// echo(joined) // "a,b,c"
 /// ```
 pub fun join(list: [Text], delimiter: Text): Text {
-    return trust $ IFS="{delimiter}" ; printf "%s\n" "\$\{{nameof(list)}[*]}" $
+    let result = ""
+    for index, item in list {
+        if index > 0: result += delimiter
+        result += item
+    }
+    return result
 }
 
 /// Trims the spaces at top of the text using `sed`.
