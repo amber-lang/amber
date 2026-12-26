@@ -1,0 +1,6 @@
+// Output
+// Function 'case' cannot be exported, because the shell script already uses this name
+
+export fun case(value: Text): Text {
+    return value
+}

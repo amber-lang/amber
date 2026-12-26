@@ -1,5 +1,6 @@
 pub mod check;
 pub mod docs;
+pub mod export;
 pub mod parse;
 
 use self::check::{
@@ -9,6 +10,7 @@ use self::check::{
 use self::parse::{
     is_functions_comment_doc, parse_parameters, parse_return_type, scan_body_for_failure,
 };
+use super::core::monomorphize::ResolvedCall;
 use super::core::signature::{FunctionDeclId, FunctionParam, FunctionSignature};
 use crate::docs::module::DocumentationModule;
 use crate::modules::block::Block;
@@ -45,6 +47,10 @@ pub struct FunctionDeclaration {
     pub returns: Type,
     pub id: FunctionDeclId,
     pub is_public: bool,
+    /// Whether shell code that sources the script can call the function by its name
+    pub is_exported: bool,
+    /// The variant that the exported name runs
+    pub export: Option<ResolvedCall>,
     pub flags: HashSet<CCFlags>,
     pub comment: Option<CommentDoc>,
     /// Function signature prepared for docs generation
@@ -68,6 +74,8 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
             flags: HashSet::new(),
             id: FunctionDeclId::new(0),
             is_public: false,
+            is_exported: false,
+            export: None,
             comment: None,
             doc_signature: None,
             function_body: None,
@@ -93,6 +101,10 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
         // Check if this function is public
         if token(meta, "pub").is_ok() {
             self.is_public = true;
+        }
+        // `export` is not a keyword, so it is still a valid name everywhere else
+        if token(meta, "export").is_ok() {
+            self.is_exported = true;
         }
         token(meta, "fun")?;
         // Get the function name
@@ -233,6 +245,7 @@ impl TranslateModule for FunctionDeclaration {
                 );
             }
         });
+        result.extend(self.translate_export(meta));
         // Restore the function name
         meta.fun_frag_sig = prev_fun_meta;
         // Return the translation

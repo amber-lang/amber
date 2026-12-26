@@ -750,3 +750,85 @@ fn test_cli_import_from_home_folder() {
         .stderr(predicate::str::contains("Could not resolve path"))
         .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
 }
+
+/// Compiles the code and runs shell code after it, as if the compiled script was sourced
+fn run_after_script(code: &str, shell_code: &str) -> String {
+    let options = CompilerOptions::default();
+    let compiler = AmberCompiler::new(code.to_string(), SourcePath::Stdin, options);
+    let (_, code) = compiler.compile().expect("Failed to compile");
+    let output = AmberCompiler::find_shell(None)
+        .expect("Failed to find shell")
+        .arg("-c")
+        .arg(format!("{code}\n{shell_code}"))
+        .output()
+        .expect("Failed to execute the script");
+    String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
+}
+
+#[test]
+fn exported_functions_are_called_from_shell() {
+    let code = r#"
+export fun greet(name: Text, greeting: Text = "Hello \"$x\""): Null {
+    // Declared after this function
+    echo("{greeting} {quoted(name)}")
+}
+
+fun quoted(name: Text): Text {
+    return "<{name}>"
+}
+
+pub export fun double(number: Int): Int {
+    return number * 2
+}
+
+export fun list(empty: Bool): [Text] {
+    if empty {
+        return [Text]
+    }
+    return ["a b", "c"]
+}
+
+export fun items(count: Int): [Text] | Int {
+    if count == 0: return 5
+    return ["a b", "c"]
+}
+
+export fun check(path: Text): Text? {
+    if path == "": fail 7
+    return path
+}
+
+// `export` is still a valid name
+fun export(value: Text): Null {
+    echo("export {value}")
+}
+export("value")
+"#;
+    let shell_code = r#"
+greet "a b"
+greet Ada Hi
+greet; echo "status $?"
+echo "[$(double 21)]"
+list 0
+list 1
+items 0
+items 2
+check ""; echo "status $?"
+check file; echo "status $?"
+"#;
+    assert_eq!(
+        run_after_script(code, shell_code),
+        concat!(
+            "export value\n",
+            "Hello \"$x\" <a b>\n",
+            "Hi <Ada>\n",
+            "status 2\n",
+            "[42]\n",
+            "a b\nc\n",
+            "5\n",
+            "a b\nc\n",
+            "status 7\n",
+            "file\nstatus 0\n",
+        )
+    );
+}

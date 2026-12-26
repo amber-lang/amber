@@ -1,0 +1,6 @@
+// Output
+// Function 'greet__0_v0' cannot be exported, because the shell script already uses this name
+
+export fun greet__0_v0(value: Text): Text {
+    return value
+}

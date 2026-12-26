@@ -1,0 +1,6 @@
+// Output
+// Function 'printf' cannot be exported, because the shell script already uses this name
+
+export fun printf(value: Text): Text {
+    return value
+}
