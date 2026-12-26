@@ -20,33 +20,6 @@ mod signature_tests {
     }
 
     #[test]
-    fn test_is_fully_typed() {
-        let typed = signature(vec![FunctionParam::new("x".to_string(), Type::Int)]);
-        assert!(typed.is_fully_typed());
-        assert!(!typed.has_mixed_typing());
-
-        let generic = signature(vec![FunctionParam::new("x".to_string(), Type::Generic)]);
-        assert!(!generic.is_fully_typed());
-        assert!(!generic.has_mixed_typing());
-    }
-
-    #[test]
-    fn test_no_params_is_fully_typed() {
-        assert!(signature(vec![]).is_fully_typed());
-        assert!(!signature(vec![]).has_mixed_typing());
-    }
-
-    #[test]
-    fn test_mixed_typing_is_detected() {
-        let mixed = signature(vec![
-            FunctionParam::new("x".to_string(), Type::Int),
-            FunctionParam::new("y".to_string(), Type::Generic),
-        ]);
-        assert!(mixed.has_mixed_typing());
-        assert!(!mixed.is_fully_typed());
-    }
-
-    #[test]
     fn test_arity_counts_defaults_separately() {
         let sig = signature(vec![
             FunctionParam::new("x".to_string(), Type::Int),

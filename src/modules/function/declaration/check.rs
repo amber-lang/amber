@@ -114,13 +114,6 @@ pub fn register_function(
 ) -> Result<(), Failure> {
     let name = fun.name.declared.clone();
     handle_identifier_name(meta, &name, tok)?;
-    // Either all arguments are generic or typed
-    if fun.has_mixed_typing() {
-        return error!(meta, tok.clone() => {
-            message: format!("Function '{}' has a mix of generic and typed arguments", name),
-            comment: "Please decide whether to use generics or types for all arguments"
-        });
-    }
     // Try to add the function to the memory
     if meta.declare_function(fun, ctx, block) {
         Ok(())
