@@ -95,18 +95,15 @@ impl TranslateModule for Main {
             let quote = meta.gen_quote();
             let dollar = meta.gen_dollar();
             let global_id = meta.gen_value_id();
-            let args = self.args.clone().map_or_else(
-                || FragmentKind::Empty,
-                |name| {
-                    let id = self.args_global_id.unwrap_or(global_id);
-                    // The trailing read keeps ShellCheck from flagging the
-                    // binding when the body never uses the arguments.
-                    raw_fragment!(
-                        // typeset is supported by all 3 shells, no need for extra logic
-                        "typeset -r {name}_{id}=({quote}{dollar}0{quote} {quote}{dollar}@{quote})\n: \"${{{name}_{id}[@]}}\""
-                    )
-                },
-            );
+            let args = self.args.clone().map_or(FragmentKind::Empty, |name| {
+                let id = self.args_global_id.unwrap_or(global_id);
+                // The trailing read keeps ShellCheck from flagging the
+                // binding when the body never uses the arguments.
+                raw_fragment!(
+                    // typeset is supported by all 3 shells, no need for extra logic
+                    "typeset -r {name}_{id}=({quote}{dollar}0{quote} {quote}{dollar}@{quote})\n: \"${{{name}_{id}[@]}}\""
+                )
+            });
             // Temporarily decrease the indentation level to counteract
             // the indentation applied by the block translation.  Unlike
             // other instances of code blocks, we do not want to indent
