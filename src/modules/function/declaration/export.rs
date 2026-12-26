@@ -6,6 +6,27 @@ use crate::translate::fragments::{get_function_name, return_variable_name};
 use crate::{fragments, raw_fragment};
 use heraclitus_compiler::prelude::*;
 
+/// Reserved words, and builtins that the compiled script or its caller would lose, of the supported shells
+const SHELL_NAMES: &[&str] = &[
+    // Reserved words
+    "case", "coproc", "do", "done", "elif", "else", "end", "esac", "fi", "for", "foreach",
+    "function", "if", "in", "namespace", "nocorrect", "repeat", "select", "then", "time", "until", "while",
+    // Builtins
+    "alias", "bg", "break", "builtin", "cd", "command", "continue", "declare", "disown", "echo",
+    "enable", "eval", "exec", "exit", "export", "false", "fg", "float", "getopts", "hash", "integer",
+    "jobs", "kill", "let", "local", "mapfile", "nameref", "print", "printf", "pwd", "read",
+    "readarray", "readonly", "return", "set", "setopt", "shift", "shopt", "source", "test", "trap",
+    "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "unsetopt", "wait", "whence",
+];
+
+/// Checks if the name looks like `name__0_v0`, which is how the compiled functions are called
+fn is_generated_name(name: &str) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    name.rsplit_once("__")
+        .and_then(|(_, ids)| ids.split_once("_v"))
+        .is_some_and(|(id, variant)| is_number(id) && is_number(variant))
+}
+
 impl FunctionDeclaration {
     /// Compiles the variant with the declared types for an exported function.
     /// Runs after all functions of the file are declared, so that the body can call each of them.
@@ -13,6 +34,12 @@ impl FunctionDeclaration {
         // Only the script itself exports functions, not the files that it imports
         if !self.is_exported || !meta.context.trace.is_empty() {
             return Ok(());
+        }
+        if SHELL_NAMES.contains(&self.name.as_str()) || is_generated_name(&self.name) {
+            return error!(meta, self.name_token.clone() => {
+                message: format!("Function '{}' cannot be exported, because the shell script already uses this name", self.name),
+                comment: "Use another name for the exported function"
+            });
         }
         for param in &self.params {
             let is_supported = matches!(param.kind, Type::Text | Type::Int | Type::Num | Type::Bool);
@@ -61,9 +88,14 @@ impl FunctionDeclaration {
         } else {
             body.push(raw_fragment!("{function} \"$@\" || return \"$?\""));
             let variable = return_variable_name(name, self.id, export.variant_id);
-            let value = VarExprFragment::new(&variable, export.return_type.clone());
+            // A union can hold an array, and reading any other value as an array works too
+            let kind = match &export.return_type {
+                Type::Union(types) => types.iter().find(|kind| kind.is_array()).unwrap_or(&export.return_type),
+                kind => kind,
+            };
+            let value = VarExprFragment::new(&variable, kind.clone());
             let print = fragments!("printf '%s\\n' ", value.clone().to_frag());
-            if export.return_type.is_array() {
+            if kind.is_array() {
                 // One element per line, and nothing at all for an empty array
                 let length = value.with_length_getter(true).with_quotes(false).to_frag();
                 body.push(fragments!("[ \"", length, "\" -eq 0 ] || ", print));

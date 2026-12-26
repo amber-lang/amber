@@ -788,6 +788,11 @@ export fun list(empty: Bool): [Text] {
     return ["a b", "c"]
 }
 
+export fun items(count: Int): [Text] | Int {
+    if count == 0: return 5
+    return ["a b", "c"]
+}
+
 export fun check(path: Text): Text? {
     if path == "": fail 7
     return path
@@ -806,6 +811,8 @@ greet; echo "status $?"
 echo "[$(double 21)]"
 list 0
 list 1
+items 0
+items 2
 check ""; echo "status $?"
 check file; echo "status $?"
 "#;
@@ -817,6 +824,8 @@ check file; echo "status $?"
             "Hi <Ada>\n",
             "status 2\n",
             "[42]\n",
+            "a b\nc\n",
+            "5\n",
             "a b\nc\n",
             "status 7\n",
             "file\nstatus 0\n",
