@@ -1,0 +1,18 @@
+import { math_sign } from "std/math"
+
+// Output
+// 1
+// -1
+// 0
+// 1
+// -1
+// 0
+
+main {
+    echo(math_sign(42))
+    echo(math_sign(-42))
+    echo(math_sign(0))
+    echo(math_sign(0.1))
+    echo(math_sign(-0.1))
+    echo(math_sign(0.0))
+}

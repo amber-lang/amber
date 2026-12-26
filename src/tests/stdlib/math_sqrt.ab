@@ -1,0 +1,18 @@
+import { math_sqrt } from "std/math"
+
+// Output
+// 4
+// 0
+// 1.5
+// 1.4142135623731
+// Failed
+
+main {
+    echo(math_sqrt(16)?)
+    echo(math_sqrt(0)?)
+    echo(math_sqrt(2.25)?)
+    echo(math_sqrt(2)?)
+    math_sqrt(-1) failed {
+        echo("Failed")
+    }
+}
