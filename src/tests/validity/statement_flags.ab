@@ -1,0 +1,36 @@
+// Output
+// 1
+// 1
+// 1
+// 1
+// failed
+// 0
+
+fun cast(value: Text) {
+    #[allow_absurd_cast]
+    return value as Num
+}
+
+echo(cast("1"))
+
+#[allow_absurd_cast]
+main {
+    const flag = "1"
+    echo(flag as Num)
+
+    for value in [flag] {
+        echo(value as Num)
+    }
+
+    #[allow_nested_if_else]
+    if flag == "1": #[allow_dead_code] echo(flag as Num)
+
+    #[allow_dead_code]
+    $ false $ failed {
+        echo("failed")
+    }
+
+    #[allow_dead_code]
+    const copy = "0"
+    echo(copy as Num)
+}

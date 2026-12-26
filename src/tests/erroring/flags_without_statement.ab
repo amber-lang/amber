@@ -1,0 +1,7 @@
+// Output
+// Compiler flags must be followed by a statement
+
+main {
+    echo("a")
+    #[allow_dead_code]
+}
