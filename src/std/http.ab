@@ -65,9 +65,10 @@ pub fun file_upload(url: Text, path: Text, method: Text = "PUT", headers: [Text]
                 header_args += ["-H", header]
             }
             let body_args = ["--upload-file", path]
-            // `--upload-file` adds the name of the file to a URL that ends with a slash or has no path
+            // `--upload-file` adds the name of the file to a URL that ends with a slash or has no path.
+            // `--data-binary` reads the file into memory, and needs `--post30x` to send it again after a redirect.
             if ends_with(url, "/") or not text_contains(replace_one(url, "://", ""), "/") {
-                body_args = ["-H", "Content-Type:", "--data-binary", "@{path}"]
+                body_args = ["-H", "Content-Type:", "--post301", "--post302", "--data-binary", "@{path}"]
             }
             return $ curl -L --silent -S --fail --globoff -X "{method}" "{body_args}" "{header_args}" "{url}" $?
         }
