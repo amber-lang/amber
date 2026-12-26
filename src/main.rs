@@ -534,7 +534,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let target = resolve_command_target(command.target, cli.target);
             let options = CompilerOptions::from_args(&command.no_proc, false, false, None)
                 .with_target(target)
-                .with_trace(command.debug)
+                .with_trace(command.debug || cli.debug)
                 .with_env_vars();
             let (code, messages) = compile_input(command.input, options);
             execute_output(code, command.args, messages, target)?
@@ -547,7 +547,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             compile_input(command.input, options);
             0
         }
-        CommandKind::Build(command) => {
+        CommandKind::Build(mut command) => {
+            command.debug |= cli.debug;
             handle_build(command, cli.target)?;
             0
         }

@@ -758,7 +758,7 @@ fn test_cli_debug_prints_commands() {
         .expect("Failed to write the script");
     let path = script.path().to_str().unwrap();
 
-    for args in [vec!["run", "--debug", path, "Ada"], vec!["--debug", path, "Ada"]] {
+    for args in [vec!["run", "--debug", path, "Ada"], vec!["--debug", "run", path, "Ada"], vec!["--debug", path, "Ada"]] {
         Command::new(amber_bin())
             .args(args)
             .assert()
@@ -782,4 +782,9 @@ fn test_cli_debug_prints_commands() {
     };
     assert!(build(&["--debug"]).contains("\nset -x\n"));
     assert!(!build(&[]).contains("set -x"));
+    Command::new(amber_bin())
+        .args(["--debug", "build", path, "-"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\nset -x\n"));
 }
