@@ -23,6 +23,7 @@ struct MatchBranch {
 pub struct Match {
     value: Expr,
     branches: Vec<MatchBranch>,
+    trailing_comments: Vec<Comment>,
 }
 
 crate::impl_documentation_noop!(Match);
@@ -37,6 +38,21 @@ impl Match {
         self.branches
             .iter()
             .fold(fallthrough, |flow, branch| flow | branch.block.flow())
+    }
+
+    /// Parses the comments before the next branch or the closing brace
+    fn parse_comments(meta: &mut ParserMetadata) -> Result<Vec<Comment>, Failure> {
+        let mut comments = vec![];
+        while let Some(tok) = meta.get_current_token() {
+            if tok.word.starts_with("//") {
+                let mut comment = Comment::new();
+                syntax(meta, &mut comment)?;
+                comments.push(comment);
+            } else if token_by(meta, |word| word.starts_with('\n')).is_err() {
+                break;
+            }
+        }
+        Ok(comments)
     }
 
     fn typecheck_pattern(pattern: &mut Expr, kind: &Type, meta: &mut ParserMetadata) -> SyntaxResult {
@@ -66,6 +82,7 @@ impl SyntaxModule<ParserMetadata> for Match {
         Match {
             value: Expr::new(),
             branches: vec![],
+            trailing_comments: vec![],
         }
     }
 
@@ -74,18 +91,10 @@ impl SyntaxModule<ParserMetadata> for Match {
         syntax(meta, &mut self.value)?;
         token(meta, "{")?;
         loop {
-            let mut comments = vec![];
-            while let Some(tok) = meta.get_current_token() {
-                if tok.word.starts_with("//") {
-                    let mut comment = Comment::new();
-                    syntax(meta, &mut comment)?;
-                    comments.push(comment);
-                } else if token_by(meta, |word| word.starts_with('\n')).is_err() {
-                    break;
-                }
-            }
+            let comments = Self::parse_comments(meta)?;
 
             if token(meta, "}").is_ok() {
+                self.trailing_comments = comments;
                 return Ok(());
             }
 
@@ -106,6 +115,7 @@ impl SyntaxModule<ParserMetadata> for Match {
             self.branches.push(MatchBranch { comments, patterns, block });
 
             if is_else {
+                self.trailing_comments = Self::parse_comments(meta)?;
                 if token(meta, "}").is_err() {
                     return error!(
                         meta,
@@ -163,6 +173,7 @@ impl TranslateModule for Match {
             branches.push(branch.block.translate(meta));
             branches.push(BlockFragment::new(vec![fragments!(";;")], true).to_frag());
         }
+        branches.extend(self.trailing_comments.iter().map(|comment| comment.translate(meta)));
         let branches = BlockFragment::new(branches, true).to_frag();
         BlockFragment::new(vec![fragments!("case ", value, " in"), branches, fragments!("esac")], false).to_frag()
     }

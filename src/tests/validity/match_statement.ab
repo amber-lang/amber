@@ -31,7 +31,8 @@ fun action(name: Text): Null {
         }
         else {
             echo("unknown: {name}")
-        }
+        } // Comments are allowed after the last branch
+        // too
     }
 }
 
@@ -80,6 +81,7 @@ main {
     match "b" { "a": echo("wrong"); else: echo("single line else") }
     match "c" {
         "a": echo("wrong")
+        // Nothing else matches
     }
     echo("no branch")
     const suffix = "ord"
