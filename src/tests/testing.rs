@@ -23,6 +23,7 @@ mod test {
         let test_file = PathBuf::from("src/tests/validity/test_named_syntax.ab");
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_file.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -42,6 +43,7 @@ mod test {
         let test_file: PathBuf = PathBuf::from("src/tests/validity/test_named_syntax.ab");
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_file.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -57,6 +59,7 @@ mod test {
     #[test]
     fn test_get_tests_to_run_invalid_file() {
         let command = TestCommand {
+            no_temp_dir: false,
             input: PathBuf::from("/non/existent/path.ab"),
             args: vec![],
             no_proc: Vec::new(),
@@ -74,6 +77,7 @@ mod test {
         let test_dir = PathBuf::from("src/tests/validity");
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_dir.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -91,6 +95,7 @@ mod test {
         let test_file = PathBuf::from("src/tests/validity/test_named_syntax.ab");
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_file.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -108,6 +113,7 @@ mod test {
         let test_dir = PathBuf::from("/non/existent/directory/abc123");
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_dir.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -126,6 +132,7 @@ mod test {
         let test_file = PathBuf::from("src/tests/testing/empty_out.ab");
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_file.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -144,6 +151,7 @@ mod test {
         let test_file = PathBuf::from("src/tests/validity/block_test.ab");
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_file.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -162,6 +170,7 @@ mod test {
         let test_file = PathBuf::from("src/tests/testing/tokenize_error.ab");
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_file.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -181,6 +190,7 @@ mod test {
         std::fs::create_dir_all(&temp_empty).ok();
 
         let command = TestCommand {
+            no_temp_dir: false,
             input: temp_empty.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -200,6 +210,7 @@ mod test {
     fn test_handle_test_message_without_text() {
         let test_file = PathBuf::from("src/tests/testing/parse_no_msg.ab");
         let command = TestCommand {
+            no_temp_dir: false,
             input: test_file.clone(),
             args: vec![],
             no_proc: Vec::new(),
@@ -212,4 +223,25 @@ mod test {
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), 1);
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn test_run_test_working_directory() {
+    let current = std::env::current_dir().expect("Failed to get the current directory");
+    let run = |shell: &str, no_temp_dir: bool| {
+        let output = crate::testing::run_test(std::process::Command::new(shell), "pwd -P", no_temp_dir)
+            .expect("Failed to run the test");
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    };
+
+    // A relative path of the shell starts from the current directory
+    let relative = "../".repeat(current.components().count() - 1) + "bin/sh";
+    for shell in ["sh", "/bin/sh", &relative] {
+        let dir = run(shell, false);
+        assert!(dir.contains("amber-test-"), "{shell} ran in {dir}");
+        assert!(!std::path::Path::new(&dir).exists());
+    }
+    let current = current.canonicalize().expect("Failed to resolve the current directory");
+    assert_eq!(run("sh", true), current.to_string_lossy());
 }

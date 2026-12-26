@@ -5,7 +5,8 @@ use heraclitus_compiler::prelude::Message;
 use rayon::prelude::*;
 use std::error::Error;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 use crate::utils::io::find_amber_files;
 
 pub fn get_tests_to_run(
@@ -84,6 +85,27 @@ pub fn get_tests_to_run(
     Ok(tests)
 }
 
+/// Runs the compiled test. Each test gets an empty temporary directory, so the files that it
+/// creates are removed and do not affect the other tests that run at the same time.
+pub(crate) fn run_test(mut shell: Command, code: &str, no_temp_dir: bool) -> std::io::Result<Output> {
+    if no_temp_dir {
+        return shell.arg("-c").arg(code).output();
+    }
+    // A relative path of the shell, such as `./tools/bash`, would be searched in the new directory
+    if Path::new(shell.get_program()).components().count() > 1 {
+        let mut absolute = Command::new(std::path::absolute(shell.get_program())?);
+        absolute.args(shell.get_args());
+        shell = absolute;
+    }
+    let dir = tempfile::Builder::new().prefix("amber-test-").tempdir()?;
+    let output = shell.arg("-c").arg(code).current_dir(dir.path()).output();
+    let path = dir.path().to_path_buf();
+    if let Err(err) = dir.close() {
+        eprintln!("Failed to remove the temporary directory {}: {err}", path.display());
+    }
+    output
+}
+
 pub fn handle_test(command: TestCommand) -> Result<i32, Box<dyn Error>> {
     let tests = match get_tests_to_run(&command) {
         Ok(t) => t,
@@ -128,7 +150,7 @@ pub fn handle_test(command: TestCommand) -> Result<i32, Box<dyn Error>> {
                 ))),
                 Ok(compiler) => match compiler.compile() {
                     Ok((_, bash_code)) => match AmberCompiler::find_shell(command.target) {
-                        Some(mut command) => match command.arg("-c").arg(&bash_code).output() {
+                        Some(shell) => match run_test(shell, &bash_code, command.no_temp_dir) {
                             Ok(output) => {
                                 if output.status.success() {
                                     Ok(())

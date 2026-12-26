@@ -78,6 +78,7 @@ fn test_filtering() {
 
     // Filter by test name "foo"
     let command = TestCommand {
+        no_temp_dir: false,
         input: input.clone(),
         args: vec![],
         no_proc: vec![],
@@ -749,4 +750,56 @@ fn test_cli_import_from_home_folder() {
         .failure()
         .stderr(predicate::str::contains("Could not resolve path"))
         .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
+}
+
+#[test]
+fn test_cli_test_runs_in_temp_dir() {
+    let dir = tempfile::tempdir().expect("Failed to create a directory");
+    // Both tests see only their own file
+    let test = |name: &str| {
+        format!(
+            r#"test "{name}" {{
+    $ [ ! -e note.txt ] && echo {name} > note.txt && [ -e note.txt ] $?
+}}
+"#
+        )
+    };
+    std::fs::write(dir.path().join("a.ab"), test("first") + &test("second"))
+        .expect("Failed to write the tests");
+    let run = |args: &[&str]| {
+        Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+            .current_dir(dir.path())
+            // A shell in a container would not see the directories of the host
+            .env_remove("AMBER_TEST_STRATEGY")
+            .arg("test")
+            .args(args)
+            .assert()
+    };
+
+    run(&[]).success().stdout(predicate::str::contains("2 tests passed"));
+    assert!(!dir.path().join("note.txt").exists());
+
+    // A relative path of the shell still starts from the current directory
+    std::fs::create_dir(dir.path().join("tools")).expect("Failed to create a directory");
+    std::fs::write(
+        dir.path().join("tools/shell"),
+        "#!/bin/sh\nexec bash \"$@\"\n",
+    )
+    .expect("Failed to write the shell");
+    Command::new("chmod")
+        .args(["+x", "tools/shell"])
+        .current_dir(dir.path())
+        .assert()
+        .success();
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(dir.path())
+        .env_remove("AMBER_TEST_STRATEGY")
+        .env("AMBER_SHELL", "./tools/shell")
+        .args(["test", "--target", "bash-3.2"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2 tests passed"));
+
+    run(&["--no-temp-dir", "--test-case", "first"]).success();
+    assert!(dir.path().join("note.txt").exists());
 }
