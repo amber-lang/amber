@@ -1,0 +1,117 @@
+// Output
+// start
+// stop or halt
+// stop or halt
+// unknown: st*
+// literal star
+// not a star
+// empty
+// one
+// minus one
+// many
+// yes
+// no
+// single line
+// single line else
+// no branch
+// interpolated
+// variable
+// 1 2 3
+// 5
+
+fun action(name: Text): Null {
+    match name {
+        // Comments are allowed between branches
+        "start" {
+            echo("start")
+        }
+        "stop",
+        "halt" {
+            echo("stop or halt")
+        }
+        else {
+            echo("unknown: {name}")
+        } // Comments are allowed after the last branch
+        // too
+    }
+}
+
+fun count(value: Int): Text {
+    match value {
+        1 { return "one" }
+        -1 { return "minus one" }
+        else { return "many" }
+    }
+}
+
+fun answer(value: Bool): Text {
+    match value {
+        true: return "yes"
+        false: return "no"
+        else: return "never"
+    }
+}
+
+fun word(): Text {
+    return trust $ echo word $
+}
+
+main {
+    action("start")
+    action("stop")
+    action("halt")
+    // Characters that are special to the shell match only themselves
+    action("st*")
+    for text in ["*", "anything"] {
+        match text {
+            "*": echo("literal star")
+            else: echo("not a star")
+        }
+    }
+    match "" {
+        "": echo("empty")
+        else: echo("not empty")
+    }
+    echo(count(1))
+    echo(count(-1))
+    echo(count(7))
+    echo(answer(true))
+    echo(answer(false))
+    match "a" { "a": echo("single line"); else: echo("wrong") }
+    match "b" { "a": echo("wrong"); else: echo("single line else") }
+    match "c" {
+        "a": echo("wrong")
+        // Nothing else matches
+    }
+    echo("no branch")
+    const suffix = "ord"
+    match word() {
+        "w{suffix}": echo("interpolated")
+        else: echo("wrong")
+    }
+    const glob = "w*"
+    match "word" {
+        glob: echo("wrong")
+        "word": echo("variable")
+    }
+    // Assignments and nesting
+    let numbers = [Int]
+    let total = 0
+    for number in 1..=5 {
+        match number {
+            4: break
+            else {
+                match number % 2 {
+                    0 { numbers += [number] }
+                    1 { numbers += [number]; total += number }
+                }
+            }
+        }
+    }
+    echo(numbers)
+    match total {
+        4 { total = 5 }
+        else {}
+    }
+    echo(total)
+}

@@ -1,0 +1,8 @@
+// Output
+// Expected a pattern of type 'Text', got 'Int'
+
+main {
+    match "a" {
+        1: echo("one")
+    }
+}

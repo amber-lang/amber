@@ -8,7 +8,7 @@ use crate::modules::builtin::{
 use crate::modules::command::cmd::Command;
 use crate::modules::command::modifier::CommandModifier;
 use crate::modules::condition::failure_handler::{peek_handler_keyword, FailureHandler};
-use crate::modules::condition::{ifchain::IfChain, ifcond::IfCondition};
+use crate::modules::condition::{ifchain::IfChain, ifcond::IfCondition, match_stmt::Match};
 use crate::modules::expression::expr::Expr;
 use crate::modules::function::{declaration::FunctionDeclaration, fail::Fail, ret::Return};
 use crate::modules::imports::import::Import;
@@ -44,6 +44,7 @@ pub enum StmtType {
     VariableSetDestruct(VariableSetDestruct),
     IfCondition(IfCondition),
     IfChain(Box<IfChain>),
+    Match(Box<Match>),
     ShorthandAdd(ShorthandAdd),
     ShorthandSub(ShorthandSub),
     ShorthandMul(ShorthandMul),
@@ -148,6 +149,7 @@ impl Statement {
                 // Conditions
                 IfChain,
                 IfCondition,
+                Match,
                 // Command
                 Echo,
                 Mv,
@@ -267,6 +269,7 @@ impl Statement {
             StmtType::Continue(_) => Flow::CONTINUE,
             StmtType::IfCondition(cond) => cond.flow(),
             StmtType::IfChain(chain) => chain.flow(),
+            StmtType::Match(stmt) => stmt.flow(),
             StmtType::InfiniteLoop(stmt) => stmt.flow(),
             StmtType::WhileLoop(stmt) => stmt.flow(),
             StmtType::IterLoop(stmt) => stmt.block.flow().loop_outcomes(true),
