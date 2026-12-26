@@ -23,6 +23,7 @@ use std::time::Instant;
 use wildmatch::WildMatchPattern;
 
 pub mod postprocessor;
+mod script_help;
 pub mod shell_resolve;
 
 #[derive(Clone, Debug)]
@@ -384,6 +385,11 @@ impl AmberCompiler {
     }
 
     pub fn translate(&self, block: Block, meta: ParserMetadata) -> Result<String, Message> {
+        let script_help = if self.options.test_mode {
+            None
+        } else {
+            script_help::gen_script_help(&block, &meta.context.expr)
+        };
         let ast_forest = self.get_sorted_ast_forest(block, &meta);
         let mut meta_translate = TranslateMetadata::new(meta, &self.options);
         let time = Instant::now();
@@ -401,6 +407,9 @@ impl AmberCompiler {
         }
 
         let mut result = BlockFragment::new(Vec::new(), false);
+        if let Some(script_help) = script_help {
+            result.append(script_help.to_frag());
+        }
         // The preamble is generated after the body so that only builtins
         // actually present in the output pull in their preamble variables.
         result.append(self.gen_preamble(
