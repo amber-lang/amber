@@ -83,7 +83,8 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
             syntax(meta, &mut comment)?;
             self.comment = Some(comment);
         }
-        // Get all the user-defined compiler flags
+        // The statement has read the flags unless a comment stands above them
+        self.flags = meta.context.cc_flags.clone();
         while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
             // Push to the flags vector as it is more safe in case of parsing errors
             self.flags
