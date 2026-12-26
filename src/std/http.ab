@@ -64,7 +64,12 @@ pub fun file_upload(url: Text, path: Text, method: Text = "PUT", headers: [Text]
             for header in headers {
                 header_args += ["-H", header]
             }
-            return $ curl -L --silent -S --fail --globoff -X "{method}" "{header_args}" --upload-file "{path}" "{url}" $?
+            let body_args = ["--upload-file", path]
+            // `--upload-file` adds the name of the file to a URL that ends with a slash or has no path
+            if ends_with(url, "/") or not text_contains(replace_one(url, "://", ""), "/") {
+                body_args = ["-H", "Content-Type:", "--data-binary", "@{path}"]
+            }
+            return $ curl -L --silent -S --fail --globoff -X "{method}" "{body_args}" "{header_args}" "{url}" $?
         }
         is_command("wget") {
             for header in headers {
@@ -80,7 +85,7 @@ pub fun file_upload(url: Text, path: Text, method: Text = "PUT", headers: [Text]
 
 /// Uploads a file as a field of a `multipart/form-data` POST request, like an HTML form does, and returns the response of the server.
 ///
-/// The function uses `curl`. It fails if the file does not exist, if `curl` is not available,
+/// The function uses `curl`. It fails if the file does not exist, if `curl` is not available, if `field` contains `=`,
 /// or if the server responds with an error.
 ///
 /// ### Usage
@@ -93,6 +98,8 @@ pub fun file_upload(url: Text, path: Text, method: Text = "PUT", headers: [Text]
 pub fun file_upload_form(url: Text, path: Text, field: Text = "file", headers: [Text] = [Text]): Text? {
     if not file_exists(path): fail 1
     if not is_command("curl"): fail 1
+    // `curl` separates the name of the field from the file with the first `=`
+    if text_contains(field, "="): fail 1
     if starts_with(path, "-"): path = "./{path}"
 
     let header_args = [Text]
@@ -102,7 +109,7 @@ pub fun file_upload_form(url: Text, path: Text, field: Text = "file", headers: [
     // Inside of quotes `;` and `,` belong to the path instead of starting an option of `curl`
     const quoted = replace(replace(path, "\\", "\\\\"), "\"", "\\\"")
     const form = "{field}=@\"{quoted}\""
-    return $ curl -L --silent -S --fail "{header_args}" -F "{form}" "{url}" $?
+    return $ curl -L --silent -S --fail --globoff "{header_args}" -F "{form}" "{url}" $?
 }
 
 /// Makes a HTTP request using available command-line tools or bash's network sockets as failover.
