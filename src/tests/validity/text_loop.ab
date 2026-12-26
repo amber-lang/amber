@@ -1,0 +1,61 @@
+// Output
+// a
+// _
+// *
+// $
+// 0:x 2:z
+// 3
+// xy:xyz:z
+// no characters
+// 2 1 2 1
+
+fun count(text: Text): Int {
+    let result = 0
+    for char in text {
+        if char != "-" {
+            result += 1
+        }
+    }
+    return result
+}
+
+fun nested(text: Text, depth: Int): Text {
+    let result = ""
+    for char in text {
+        result += "{char}"
+        if depth > 0 and char == "y" {
+            result += ":" + nested(text, depth - 1) + ":"
+        }
+    }
+    return result
+}
+
+main {
+    for char in "a_*$" {
+        echo(char)
+    }
+    let found = ""
+    for index, char in "xyz" {
+        if char == "y": continue
+        found += " {index}:{char}"
+    }
+    echo(found[1..99])
+    echo(count("a-b-c"))
+    echo(nested("xyz", 1))
+    for char in "" {
+        echo("wrong {char}")
+    }
+    echo("no characters")
+    // Changes to the text do not affect the running loop
+    let text = "12"
+    let order = ""
+    for char in text {
+        text = "9999"
+        order = "{char} {order}"
+    }
+    for char in "12" {
+        order += "{char} "
+        if char == "1": break
+    }
+    echo("{order[0..=2]} {order[0..=2]}")
+}

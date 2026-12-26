@@ -78,6 +78,10 @@ impl TranslateModule for IterLoop {
             }
         }
 
+        if self.iter_expr.get_type() == Type::Text {
+            return self.translate_text_loop(meta);
+        }
+
         let iter_name_str = get_variable_name(&self.iter_name, self.iter_global_id);
         let iter_name = raw_fragment!("{}", iter_name_str);
 
@@ -192,6 +196,7 @@ impl TypeCheckModule for IterLoop {
         // Determine iterator type after typechecking
         self.iter_type = match self.iter_expr.get_type() {
             Type::Array(kind) => *kind,
+            Type::Text => Type::Text,
             t if t.is_allowed_in(&Type::array_of(Type::Generic)) => Type::Generic,
             _ => {
                 let pos = self.iter_expr.get_position();
@@ -225,6 +230,47 @@ impl TypeCheckModule for IterLoop {
 }
 
 impl IterLoop {
+    /// Runs the body for each character of a text
+    fn translate_text_loop(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        let id = meta.gen_value_id();
+        let pos = format!("__AMBER_POS_{id}");
+        // The loop goes over the text as it was at the start, like a loop over an array
+        let value = self.iter_expr.translate(meta);
+        let stmt = VarStmtFragment::new("iter_text", Type::Text, value).with_global_id(id);
+        let text = meta.push_ephemeral_variable(stmt);
+        let length = text.clone().with_quotes(false).with_length_getter(true).to_frag();
+
+        let mut body = vec![];
+        let mut variables = pos.clone();
+        if let Some(index) = &self.iter_index {
+            let index = get_variable_name(index, self.iter_index_global_id);
+            variables += &format!(" {index}");
+            body.push(raw_fragment!("{index}=${{{pos}}}"));
+        }
+        let item = get_variable_name(&self.iter_name, self.iter_global_id);
+        let char = text.with_char_index(raw_fragment!("${{{pos}}}")).to_frag();
+        variables += &format!(" {item}");
+        body.push(fragments!(raw_fragment!("{item}="), char));
+        // A recursive call must not move the position of this loop
+        let declaration = if meta.is_fun_ctx() {
+            raw_fragment!("typeset {variables}")
+        } else {
+            FragmentKind::Empty
+        };
+
+        BlockFragment::new(
+            vec![
+                declaration,
+                fragments!(raw_fragment!("for (( {pos}=0; {pos} < "), length, raw_fragment!("; {pos}++ )); do")),
+                BlockFragment::new(body, true).to_frag(),
+                self.block.translate(meta),
+                fragments!("done"),
+            ],
+            false,
+        )
+        .to_frag()
+    }
+
     fn translate_indexed_array(
         &self,
         meta: &mut TranslateMetadata,

@@ -1,0 +1,6 @@
+// Output
+// Cannot replace a character of a text with a value of type 'Int'
+
+let text = "abc"
+text[0] = 1
+echo(text)

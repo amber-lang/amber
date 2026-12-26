@@ -1,0 +1,67 @@
+// Output
+// h o
+// o l
+// ell hel
+// []
+// b
+// h i
+// Jello
+// Jelly
+// Jel-ly
+// n!
+// a"$b
+// 7
+// xbc
+// y
+// JellY!
+
+fun first_to(ref text: Text, value: Text): Null {
+    text[0] = value
+}
+
+fun last_to(ref text: Text, index: Int, value: Text): Null {
+    text[index] = value
+    echo(text[index])
+}
+
+fun word(): Text {
+    return "hi"
+}
+
+main {
+    let value = "hello"
+    const last = 4
+    echo("{value[0]} {value[last]}")
+    echo("{value[-1]} {value[last - 1]}")
+    echo("{value[1..4]} {value[0..=2]}")
+    echo("[{value[9]}]")
+    // Texts in arrays and texts returned by functions
+    const words = ["abc", "def"]
+    echo(words[0][1])
+    echo("{word()[0]} {word()[1]}")
+
+    value[0] = "J"
+    echo(value)
+    value[last] = "y"
+    echo(value)
+    value[-2] = "-{value[-2]}"
+    echo(value)
+    let short = "no"
+    short = short[0]
+    short = "{short}?"
+    short[1] = "!"
+    echo(short)
+    let special = "a.$b"
+    special[1] = "\""
+    echo(special)
+    const digits = "0123456789"
+    echo(digits[len(word()) + 5])
+
+    let by_ref = "abc"
+    first_to(by_ref, "x")
+    echo(by_ref)
+    let other = "Jelly!"
+    last_to(other, -2, "y")
+    other[4] = "Y"
+    echo(other)
+}

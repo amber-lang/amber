@@ -44,6 +44,17 @@ impl Access {
         Access::default()
     }
 
+    fn translate_index(&self, meta: &mut TranslateMetadata, mut var: VarExprFragment) -> FragmentKind {
+        var.kind = self.get_type();
+        match self.index.as_ref() {
+            Some(index) if self.kind == Type::Text && !matches!(index.value, Some(ExprType::Range(_))) => {
+                let index = index.translate(meta);
+                var.with_char_index(index).to_frag()
+            }
+            index => var.with_index_by_expr(meta, index.clone()).to_frag(),
+        }
+    }
+
     pub fn set_left(&mut self, left: Expr) {
         *self.left = left;
     }
@@ -112,12 +123,12 @@ impl TypeCheckModule for Access {
 
         if let Some(ref mut index_expr) = self.index.as_mut() {
             let pos = self.left.get_position();
-            if !self.kind.is_allowed_in(&Type::array_of(Type::Generic)) {
+            if self.kind != Type::Text && !self.kind.is_allowed_in(&Type::array_of(Type::Generic)) {
                 return error_pos!(
                     meta,
                     pos,
                     format!(
-                        "Cannot index a non-array expression of type '{}'",
+                        "Cannot index an expression of type '{}', expected an array or 'Text'",
                         self.kind
                     )
                 );
@@ -135,19 +146,15 @@ impl TranslateModule for Access {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let left_frag = self.left.translate(meta);
         match left_frag {
-            FragmentKind::VarExpr(mut var) => {
-                var.kind = self.get_type();
-                var.with_index_by_expr(meta, *self.index.clone()).to_frag()
-            }
+            // An already indexed variable, such as `texts[0][1]`, needs a variable of its own
+            FragmentKind::VarExpr(var) if var.index.is_none() => self.translate_index(meta, var),
             _ => {
                 let id = meta.gen_value_id();
                 let name = format!("access_{id}");
                 let stmt = VarStmtFragment::new(&name, self.left.get_type(), left_frag)
                     .with_ephemeral(true);
                 meta.stmt_queue.push_back(stmt.clone().to_frag());
-                let mut var = VarExprFragment::from_stmt(&stmt);
-                var.kind = self.get_type();
-                var.with_index_by_expr(meta, *self.index.clone()).to_frag()
+                self.translate_index(meta, VarExprFragment::from_stmt(&stmt))
             }
         }
     }
