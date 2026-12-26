@@ -769,6 +769,8 @@ fn test_cli_test_runs_in_temp_dir() {
     let run = |args: &[&str]| {
         Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
             .current_dir(dir.path())
+            // A shell in a container would not see the directories of the host
+            .env_remove("AMBER_TEST_STRATEGY")
             .arg("test")
             .args(args)
             .assert()
