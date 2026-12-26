@@ -75,12 +75,19 @@ impl TypeCheckModule for Len {
 impl TranslateModule for Len {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let value = self.value.translate(meta);
-        let id = meta.gen_value_id();
-        let var_stmt =
+        // get the length natively if input is a variable,
+        // otherwise store the value in ephemeral variable and get its length
+        if let FragmentKind::VarExpr(var) = value {
+            var.with_length_getter(true).to_frag()
+        } else {
+            let id = meta.gen_value_id();
+            let var_stmt =
             VarStmtFragment::new("__length", self.value.get_type(), value).with_global_id(id);
-        meta.push_ephemeral_variable(var_stmt)
-            .with_length_getter(true)
-            .to_frag()
+
+            meta.push_ephemeral_variable(var_stmt)
+                .with_length_getter(true)
+                .to_frag()
+        }
     }
 }
 
