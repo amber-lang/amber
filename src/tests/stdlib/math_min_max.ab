@@ -1,0 +1,22 @@
+import { math_max, math_min } from "std/math"
+
+// Output
+// 3 7
+// 3 7
+// -7 -3
+// 2 2
+// 1.5 1.75
+// 4
+// true
+
+main {
+    echo("{math_min(3, 7)} {math_max(3, 7)}")
+    echo("{math_min(7, 3)} {math_max(7, 3)}")
+    echo("{math_min(-3, -7)} {math_max(-3, -7)}")
+    echo("{math_min(2, 2)} {math_max(2, 2)}")
+    echo("{math_min(1.5, 1.75)} {math_max(1.5, 1.75)}")
+    // The result keeps the type of the numbers
+    const items = ["a", "b", "c", "d", "e"]
+    echo(len(items[0..math_min(4, len(items))]))
+    echo(math_max(1, 2) is Int then "true" else "false")
+}

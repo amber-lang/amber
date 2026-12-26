@@ -76,3 +76,83 @@ pub fun math_abs(number) {
     if number < 0: return -number
     return number
 }
+
+/// Returns the sign of a number: `1` if it is positive, `-1` if it is negative, and `0` if it is zero
+///
+/// ### Usage
+/// ```ab
+/// let sign = math_sign(-42)
+/// echo(sign) // -1
+/// ```
+pub fun math_sign(number: Num): Int {
+    if number > 0: return 1
+    if number < 0: return -1
+    return 0
+}
+
+/// Returns the smaller of two numbers
+///
+/// ### Usage
+/// ```ab
+/// let smaller = math_min(3, 7)
+/// echo(smaller) // 3
+/// ```
+pub fun math_min(first, second) {
+    if second < first: return second
+    return first
+}
+
+/// Returns the larger of two numbers
+///
+/// ### Usage
+/// ```ab
+/// let larger = math_max(3, 7)
+/// echo(larger) // 7
+/// ```
+pub fun math_max(first, second) {
+    if second > first: return second
+    return first
+}
+
+/// Returns `base` raised to the power of `exponent`
+///
+/// The result has up to 15 significant digits, or all digits if it is an integer below 2^53.
+/// The function fails if the result is not a finite number, such as `0` to the power of `-1`.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     const power = math_pow(2, 10)?
+///     echo(power) // 1024
+/// }
+/// ```
+#[allow_absurd_cast]
+pub fun math_pow(base: Num, exponent: Num): Num? {
+    return $ awk 'BEGIN \{
+        base = ARGV[1] + 0
+        exponent = ARGV[2] + 0
+        if (base == 0 && exponent < 0) exit 1
+        if (base < 0 && exponent != int(exponent)) exit 1
+        power = base ^ exponent
+        text = sprintf(power == int(power) ? "%.0f" : "%.15g", power)
+        if (text ~ /[a-df-zA-Z]/) exit 1
+        print text
+    }' "{base}" "{exponent}" $? as Num
+}
+
+/// Returns the square root of a number
+///
+/// The result has up to 15 significant digits. The function fails if the number is negative.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     const root = math_sqrt(2.25)?
+///     echo(root) // 1.5
+/// }
+/// ```
+#[allow_absurd_cast]
+pub fun math_sqrt(number: Num): Num? {
+    if number < 0: fail 1
+    return $ awk 'BEGIN \{ printf "%.15g", sqrt(ARGV[1]) }' "{number}" $? as Num
+}
