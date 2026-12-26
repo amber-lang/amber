@@ -1,0 +1,112 @@
+// Every function in this file needs the `jq` command.
+// They read the text with `[inputs]` to accept exactly one JSON value. Plain `jq` succeeds on
+// an empty text and runs the filter once for each of several values.
+
+const single_value = "[inputs] | if length == 1 then .[0] else error(\"expected one JSON value\") end"
+
+/// Checks if the text is a single, valid JSON value. Also returns `false` if `jq` is not installed.
+///
+/// ### Usage
+/// ```ab
+/// json_is_valid("[1, 2]") // true
+/// json_is_valid("[1, 2") // false
+/// ```
+pub fun json_is_valid(json: Text): Bool {
+    $ printf "%s" "{json}" | jq -en "[inputs] | length == 1" > /dev/null 2>&1 $ failed {
+        return false
+    }
+    return true
+}
+
+/// Returns the value at the given `jq` path. Texts are returned without quotes, objects and arrays as JSON.
+///
+/// Fails if the value is missing or `null`, if the JSON is not valid, or if `jq` is not installed.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     const user = "\{\"name\": \"Ada\", \"langs\": [\"en\", \"fr\"]}"
+///     echo(json_get(user, ".name")?) // Ada
+///     echo(json_get(user, ".langs[1]")?) // fr
+///     echo(json_get(user, ".langs")?) // ["en","fr"]
+/// }
+/// ```
+pub fun json_get(json: Text, path: Text): Text? {
+    return $ printf "%s" "{json}" | jq -rn "{single_value} | ({path}) | if . == null then error(\"missing value\") else . end | if type == \"string\" then . else tojson end" 2> /dev/null $?
+}
+
+/// Returns the elements of the array, or the values of the object, at the given `jq` path.
+///
+/// Fails if there is no array or object, if the JSON is not valid, or if `jq` is not installed.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     for name in json_get_array("[\"Ada\", \"Alan\"]")? {
+///         echo(name)
+///     }
+/// }
+/// ```
+pub fun json_get_array(json: Text, path: Text = "."): [Text]? {
+    let result = [Text]
+    // `@sh` quotes each element for the shell, so that spaces and new lines in it are kept
+    const quoted = $ printf "%s" "{json}" | jq -rn "{single_value} | [({path}) | .[] | if type == \"string\" then . else tojson end] | @sh" 2> /dev/null $?
+    trust $ eval "{nameof(result)}=({quoted})" $
+    return result
+}
+
+/// Returns the keys of the object at the given `jq` path, in their original order.
+///
+/// Fails if there is no object, if the JSON is not valid, or if `jq` is not installed.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     const keys = json_keys("\{\"name\": \"Ada\", \"age\": 36}")? // ["name", "age"]
+/// }
+/// ```
+pub fun json_keys(json: Text, path: Text = "."): [Text]? {
+    return json_get_array(json, "({path}) | if type == \"object\" then to_entries | map(.key) else error(\"not an object\") end")?
+}
+
+/// Sets a text at the given `jq` path and returns the new JSON.
+///
+/// Fails if the JSON or the path is not valid, or if `jq` is not installed.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     echo(json_set("\{}", ".name", "Ada")?) // {"name":"Ada"}
+/// }
+/// ```
+pub fun json_set(json: Text, path: Text, value: Text): Text? {
+    return $ printf "%s" "{json}" | jq -cn --arg value "{value}" "{single_value} | ({path}) = \\\$value" 2> /dev/null $?
+}
+
+/// Sets a JSON value, such as a number, an array or an object, at the given `jq` path and returns the new JSON.
+///
+/// Fails if the JSON, the value or the path is not valid, or if `jq` is not installed.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     echo(json_set_raw("\{}", ".age", "36")?) // {"age":36}
+/// }
+/// ```
+pub fun json_set_raw(json: Text, path: Text, value: Text): Text? {
+    return $ printf "%s" "{json}" | jq -cn --argjson value "{value}" "{single_value} | ({path}) = \\\$value" 2> /dev/null $?
+}
+
+/// Removes the value at the given `jq` path and returns the new JSON.
+///
+/// Fails if the JSON or the path is not valid, or if `jq` is not installed.
+///
+/// ### Usage
+/// ```ab
+/// main {
+///     echo(json_remove("\{\"a\": 1, \"b\": 2}", ".a")?) // {"b":2}
+/// }
+/// ```
+pub fun json_remove(json: Text, path: Text): Text? {
+    return $ printf "%s" "{json}" | jq -cn "{single_value} | del({path})" 2> /dev/null $?
+}

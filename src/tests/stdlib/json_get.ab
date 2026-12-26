@@ -1,0 +1,30 @@
+import { json_get } from "std/json"
+
+// Output
+// Ada "L"
+// 0
+// false
+// []
+// it's $HOME `id` *
+// {"k":1}
+// Missing
+// Null
+// Empty
+// Not valid
+// Not a single value
+
+const data = "\{\"name\": \"Ada \\\"L\\\"\", \"n\": 0, \"f\": false, \"none\": null, \"empty\": \"\", \"tags\": [\"it's $HOME `id` *\", \{\"k\": 1}]}"
+
+main {
+    echo(json_get(data, ".name")?)
+    echo(json_get(data, ".n")?)
+    echo(json_get(data, ".f")?)
+    echo("[{json_get(data, ".empty")?}]")
+    echo(json_get(data, ".tags[0]")?)
+    echo(json_get(data, ".tags[1]")?)
+    json_get(data, ".missing") failed { echo("Missing") }
+    json_get(data, ".none") failed { echo("Null") }
+    json_get("", ".name") failed { echo("Empty") }
+    json_get("\{", ".name") failed { echo("Not valid") }
+    json_get("\{\"a\": 1} x", ".a") failed { echo("Not a single value") }
+}

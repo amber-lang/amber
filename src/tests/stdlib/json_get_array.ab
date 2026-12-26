@@ -1,0 +1,31 @@
+import { json_get_array, json_keys } from "std/json"
+
+// Output
+// 5
+// <a b>
+// <it's $HOME `id` *>
+// <>
+// <5>
+// <{"k":1}>
+// 2
+// 0
+// Not an array
+// zeta alpha
+// k
+// Not an object
+
+main {
+    const data = "\{\"zeta\": [\"a b\", \"it's $HOME `id` *\", \"\", 5, \{\"k\": 1}], \"alpha\": \{\"k\": 1}}"
+    const items = json_get_array(data, ".zeta")?
+    echo(len(items))
+    for item in items {
+        echo("<{item}>")
+    }
+    // A new line inside of an element does not split it
+    echo(len(json_get_array("[\"a\\nb\", \"c\"]")?))
+    echo(len(json_get_array("[]")?))
+    json_get_array("5") failed { echo("Not an array") }
+    echo(json_keys(data)?)
+    echo(json_keys(data, ".alpha")?)
+    json_keys("[1, 2]") failed { echo("Not an object") }
+}
