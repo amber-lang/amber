@@ -1,0 +1,8 @@
+// Output
+// Match patterns can only be literals or variables
+
+main {
+    match "a" {
+        trust $ echo a $: echo("a")
+    }
+}

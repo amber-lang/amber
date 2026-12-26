@@ -1,0 +1,8 @@
+// Output
+// Cannot match a value of type 'Num', expected 'Text', 'Int' or 'Bool'
+
+main {
+    match 1.5 {
+        1.5: echo("one and a half")
+    }
+}

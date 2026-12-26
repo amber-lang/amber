@@ -1,0 +1,9 @@
+// Output
+// Expected `else` to be the last branch of the match
+
+main {
+    match "a" {
+        else: echo("other")
+        "a": echo("a")
+    }
+}

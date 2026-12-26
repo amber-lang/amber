@@ -14,6 +14,7 @@ statement_local =
     expression |
     if_chain |
     if_statement |
+    match_statement |
     loop |
     loop_array |
     loop_array_iterator |
@@ -170,6 +171,7 @@ range_inclusive = expression, '..=', expression ;
 (* Conditional *)
 if_statement = KEYWORD_IF, expression, block, [ KEYWORD_ELSE, block ] ;
 if_chain = KEYWORD_IF, '{', { expression, block }, [ KEYWORD_ELSE, block ],  '}' ;
+match_statement = KEYWORD_MATCH, expression, '{', { expression, { ',', expression }, block }, [ KEYWORD_ELSE, block ], '}' ;
 ternary = expression, KEYWORD_THEN, expression, KEYWORD_ELSE, expression ;
 
 (* Main *)
