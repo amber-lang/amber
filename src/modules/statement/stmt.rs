@@ -94,7 +94,6 @@ pub struct Statement {
 impl Statement {
     /// Parses the compiler flags that may precede the value
     fn parse_flags(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        let start = meta.get_index();
         let start_token = meta.get_current_token();
         let mut flags = HashSet::new();
         while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
@@ -107,8 +106,6 @@ impl Statement {
             None | Some("}") => return error!(meta, start_token, "Compiler flags must be followed by a statement"),
             // A comment is a statement too, and would take the flags of the one below it
             Some(word) if word.starts_with("//") => return error!(meta, start_token, "Compiler flags must be placed below the comments of a statement"),
-            // Declarations parse and keep their own flags
-            Some("pub" | "fun" | "let" | "const") => meta.set_index(start),
             _ => {}
         }
         self.flags = Some(Box::new(flags));

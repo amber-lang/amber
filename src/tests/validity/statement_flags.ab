@@ -5,6 +5,10 @@
 // 1
 // failed
 // 0
+// 1 2 3
+
+#[allow_dead_code]
+pub import { join } from "std/text"
 
 fun cast(value: Text) {
     #[allow_absurd_cast]
@@ -33,4 +37,14 @@ main {
     #[allow_dead_code]
     const copy = "0"
     echo(copy as Num)
+}
+
+#[allow_public_mutable]
+if true {
+    pub let first = 0
+    pub let [second, third] = [2, 3]
+    first = 1
+    second += 0
+    third += 0
+    echo("{first} {second} {third}")
 }
