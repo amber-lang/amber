@@ -1,8 +1,18 @@
 import * from "std/text"
 
 // Output
-// apple,banana,cherry
+// apple, banana, cherry
+// a - b
+// ab
+// one
+// []
+// a b, *, -n
 
 main {
     echo(join(["apple", "banana", "cherry"], ", "))
+    echo(join(["a", "b"], " - "))
+    echo(join(["a", "b"], ""))
+    echo(join(["one"], ", "))
+    echo("[{join([Text], ", ")}]")
+    echo(join(["a b", "*", "-n"], ", "))
 }
