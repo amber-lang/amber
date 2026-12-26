@@ -6,6 +6,8 @@ import { math_max, math_min } from "std/math"
 // -7 -3
 // 2 2
 // 1.5 1.75
+// 1.5 2
+// 1 2.5
 // 4
 // true
 
@@ -15,6 +17,8 @@ main {
     echo("{math_min(-3, -7)} {math_max(-3, -7)}")
     echo("{math_min(2, 2)} {math_max(2, 2)}")
     echo("{math_min(1.5, 1.75)} {math_max(1.5, 1.75)}")
+    echo("{math_min(1.5, 2)} {math_max(1.5, 2)}")
+    echo("{math_min(1, 2.5)} {math_max(1, 2.5)}")
     // The result keeps the type of the numbers
     const items = ["a", "b", "c", "d", "e"]
     echo(len(items[0..math_min(4, len(items))]))

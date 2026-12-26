@@ -98,8 +98,11 @@ pub fun math_sign(number: Num): Int {
 /// echo(smaller) // 3
 /// ```
 pub fun math_min(first, second) {
-    if second < first: return second
-    return first
+    // The sum is only here for its type: `Num` if any of the numbers is a `Num`, and `Int` otherwise
+    let result = first + second
+    result = first
+    if second < first: result = second
+    return result
 }
 
 /// Returns the larger of two numbers
@@ -110,13 +113,16 @@ pub fun math_min(first, second) {
 /// echo(larger) // 7
 /// ```
 pub fun math_max(first, second) {
-    if second > first: return second
-    return first
+    // The sum is only here for its type: `Num` if any of the numbers is a `Num`, and `Int` otherwise
+    let result = first + second
+    result = first
+    if second > first: result = second
+    return result
 }
 
 /// Returns `base` raised to the power of `exponent`
 ///
-/// The result has up to 15 significant digits, or all digits if it is an integer below 2^53.
+/// The result has up to 15 significant digits, or all digits if it is an integer up to 2^53.
 /// The function fails if the result is not a finite number, such as `0` to the power of `-1`.
 ///
 /// ### Usage
@@ -134,8 +140,10 @@ pub fun math_pow(base: Num, exponent: Num): Num? {
         if (base == 0 && exponent < 0) exit 1
         if (base < 0 && exponent != int(exponent)) exit 1
         power = base ^ exponent
-        text = sprintf(power == int(power) ? "%.0f" : "%.15g", power)
-        if (text ~ /[a-df-zA-Z]/) exit 1
+        whole = power <= 2 ^ 53 && power >= -(2 ^ 53) && power == int(power)
+        text = sprintf(whole ? "%.0f" : "%.15g", power)
+        # Infinity or not a number
+        if (text ~ /[nN]/) exit 1
         print text
     }' "{base}" "{exponent}" $? as Num
 }
@@ -154,5 +162,10 @@ pub fun math_pow(base: Num, exponent: Num): Num? {
 #[allow_absurd_cast]
 pub fun math_sqrt(number: Num): Num? {
     if number < 0: fail 1
-    return $ awk 'BEGIN \{ printf "%.15g", sqrt(ARGV[1]) }' "{number}" $? as Num
+    return $ awk 'BEGIN \{
+        number = ARGV[1] + 0
+        # Infinity
+        if (sprintf("%.15g", number) ~ /[nN]/) exit 1
+        printf "%.15g", sqrt(number)
+    }' "{number}" $? as Num
 }
