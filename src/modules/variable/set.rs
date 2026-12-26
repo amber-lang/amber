@@ -161,8 +161,10 @@ impl VariableSet {
                 let value = fragments!("$(( ", index.clone(), " < 0 ? ", index.clone(), " + ", length, " : ", index, " ))");
                 let stmt = VarStmtFragment::new("text_index", Type::Int, value).with_global_id(id);
                 let index = meta.push_ephemeral_variable(stmt).with_quotes(false).to_frag();
-                let end = fragments!("$(( ", index.clone(), " + 1 ))");
-                (index, end)
+                // An index before the start of the text puts the value at the start
+                let start = fragments!("$(( ", index.clone(), " < 0 ? 0 : ", index.clone(), " ))");
+                let end = fragments!("$(( ", index.clone(), " < 0 ? 0 : ", index, " + 1 ))");
+                (start, end)
             }
         };
 

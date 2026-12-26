@@ -151,10 +151,9 @@ impl TranslateModule for Access {
             _ => {
                 let id = meta.gen_value_id();
                 let name = format!("access_{id}");
-                let stmt = VarStmtFragment::new(&name, self.left.get_type(), left_frag)
-                    .with_ephemeral(true);
-                meta.stmt_queue.push_back(stmt.clone().to_frag());
-                self.translate_index(meta, VarExprFragment::from_stmt(&stmt))
+                let stmt = VarStmtFragment::new(&name, self.left.get_type(), left_frag);
+                let var = meta.push_ephemeral_variable(stmt);
+                self.translate_index(meta, var)
             }
         }
     }
