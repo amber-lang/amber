@@ -425,6 +425,16 @@ fn test_runtime_shell_command_uses_shell_env_without_target() {
 }
 
 #[test]
+fn test_is_legacy_bash_version() {
+    for version in ["3 2\n", "4 0\n", "4 2\n"] {
+        assert!(AmberCompiler::is_legacy_bash_version(version), "{version}");
+    }
+    for version in ["4 3\n", "5 0\n", "5 3\n", " \n", ""] {
+        assert!(!AmberCompiler::is_legacy_bash_version(version), "{version}");
+    }
+}
+
+#[test]
 fn test_parse_with_debug_flags() {
     let code = r#"main { echo("test") }"#;
     let options = CompilerOptions {
