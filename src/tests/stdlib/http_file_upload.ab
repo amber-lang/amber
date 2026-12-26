@@ -1,0 +1,51 @@
+import { file_upload, file_upload_form } from "std/http"
+import { temp_dir_create } from "std/fs"
+
+// Output
+// curl [-L] [--silent] [-S] [--fail] [--globoff] [-X] [PUT] [--upload-file] [a b.txt] [http://localhost/a]
+// curl [-L] [--silent] [-S] [--fail] [--globoff] [-X] [POST] [-H] [x-a: 1 2] [--upload-file] [./-b.txt] [http://localhost/a]
+// curl [-L] [--silent] [-S] [--fail] [-H] [x-a: 1 2] [-F] [image=@"c;\"\\.txt"] [http://localhost/a]
+// wget [-qO-] [--method=PUT] [--body-file=a b.txt] [http://localhost/a]
+// wget [-qO-] [--method=POST] [--header] [x-a: 1 2] [--body-file=./-b.txt] [http://localhost/a]
+// The form needs curl
+// Missing file
+// Server error
+// No tool
+
+// The tools are replaced with stubs that print their arguments
+fun create_tool(dir: Text, tool: Text, code: Int): Null {
+    trust $ printf '%s\n' '#!/bin/sh' 'printf "%s" "\$\{0##*/}"; printf " [%s]" "\$@"' "exit {code}" > "{dir}/{tool}" $
+    trust $ chmod +x "{dir}/{tool}" $
+}
+
+main {
+    const url = "http://localhost/a"
+    const headers = ["x-a: 1 2"]
+    const curl = temp_dir_create("amber-XXXX", true, true)?
+    const wget = temp_dir_create("amber-XXXX", true, true)?
+    const broken = temp_dir_create("amber-XXXX", true, true)?
+    create_tool(curl, "curl", 0)
+    create_tool(wget, "wget", 0)
+    create_tool(broken, "curl", 22)
+    trust cd(curl)
+    trust $ touch "a b.txt" ./-b.txt 'c;"\\.txt' $
+
+    const old_path = trust $ echo "\$PATH" $
+    trust $ PATH="{curl}" $
+    echo(file_upload(url, "a b.txt")?)
+    echo(file_upload(url, "-b.txt", "POST", headers)?)
+    echo(file_upload_form(url, "c;\"\\.txt", "image", headers)?)
+    trust $ PATH="{wget}" $
+    echo(file_upload(url, "a b.txt")?)
+    echo(file_upload(url, "-b.txt", "POST", headers)?)
+    file_upload_form(url, "a b.txt") failed { echo("The form needs curl") }
+    trust $ PATH="{curl}" $
+    file_upload(url, "missing.txt") failed { echo("Missing file") }
+    trust $ PATH="{broken}" $
+    file_upload(url, "a b.txt") failed { echo("Server error") }
+    trust $ PATH="/nonexistent" $
+    file_upload(url, "a b.txt") failed { echo("No tool") }
+    trust $ PATH="{old_path}" $
+    // The working directory is removed on exit
+    trust cd("/")
+}
