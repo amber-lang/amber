@@ -163,6 +163,11 @@ impl VarExprFragment {
         self
     }
 
+    /// Reads one character of a text
+    pub fn with_char_index(self, index: FragmentKind) -> Self {
+        self.with_index_by_value(VarIndexValue::Range(index, RawFragment::new("1").to_frag()))
+    }
+
     pub fn with_index_by_value<T: Into<Option<VarIndexValue>>>(mut self, index: T) -> Self {
         self.index = index.into().map(Box::new);
         self
@@ -336,6 +341,19 @@ impl VarExprFragment {
                     "[@]"
                 };
                 format!("{slice}:{offset}:{length}")
+            }
+            // Characters of a text. `${text:-1:1}` would give a default value, so an offset
+            // that is or expands to a negative number before `eval` is separated from the colon.
+            // An empty length reaches the end of the text.
+            (Type::Text, Some(VarIndexValue::Range(offset, length))) => {
+                let offset = offset.with_quotes(false).to_string(meta);
+                let length = length.with_quotes(false).to_string(meta);
+                let space = if self.is_ref || offset.starts_with('-') { " " } else { "" };
+                if length.is_empty() {
+                    format!(":{space}{offset}")
+                } else {
+                    format!(":{space}{offset}:{length}")
+                }
             }
             (_, Some(VarIndexValue::Index(index))) => {
                 let index = index.with_quotes(false).to_string(meta);

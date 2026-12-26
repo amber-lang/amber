@@ -1,0 +1,117 @@
+// Output
+// h o
+// o l
+// ell hel
+// []
+// b
+// h i
+// Jello
+// Jelly
+// Jel-ly
+// n!
+// a"$b
+// 7
+// xbc
+// y
+// JellY!
+// Xabc abcX abX
+// a
+// xa
+// wxyzX
+// abcX
+// aXc
+
+let picked = ""
+
+fun first_to(ref text: Text, value: Text): Null {
+    text[0] = value
+}
+
+fun last_to(ref text: Text, index: Int, value: Text): Null {
+    text[index] = value
+    echo(text[index])
+}
+
+fun first(depth: Int): Text {
+    if depth == 0: return "abc"
+    return first(depth - 1)[0]
+}
+
+fun extend(ref text: Text): Text {
+    text = "wxyzw"
+    return "X"
+}
+
+// Each call has its own text to index
+fun pick(depth: Int, words: [Text]): Int {
+    if depth < 0: return 0
+    const next = depth == 1 then ["xyz"] else ["qrs"]
+    picked += words[0][pick(depth - 1, next)]
+    return 0
+}
+
+fun word(): Text {
+    return "hi"
+}
+
+main {
+    let value = "hello"
+    const last = 4
+    echo("{value[0]} {value[last]}")
+    echo("{value[-1]} {value[last - 1]}")
+    echo("{value[1..4]} {value[0..=2]}")
+    echo("[{value[9]}]")
+    // Texts in arrays and texts returned by functions
+    const words = ["abc", "def"]
+    echo(words[0][1])
+    echo("{word()[0]} {word()[1]}")
+
+    value[0] = "J"
+    echo(value)
+    value[last] = "y"
+    echo(value)
+    value[-2] = "-{value[-2]}"
+    echo(value)
+    let short = "no"
+    short = short[0]
+    short = "{short}?"
+    short[1] = "!"
+    echo(short)
+    let special = "a.$b"
+    special[1] = "\""
+    echo(special)
+    const digits = "0123456789"
+    echo(digits[len(word()) + 5])
+
+    let by_ref = "abc"
+    first_to(by_ref, "x")
+    echo(by_ref)
+    let other = "Jelly!"
+    last_to(other, -2, "y")
+    other[4] = "Y"
+    echo(other)
+    // An index outside of the text puts the value at that end
+    let before = "abc"
+    before[-4] = "X"
+    let after = "abc"
+    after[3] = "X"
+    let end = "abc"
+    end[-1] = "X"
+    echo("{before} {after} {end}")
+
+    echo(first(2))
+    pick(1, ["abc"])
+    echo(picked)
+
+    // The function changes the text before the character is replaced
+    let changed = "abc"
+    changed[-1] = extend(changed)
+    echo(changed)
+    let far = "abc"
+    far[9223372036854775807] = "X"
+    echo(far)
+    const position = 1
+    let middle = "abc"
+    middle[position] = "X"
+    echo(middle)
+}

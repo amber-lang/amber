@@ -92,7 +92,8 @@ impl Return {
         // result into this function's return binding, so the re-assignment
         // would be a self-assignment (ShellCheck SC2269).
         let is_self_return = match &result {
-            FragmentKind::VarExpr(var) => {
+            // A part of the result, such as `return name()[0]`, still has to be assigned
+            FragmentKind::VarExpr(var) if var.index.is_none() => {
                 let name = var.get_name();
                 name == fun_name || name.starts_with(&format!("{fun_name}__"))
             }
