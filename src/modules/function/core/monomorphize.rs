@@ -161,13 +161,11 @@ impl<'a> Monomorphizer<'a> {
 
     /// Check if provided argument types match defined parameter types
     fn check_arg_types(&mut self) -> Result<(), Failure> {
-        if !self.signature.is_fully_typed() {
-            return Ok(());
-        }
         for (index, (param, given)) in
             izip!(self.signature.params.iter(), self.args.iter()).enumerate()
         {
-            if !given.kind.is_allowed_in(&param.kind) {
+            // A generic parameter accepts any type
+            if param.kind != Type::Generic && !given.kind.is_allowed_in(&param.kind) {
                 let message = argument_type_mismatch(self.signature, index, param, &given.kind);
                 return error!(self.meta, self.fun_call_tok.clone(), message);
             }

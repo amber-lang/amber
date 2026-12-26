@@ -1,0 +1,9 @@
+// Output
+// 2nd argument 'times' of function 'repeat' expects type 'Int', but 'Text' was given
+
+fun repeat(value, times: Int) {
+    echo("{value} {times}")
+}
+
+repeat("a", 2)
+repeat("a", "b")
