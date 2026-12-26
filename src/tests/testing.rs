@@ -224,3 +224,24 @@ mod test {
         assert_eq!(result.unwrap(), 1);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn test_run_test_working_directory() {
+    let current = std::env::current_dir().expect("Failed to get the current directory");
+    let run = |shell: &str, no_temp_dir: bool| {
+        let output = crate::testing::run_test(std::process::Command::new(shell), "pwd -P", no_temp_dir)
+            .expect("Failed to run the test");
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    };
+
+    // A relative path of the shell starts from the current directory
+    let relative = "../".repeat(current.components().count() - 1) + "bin/sh";
+    for shell in ["sh", "/bin/sh", &relative] {
+        let dir = run(shell, false);
+        assert!(dir.contains("amber-test-"), "{shell} ran in {dir}");
+        assert!(!std::path::Path::new(&dir).exists());
+    }
+    let current = current.canonicalize().expect("Failed to resolve the current directory");
+    assert_eq!(run("sh", true), current.to_string_lossy());
+}

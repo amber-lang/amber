@@ -87,7 +87,7 @@ pub fn get_tests_to_run(
 
 /// Runs the compiled test. Each test gets an empty temporary directory, so the files that it
 /// creates are removed and do not affect the other tests that run at the same time.
-fn run_test(mut shell: Command, code: &str, no_temp_dir: bool) -> std::io::Result<Output> {
+pub(crate) fn run_test(mut shell: Command, code: &str, no_temp_dir: bool) -> std::io::Result<Output> {
     if no_temp_dir {
         return shell.arg("-c").arg(code).output();
     }
