@@ -779,6 +779,27 @@ fn test_cli_test_runs_in_temp_dir() {
     run(&[]).success().stdout(predicate::str::contains("2 tests passed"));
     assert!(!dir.path().join("note.txt").exists());
 
+    // A relative path of the shell still starts from the current directory
+    let shell = AmberCompiler::find_shell(None).expect("Failed to find shell");
+    std::fs::create_dir(dir.path().join("tools")).expect("Failed to create a directory");
+    std::fs::write(
+        dir.path().join("tools/shell"),
+        format!("#!/bin/sh\nexec {:?} \"$@\"\n", shell.get_program()),
+    )
+    .expect("Failed to write the shell");
+    Command::new("chmod")
+        .args(["+x", "tools/shell"])
+        .current_dir(dir.path())
+        .assert()
+        .success();
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(dir.path())
+        .env_remove("AMBER_TEST_STRATEGY")
+        .env("AMBER_SHELL", "./tools/shell")
+        .args(["test", "--target", "bash-3.2"])
+        .assert()
+        .success();
+
     run(&["--no-temp-dir", "--test-case", "first"]).success();
     assert!(dir.path().join("note.txt").exists());
 }
