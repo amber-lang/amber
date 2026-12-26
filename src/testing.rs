@@ -98,7 +98,12 @@ pub(crate) fn run_test(mut shell: Command, code: &str, no_temp_dir: bool) -> std
         shell = absolute;
     }
     let dir = tempfile::Builder::new().prefix("amber-test-").tempdir()?;
-    shell.arg("-c").arg(code).current_dir(dir.path()).output()
+    let output = shell.arg("-c").arg(code).current_dir(dir.path()).output();
+    let path = dir.path().to_path_buf();
+    if let Err(err) = dir.close() {
+        eprintln!("Failed to remove the temporary directory {}: {err}", path.display());
+    }
+    output
 }
 
 pub fn handle_test(command: TestCommand) -> Result<i32, Box<dyn Error>> {
