@@ -112,6 +112,11 @@ pub fun split(text: Text, delimiter: Text): [Text] {
             shellname() == "bash": $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
         }
     }
+
+    // Unlike zsh and ksh, bash drops an empty field at the end
+    if shellname() == "bash" {
+        if delimiter != "" and ends_with(text, delimiter): result += [""]
+    }
     return result
 }
 

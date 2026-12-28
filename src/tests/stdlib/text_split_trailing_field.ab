@@ -1,0 +1,20 @@
+// Output
+// 3: a|b|
+// 3: a||b
+// 2: |
+// 2: a|
+// 3: a|b|
+
+import { join, split, split_lines, split_words } from "std/text"
+
+fun show(parts: [Text]) {
+    echo("{len(parts)}: {join(parts, "|")}")
+}
+
+main {
+    show(split("a,b,", ","))
+    show(split("a,,b", ","))
+    show(split(",", ","))
+    show(split_lines("a\n"))
+    show(split_words("a b "))
+}
