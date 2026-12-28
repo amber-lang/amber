@@ -1,0 +1,5 @@
+pub const number = 1
+
+pub fun hello(): Null {
+    echo("Hello")
+}

@@ -664,93 +664,6 @@ fn test_cli_shebang() {
     );
 }
 
-#[test]
-fn test_cli_shebang_no_value() {
-    let mut cmd = Command::new(amber_bin());
-    cmd.args(["build", "src/tests/validity/hello_world.ab", "--shebang"])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains(
-            "a value is required for '--shebang <SHEBANG>",
-        ));
-}
-
-#[test]
-fn test_cli_shebang_empty_string() {
-    let mut cmd = Command::new(amber_bin());
-    let output = cmd
-        .args([
-            "build",
-            "src/tests/validity/hello_world.ab",
-            "-",
-            "--shebang",
-            "",
-        ])
-        .output()
-        .expect("Failed to execute command");
-
-    let stdout_str = String::from_utf8(output.stdout).expect("Stdout was not UTF-8");
-
-    let first_line = stdout_str.lines().next().expect("Output was empty");
-
-  assert!(first_line.starts_with("#!/usr/bin/env"));
-}
-
-// Imports starting with `~/` read the module from the HOME folder
-#[test]
-fn test_cli_import_from_home_folder() {
-    let home = TempDir::new().expect("Failed to create home folder");
-    let helpers = home.path().join("~");
-    std::fs::create_dir_all(&helpers).expect("Failed to create helpers folder");
-    std::fs::write(
-        helpers.join("math.ab"),
-        "pub fun sum(a: Int, b: Int): Int {\n    return a + b\n}\n",
-    )
-    .expect("Failed to write module");
-
-    let project = TempDir::new().expect("Failed to create project folder");
-    let main = project.path().join("main.ab");
-    std::fs::write(
-        &main,
-        "import { sum } from \"~/~/math.ab\"\n\nmain {\n    echo(sum(2, 3))\n}\n",
-    )
-    .expect("Failed to write main file");
-
-    Command::new(amber_bin())
-        .env("HOME", home.path())
-        .arg("run")
-        .arg(&main)
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("5"));
-
-    for home_value in [None, Some("")] {
-        let mut cmd = Command::new(amber_bin());
-        if let Some(value) = home_value {
-            cmd.env("HOME", value);
-        } else {
-            cmd.env_remove("HOME");
-        }
-        cmd.arg("run")
-            .arg(&main)
-            .assert()
-            .failure()
-            .stderr(predicate::str::contains("Could not resolve path"))
-            .stderr(predicate::str::contains("The HOME environment variable is not set or is empty"));
-    }
-
-    // A relative HOME would find the real module in the working directory.
-    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
-        .current_dir(home.path())
-        .env("HOME", ".")
-        .arg("run")
-        .arg(&main)
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("Could not resolve path"))
-        .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
-}
-
 /// Runs the script with the argument and returns its output
 fn run_script_with_arg(code: &str, arg: &str) -> String {
     let options = CompilerOptions::default();
@@ -840,4 +753,129 @@ fn script_help_needs_script_doc_comment() {
         let output = run_script_with_arg(&format!("{top}{main}"), "--help");
         assert!(output.ends_with("--help\n"), "{top:?} printed {output:?}");
     }
+}
+
+#[test]
+fn test_cli_shebang_no_value() {
+    let mut cmd = Command::new(amber_bin());
+    cmd.args(["build", "src/tests/validity/hello_world.ab", "--shebang"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "a value is required for '--shebang <SHEBANG>",
+        ));
+}
+
+#[test]
+fn test_cli_shebang_empty_string() {
+    let mut cmd = Command::new(amber_bin());
+    let output = cmd
+        .args([
+            "build",
+            "src/tests/validity/hello_world.ab",
+            "-",
+            "--shebang",
+            "",
+        ])
+        .output()
+        .expect("Failed to execute command");
+
+    let stdout_str = String::from_utf8(output.stdout).expect("Stdout was not UTF-8");
+
+    let first_line = stdout_str.lines().next().expect("Output was empty");
+
+  assert!(first_line.starts_with("#!/usr/bin/env"));
+}
+
+// Imports starting with `~/` read the module from the HOME folder
+#[test]
+fn test_cli_import_from_home_folder() {
+    let home = TempDir::new().expect("Failed to create home folder");
+    let helpers = home.path().join("~");
+    std::fs::create_dir_all(&helpers).expect("Failed to create helpers folder");
+    std::fs::write(
+        helpers.join("math.ab"),
+        "pub fun sum(a: Int, b: Int): Int {\n    return a + b\n}\n",
+    )
+    .expect("Failed to write module");
+
+    let project = TempDir::new().expect("Failed to create project folder");
+    let main = project.path().join("main.ab");
+    std::fs::write(
+        &main,
+        "import { sum } from \"~/~/math.ab\"\n\nmain {\n    echo(sum(2, 3))\n}\n",
+    )
+    .expect("Failed to write main file");
+
+    Command::new(amber_bin())
+        .env("HOME", home.path())
+        .arg("run")
+        .arg(&main)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("5"));
+
+    for home_value in [None, Some("")] {
+        let mut cmd = Command::new(amber_bin());
+        if let Some(value) = home_value {
+            cmd.env("HOME", value);
+        } else {
+            cmd.env_remove("HOME");
+        }
+        cmd.arg("run")
+            .arg(&main)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("Could not resolve path"))
+            .stderr(predicate::str::contains("The HOME environment variable is not set or is empty"));
+    }
+
+    // A relative HOME would find the real module in the working directory.
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(home.path())
+        .env("HOME", ".")
+        .arg("run")
+        .arg(&main)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Could not resolve path"))
+        .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
+}
+
+#[test]
+fn test_cli_debug_prints_commands() {
+    let script = NamedTempFile::with_suffix(".ab").expect("Failed to create a script");
+    std::fs::write(script.path(), "main(args) {\n    echo(\"Hello {args[1]}\")\n}\n")
+        .expect("Failed to write the script");
+    let path = script.path().to_str().unwrap();
+
+    for args in [vec!["run", "--debug", path, "Ada"], vec!["--debug", "run", path, "Ada"], vec!["--debug", path, "Ada"]] {
+        Command::new(amber_bin())
+            .args(args)
+            .assert()
+            .success()
+            .stdout("Hello Ada\n")
+            .stderr(predicate::str::contains("'Hello Ada'"));
+    }
+    Command::new(amber_bin())
+        .args(["run", path, "Ada"])
+        .assert()
+        .success()
+        .stderr("");
+
+    let build = |debug: &[&str]| {
+        let output = Command::new(amber_bin())
+            .args(["build", path, "-"])
+            .args(debug)
+            .output()
+            .expect("Failed to build the script");
+        String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
+    };
+    assert!(build(&["--debug"]).contains("\nset -x\n"));
+    assert!(!build(&[]).contains("set -x"));
+    Command::new(amber_bin())
+        .args(["--debug", "build", path, "-"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\nset -x\n"));
 }

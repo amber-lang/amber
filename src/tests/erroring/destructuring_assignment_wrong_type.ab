@@ -1,0 +1,7 @@
+// Output
+// Cannot assign value of type 'Text' to a variable of type 'Int'
+
+let a = 1
+let b = 2
+
+[a, b] = ["x", "y"]

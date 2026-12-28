@@ -1,10 +1,12 @@
 //! Tests for utils/context.rs, function_cache.rs, function_interface.rs
 
-use crate::compiler::SourcePath;
+use crate::compiler::{AmberCompiler, CompilerOptions, SourcePath};
 use crate::modules::function::core::signature::{FunctionDeclId, FunctionSignature};
 use crate::modules::types::Type;
 use crate::modules::SymbolName;
-use crate::utils::context::{Context, ScopeUnit, VariableDecl};
+use crate::utils::context::{Context, GlobalScope, ScopeUnit, VariableDecl};
+use std::fs;
+use tempfile::tempdir;
 
 #[cfg(test)]
 mod context_tests {
@@ -128,5 +130,83 @@ mod context_tests {
         assert!(var.is_const);
         assert!(var.is_ref);
         assert!(var.is_public);
+    }
+
+    #[test]
+    fn test_global_scope_var_watermark() {
+        let mut scope = GlobalScope::new();
+        assert_eq!(scope.var_watermark(), 0);
+
+        assert!(scope.add_var(VariableDecl::new("before".to_string(), Type::Int)));
+        let wm = scope.var_watermark();
+        assert_eq!(wm, 1);
+
+        // Duplicate variable is rejected and must not advance the watermark
+        assert!(!scope.add_var(VariableDecl::new("before".to_string(), Type::Text)));
+        assert_eq!(scope.var_watermark(), 1);
+        assert_eq!(scope.get_var("before", None).unwrap().kind, Type::Int);
+
+        assert!(scope.add_var(VariableDecl::new("after".to_string(), Type::Text)));
+        assert_eq!(scope.var_watermark(), 2);
+
+        // Watermark at 1 sees `before` (order 0) but hides `after` (order 1)
+        assert!(scope.get_var("before", Some(wm)).is_some());
+        assert!(scope.get_var("after", Some(wm)).is_none());
+        assert!(scope.get_var_mut("after", Some(wm)).is_none());
+        assert_eq!(
+            scope.get_var_names(Some(wm)).cloned().collect::<Vec<_>>(),
+            vec!["before".to_string()]
+        );
+
+        // Unbounded lookup sees both globals
+        assert!(scope.get_var("before", None).is_some());
+        assert!(scope.get_var("after", None).is_some());
+    }
+
+    #[test]
+    fn test_function_cannot_access_global_declared_after_it() {
+        let code = r#"
+fun read_later() {
+    echo(later)
+}
+let later = 42
+read_later()
+"#;
+        let compiler = AmberCompiler::new(code.to_string(), SourcePath::Stdin, CompilerOptions::default());
+        let err = compiler.compile().expect_err("expected compile error for later global");
+        let msg = err.message.unwrap_or_default();
+        assert!(
+            msg.contains("later") && msg.contains("does not exist"),
+            "unexpected error message: {msg}"
+        );
+    }
+
+    #[test]
+    fn test_function_can_call_forward_declared_function_across_modules() {
+        let dir = tempdir().unwrap();
+        let lib_path = dir.path().join("lib.ab");
+        let main_path = dir.path().join("main.ab");
+
+        fs::write(
+            &lib_path,
+            r#"
+pub fun entry(): Int {
+    return helper()
+}
+fun helper(): Int {
+    return 7
+}
+"#,
+        )
+        .unwrap();
+        let main_code = r#"
+import { entry } from "./lib.ab"
+echo(entry())
+"#;
+        fs::write(&main_path, main_code).unwrap();
+
+        let source = SourcePath::file(&main_path).unwrap();
+        let compiler = AmberCompiler::new(main_code.to_string(), source, CompilerOptions::default());
+        assert!(compiler.compile().is_ok());
     }
 }

@@ -1,0 +1,4 @@
+// Output
+// Variable or function 'missing' not found
+
+echo(nameof(missing))
