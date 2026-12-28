@@ -1,6 +1,8 @@
+use crate::compiler::SourcePath;
 use crate::modules::block::Block;
 use crate::modules::statement::stmt::StmtType;
 use crate::translate::fragments::raw::RawFragment;
+use crate::utils::metadata::ParserMetadata;
 use heraclitus_compiler::prelude::*;
 
 /// Returns the text of the `///` comment at the top of a script.
@@ -33,21 +35,38 @@ fn find_script_description(tokens: &[Token]) -> Option<String> {
     (!description.is_empty()).then(|| description.to_string())
 }
 
+/// Checks if the script or a file that it imports mentions `--help` outside of a comment
+fn has_own_help(meta: &ParserMetadata) -> bool {
+    let is_in_script = meta
+        .context
+        .expr
+        .iter()
+        .any(|token| !token.word.starts_with("//") && token.word.contains("--help"));
+    is_in_script
+        || meta
+            .import_cache
+            .files
+            .iter()
+            // The first file is the script. The standard library does not read the arguments.
+            .skip(1)
+            .filter(|file| !matches!(file.path, SourcePath::StdLib(_)))
+            .filter_map(|file| file.code.as_deref())
+            .flat_map(str::lines)
+            .any(|line| !line.trim_start().starts_with("//") && line.contains("--help"))
+}
+
 /// Generates the code that prints the description of the script when its first argument is
 /// `--help`. It has to run before any other code of the script, so a script that mentions
 /// `--help` in its code is left alone, because it prints its own help.
-pub fn gen_script_help(block: &Block, tokens: &[Token]) -> Option<RawFragment> {
+pub fn gen_script_help(block: &Block, meta: &ParserMetadata) -> Option<RawFragment> {
     let has_main = block
         .statements
         .iter()
         .any(|statement| matches!(statement.value, Some(StmtType::Main(_))));
-    let has_own_help = tokens
-        .iter()
-        .any(|token| !token.word.starts_with("//") && token.word.contains("--help"));
-    if !has_main || has_own_help {
+    if !has_main || has_own_help(meta) {
         return None;
     }
-    let description = find_script_description(tokens)?.replace('\'', r"'\''");
+    let description = find_script_description(&meta.context.expr)?.replace('\'', r"'\''");
     Some(RawFragment::new(&format!(
         "if [ \"${{1-}}\" = \"--help\" ]; then\n    printf '%s\\n' '{description}'\n    exit 0\nfi"
     )))

@@ -809,6 +809,24 @@ fn script_help_keeps_own_help_of_script() {
 }
 
 #[test]
+fn script_help_keeps_own_help_of_imported_file() {
+    let dir = tempfile::tempdir().expect("Failed to create a directory");
+    let args = dir.path().join("args.ab");
+    let code = format!(
+        "/// Description\n\nimport {{ handle_args }} from \"{}\"\nimport {{ lowercase }} from \"std/text\"\n\nmain(args) {{\n    handle_args(lowercase(args[1]))\n}}\n",
+        args.display()
+    );
+    let write = |line: &str| {
+        std::fs::write(&args, format!("pub fun handle_args(arg: Text): Null {{\n    {line}\n}}\n"))
+            .expect("Failed to write the imported file");
+    };
+    write("if arg == \"--help\": echo(\"Own help\")");
+    assert_eq!(run_script_with_arg(&code, "--help"), "Own help\n");
+    write("// Does not handle --help\n    echo(arg)");
+    assert_eq!(run_script_with_arg(&code, "--help"), "Description\n");
+}
+
+#[test]
 fn script_help_needs_script_doc_comment() {
     let main = "main(args) {\n    echo(args[1])\n}\n";
     for top in [

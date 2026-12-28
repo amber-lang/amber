@@ -388,7 +388,7 @@ impl AmberCompiler {
         let script_help = if self.options.test_mode {
             None
         } else {
-            script_help::gen_script_help(&block, &meta.context.expr)
+            script_help::gen_script_help(&block, &meta)
         };
         let ast_forest = self.get_sorted_ast_forest(block, &meta);
         let mut meta_translate = TranslateMetadata::new(meta, &self.options);
