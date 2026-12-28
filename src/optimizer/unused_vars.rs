@@ -28,6 +28,8 @@ enum SymbolType {
         /// Global assigned in a function, which is visible after every call of it
         is_global_side_effect: bool,
     },
+    /// Retain the position for the removal pass, but drop the dependency edges.
+    DeadAssignment,
     /// Block that may run any number of times begins or ends
     BlockBoundary { in_function: bool },
 }
@@ -63,6 +65,7 @@ impl UnusedVariablesMetadata {
     }
 
     fn mark_used_variables(&mut self) {
+        self.used_variables.clear();
         let mut dependencies_of: HashMap<&VarName, Vec<&VarName>> = HashMap::new();
         let mut pending: Vec<&VarName> = vec![];
         for symbol in self.symbols.iter() {
@@ -82,7 +85,7 @@ impl UnusedVariablesMetadata {
                         .or_default()
                         .extend(dependencies);
                 }
-                SymbolType::BlockBoundary { .. } => {}
+                SymbolType::DeadAssignment | SymbolType::BlockBoundary { .. } => {}
             }
         }
         while let Some(name) = pending.pop() {
@@ -97,11 +100,11 @@ impl UnusedVariablesMetadata {
         self.mark_used_variables();
         // Variables assigned again before being read, with no block in between
         let mut overwritten: HashSet<VarName> = HashSet::new();
-        let mut used_assignments = VecDeque::new();
-        for symbol in std::mem::take(&mut self.symbols).into_iter().rev() {
+        let mut removed_dependencies = false;
+        for symbol in self.symbols.iter_mut().rev() {
             match symbol {
                 SymbolType::Read(name) => {
-                    overwritten.remove(&name);
+                    overwritten.remove(name);
                 }
                 SymbolType::Assignment {
                     name,
@@ -111,20 +114,23 @@ impl UnusedVariablesMetadata {
                 } => {
                     // Without its declaration a local variable would become global
                     let is_kept_when_overwritten =
-                        is_declaration || self.escaping_variables.contains(&name);
-                    let is_used = is_global_side_effect
-                        || self.is_var_used(name.clone())
-                            && (is_kept_when_overwritten || !overwritten.contains(&name));
+                        *is_declaration || self.escaping_variables.contains(name);
+                    let is_used = *is_global_side_effect
+                        || self.used_variables.contains(name)
+                            && (is_kept_when_overwritten || !overwritten.contains(name));
                     if is_used {
-                        if !is_global_side_effect {
-                            overwritten.insert(name);
+                        if !*is_global_side_effect {
+                            overwritten.insert(name.clone());
                         }
                         for dependency in dependencies.iter() {
                             overwritten.remove(dependency);
                         }
+                    } else {
+                        removed_dependencies |= !dependencies.is_empty();
+                        *symbol = SymbolType::DeadAssignment;
                     }
-                    used_assignments.push_front(is_used);
                 }
+                SymbolType::DeadAssignment => {}
                 // Declaring a function does not run its body
                 SymbolType::BlockBoundary { in_function: true } => {
                     overwritten.retain(|name| self.outer_variables.contains(name));
@@ -132,7 +138,23 @@ impl UnusedVariablesMetadata {
                 SymbolType::BlockBoundary { in_function: false } => overwritten.clear(),
             }
         }
-        used_assignments
+        // An overwritten assignment may have been the only reader of a whole
+        // chain of variables. Recompute reachability without those edges.
+        if removed_dependencies {
+            self.mark_used_variables();
+        }
+        std::mem::take(&mut self.symbols)
+            .into_iter()
+            .filter_map(|symbol| match symbol {
+                SymbolType::Assignment {
+                    name,
+                    is_global_side_effect,
+                    ..
+                } => Some(is_global_side_effect || self.is_var_used(name)),
+                SymbolType::DeadAssignment => Some(false),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -333,7 +355,11 @@ fn insert_unread_touches(
                     };
                     // The touch resets `$?`, so it goes after a status capture
                     let next = block.statements.get(index + 1);
-                    let offset = if next.is_some_and(is_status_capture) { 2 } else { 1 };
+                    let offset = if next.is_some_and(is_status_capture) {
+                        2
+                    } else {
+                        1
+                    };
                     insertions.push((
                         index + offset,
                         RawFragment::from(format!(": \"${{{expansion}}}\"")).to_frag(),
@@ -480,6 +506,14 @@ fn find_reads(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
             }
         }
         FragmentKind::VarStmt(var_stmt) => {
+            // This write survives optimization. A compound or indexed write
+            // needs the old value, and a function write needs its local binding.
+            if var_stmt.operator != "="
+                || var_stmt.index.is_some()
+                || (meta.in_function && !var_stmt.is_local)
+            {
+                meta.read_variable(var_stmt.get_name());
+            }
             find_reads(&var_stmt.value, meta);
             if let Some(index) = &var_stmt.index {
                 find_reads(index, meta);

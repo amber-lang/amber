@@ -1,0 +1,15 @@
+---
+source: src/tests/optimizing.rs
+expression: output
+---
+# append(suffix: Text)
+function append__0_v0 {
+    typeset suffix_2="${1}"
+    typeset value_3="a"
+    : "${value_3}"
+    value_3+="${suffix_2}"
+}
+
+append__0_v0 "b"
+result_6="live"
+printf '%s\n' "${result_6}"
