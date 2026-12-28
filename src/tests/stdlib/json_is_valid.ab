@@ -1,0 +1,14 @@
+import { json_is_valid } from "std/json"
+
+// Output
+// true true true
+// false false false
+
+fun check(json: Text): Text {
+    return json_is_valid(json) then "true" else "false"
+}
+
+main {
+    echo("{check("[1]")} {check("null")} {check("false")}")
+    echo("{check("[1")} {check("")} {check("1 2")}")
+}
