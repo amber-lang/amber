@@ -1,0 +1,9 @@
+// Output
+// Calling a builtin without parentheses is deprecated
+// 1
+
+import { starts_with } from "std/text"
+
+const value = 1
+
+echo(starts_with(nameof value, "value"))

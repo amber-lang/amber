@@ -1,0 +1,4 @@
+// Output
+// You already declared `trust` modifier before
+
+trust trust $ true $

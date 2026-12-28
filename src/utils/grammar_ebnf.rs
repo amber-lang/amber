@@ -9,7 +9,7 @@ const GRAMMAR_EBNF: &str = r#"(*
 root = { statement_global } ;
 
 (* Statement *)
-statement_local =
+statement_local = { attribute }, (
     builtins_statement |
     expression |
     if_chain |
@@ -33,14 +33,16 @@ statement_local =
     return_stmt |
     fail |
     comment_doc |
-    command_modifier_block ;
-statement_global =
+    command_modifier_block
+) ;
+statement_global = { attribute }, (
     function_def |
     import_all |
     import_ids |
     main |
     test |
-    statement_local ;
+    statement_local
+) ;
 
 (* Block *)
 singleline_block = ':', statement_local ;

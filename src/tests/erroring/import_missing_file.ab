@@ -1,0 +1,4 @@
+// Output
+// Could not read file './src/tests/erroring/test_files/missing.ab'
+
+import * from "./src/tests/erroring/test_files/missing.ab"

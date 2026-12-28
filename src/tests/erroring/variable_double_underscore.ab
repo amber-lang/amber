@@ -1,0 +1,4 @@
+// Output
+// Identifier '__NAME' is not allowed
+
+const __NAME = 1

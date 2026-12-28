@@ -7,10 +7,7 @@ use heraclitus_compiler::prelude::*;
 #[derive(Debug, Clone, ContextManager)]
 pub struct CommandModifier {
     pub block: Option<Box<Block>>,
-    pub trust_position: Option<PositionInfo>,
-    pub silent_position: Option<PositionInfo>,
-    pub suppress_position: Option<PositionInfo>,
-    pub sudo_position: Option<PositionInfo>,
+    pub silent_position: Option<Box<PositionInfo>>,
     #[context]
     pub is_trust: bool,
     pub is_silent: bool,
@@ -56,10 +53,7 @@ impl CommandModifier {
             is_silent: false,
             is_suppress: false,
             is_sudo: false,
-            trust_position: None,
             silent_position: None,
-            suppress_position: None,
-            sudo_position: None,
         }
     }
 
@@ -80,13 +74,13 @@ impl CommandModifier {
         loop {
             match meta.get_current_token() {
                 Some(tok) => match tok.word.as_str() {
-                    trust @ ("trust" | "unsafe") => {
-                        if trust == "unsafe" {
-                            let message = Message::new_warn_at_token(meta, Some(tok.clone()))
-                                .message("The keyword `unsafe` has been deprecated in favor of `trust`.")
-                                .comment("Learn more about this change: https://docs.amber-lang.com/basic_syntax/commands#command-modifiers");
-                            meta.add_message(message);
-                        }
+                    "unsafe" => {
+                        return error!(meta, Some(tok.clone()) => {
+                            message: "The modifier `unsafe` has been removed. Use `trust` instead",
+                            comment: "Learn more: https://docs.amber-lang.com/basic_syntax/commands#command-modifiers"
+                        });
+                    }
+                    "trust" => {
                         if self.is_trust {
                             return error!(
                                 meta,
@@ -95,8 +89,6 @@ impl CommandModifier {
                             );
                         }
                         self.is_trust = true;
-                        self.trust_position =
-                            Some(PositionInfo::from_token(meta, Some(tok.clone())));
                         meta.increment_index();
                     }
                     "silent" => {
@@ -112,7 +104,7 @@ impl CommandModifier {
                         }
                         self.is_silent = true;
                         self.silent_position =
-                            Some(PositionInfo::from_token(meta, Some(tok.clone())));
+                            Some(Box::new(PositionInfo::from_token(meta, Some(tok.clone()))));
                         meta.increment_index();
                     }
                     "suppress" => {
@@ -127,8 +119,6 @@ impl CommandModifier {
                             );
                         }
                         self.is_suppress = true;
-                        self.suppress_position =
-                            Some(PositionInfo::from_token(meta, Some(tok.clone())));
                         meta.increment_index();
                     }
                     "sudo" => {
@@ -140,8 +130,6 @@ impl CommandModifier {
                             );
                         }
                         self.is_sudo = true;
-                        self.sudo_position =
-                            Some(PositionInfo::from_token(meta, Some(tok.clone())));
                         meta.increment_index();
                     }
                     _ => break,
@@ -163,10 +151,7 @@ impl SyntaxModule<ParserMetadata> for CommandModifier {
             is_silent: false,
             is_suppress: false,
             is_sudo: false,
-            trust_position: None,
             silent_position: None,
-            suppress_position: None,
-            sudo_position: None,
         }
     }
 

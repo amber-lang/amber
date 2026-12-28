@@ -1,0 +1,4 @@
+// Output
+// Identifier 'someValue' is not in snake case
+
+pub const someValue = 1
