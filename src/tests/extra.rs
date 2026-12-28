@@ -146,3 +146,40 @@ main {{
         assert!(result.success(), "{first} followed by {second}");
     }
 }
+
+/// Every script has to match a pattern of `test_resources`, or to be used by name in a test or another script
+#[test]
+fn every_script_is_tested() {
+    let mut scripts = vec![];
+    let mut sources = vec![];
+    for entry in walkdir::WalkDir::new("src/tests") {
+        let path = entry.expect("Failed to list the tests").into_path();
+        let is_script = path.extension().is_some_and(|extension| extension == "ab");
+        if is_script || path.extension().is_some_and(|extension| extension == "rs") {
+            // Some scripts are not valid on purpose
+            let bytes = fs::read(&path).expect("Failed to read a test");
+            sources.push((path.clone(), String::from_utf8_lossy(&bytes).to_string()));
+        }
+        if is_script {
+            scripts.push(path);
+        }
+    }
+
+    let attribute = regex::Regex::new(r#"#\[test_resources\("([^"]+)"\)\]"#).unwrap();
+    let patterns: Vec<_> = sources
+        .iter()
+        .flat_map(|(_, source)| attribute.captures_iter(source))
+        .map(|captures| format!("^{}$", regex::escape(&captures[1]).replace(r"\*", "[^/]*")))
+        .map(|pattern| regex::Regex::new(&pattern).unwrap())
+        .collect();
+    let unused: Vec<_> = scripts
+        .iter()
+        .filter(|script| {
+            let path = script.to_string_lossy().replace('\\', "/");
+            let name = script.file_name().unwrap().to_string_lossy().to_string();
+            !patterns.iter().any(|pattern| pattern.is_match(&path))
+                && !sources.iter().any(|(source, code)| source != *script && code.contains(&name))
+        })
+        .collect();
+    assert!(unused.is_empty(), "Nothing uses these scripts: {unused:?}");
+}

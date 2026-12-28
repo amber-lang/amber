@@ -157,6 +157,14 @@ fn test_handle_docs_with_usage_flag() {
 }
 
 #[test]
+fn test_execute_output_returns_exit_code() {
+    use crate::{compile_input, compiler::CompilerOptions};
+    let input = PathBuf::from("src/tests/functional/exit_code_42.ab");
+    let (code, messages) = compile_input(input, CompilerOptions::default());
+    assert_eq!(execute_output(code, vec![], messages, None).unwrap(), 42);
+}
+
+#[test]
 fn test_execute_output_with_messages() {
     let code = "exit 0".to_string();
     let result = execute_output(code, vec![], true, None);

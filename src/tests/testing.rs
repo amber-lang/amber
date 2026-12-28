@@ -158,6 +158,19 @@ mod test {
     }
 
     #[test]
+    fn test_handle_test_with_failed_test() {
+        let command = TestCommand {
+            input: PathBuf::from("src/tests/testing/malformed.ab"),
+            args: vec![],
+            no_proc: Vec::new(),
+            target: None,
+            test_case: None,
+        };
+
+        assert_eq!(handle_test(command).unwrap(), 1);
+    }
+
+    #[test]
     fn test_get_tests_to_run_tokenize_error() {
         let test_file = PathBuf::from("src/tests/testing/tokenize_error.ab");
 
