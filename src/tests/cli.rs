@@ -638,7 +638,36 @@ fn test_cli_build_dir_invalid_output() {
         .assert()
         .failure()
         .code(1)
-        .stderr(predicate::str::contains("Output is not a directory"));
+        .stderr(predicate::str::contains("ERROR").and(predicate::str::contains(
+            "Output 'src/tests/validity/text.ab' is not a directory",
+        )));
+}
+
+#[test]
+fn test_cli_build_dir_missing_output() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let output = dir.path().join("missing");
+    Command::new(amber_bin())
+        .args(["build", "src/tests/validity/no_output"])
+        .arg(&output)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(format!(
+            "Output directory '{}' does not exist (create it first)",
+            output.display()
+        )));
+}
+
+#[test]
+fn test_cli_build_dir_without_amber_files() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    std::fs::write(dir.path().join("script.amber"), "echo(1)").expect("Failed to write a file");
+    Command::new(amber_bin())
+        .arg("build")
+        .arg(dir.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(format!("No Amber files found in '{}'", dir.path().display())));
 }
 
 #[test]
@@ -649,7 +678,7 @@ fn test_cli_build_invalid_input() {
         .assert()
         .failure()
         .code(1)
-        .stderr(predicate::str::contains("Input does not exist"));
+        .stderr(predicate::str::contains("Input 'DO_NOT_EXIST' does not exist"));
 }
 
 #[test]
