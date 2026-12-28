@@ -1,4 +1,4 @@
-use super::BinOp;
+use super::{typecheck_lexical_array_comparison, BinOp};
 use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
@@ -57,7 +57,7 @@ impl TypeCheckModule for Lt {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         self.left.typecheck(meta)?;
         self.right.typecheck(meta)?;
-        Self::typecheck_allowed_types(
+        let kind = Self::typecheck_allowed_types(
             meta,
             "comparison",
             &mut self.left,
@@ -71,6 +71,7 @@ impl TypeCheckModule for Lt {
                 Type::array_of(Type::Text),
             ],
         )?;
+        typecheck_lexical_array_comparison(meta, &self.left, &self.right, &kind)?;
         Ok(())
     }
 }
