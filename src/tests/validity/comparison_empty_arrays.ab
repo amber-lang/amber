@@ -1,0 +1,19 @@
+// Output
+// 0
+// 0
+// 1
+// 1
+// smaller
+
+const a = []
+const b = []
+
+echo(a < b)
+echo(a > b)
+echo(a <= b)
+echo(a >= b)
+
+// The other array tells the type of the elements
+if a < [1] {
+    echo("smaller")
+}

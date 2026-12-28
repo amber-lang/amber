@@ -89,7 +89,9 @@ pub fn translate_lexical_comparison(
     right: &Expr,
 ) -> FragmentKind {
     let left = {
-        let left_stmt = VarStmtFragment::new("left_comp", left.get_type(), left.translate(meta));
+        // Every comparison of an expression needs its own variables
+        let left_stmt = VarStmtFragment::new("left_comp", left.get_type(), left.translate(meta))
+            .with_global_id(meta.gen_value_id());
         let left_expr = VarExprFragment::from_stmt(&left_stmt)
             .with_array_to_string(true)
             .to_frag();
@@ -98,7 +100,8 @@ pub fn translate_lexical_comparison(
     };
     let right = {
         let right_stmt =
-            VarStmtFragment::new("right_comp", right.get_type(), right.translate(meta));
+            VarStmtFragment::new("right_comp", right.get_type(), right.translate(meta))
+                .with_global_id(meta.gen_value_id());
         let right_expr = VarExprFragment::from_stmt(&right_stmt)
             .with_array_to_string(true)
             .to_frag();
@@ -138,7 +141,8 @@ fn create_variable_length_getter(
     name: &str,
     expr: &Expr,
 ) -> VarExprFragment {
-    let var_stmt = VarStmtFragment::new(name, expr.get_type(), expr.translate(meta));
+    let var_stmt = VarStmtFragment::new(name, expr.get_type(), expr.translate(meta))
+        .with_global_id(meta.gen_value_id());
     let var_expr = VarExprFragment::from_stmt(&var_stmt).with_length_getter(true);
     meta.stmt_queue.push_back(var_stmt.to_frag());
     var_expr
@@ -240,6 +244,12 @@ pub fn translate_array_lexical_comparison(
 ) -> FragmentKind {
     let left_expr_length = create_variable_length_getter(meta, "left_comp", left);
     let right_expr_length = create_variable_length_getter(meta, "right_comp", right);
+    // The type of the elements is unknown only when both arrays are empty
+    if kind == Type::Generic {
+        let comparison = compare_array_lengths(left_expr_length, right_expr_length, operator);
+        // The space keeps ksh from reading `$(((` as arithmetic
+        return SubprocessFragment::new(fragments!(" ", comparison)).to_frag();
+    }
     // Compare lengths of arrays and choose the longest one
     let (len_stmt, len_expr) = create_variable_with_smaller_number(
         "len_comp",
@@ -350,7 +360,8 @@ pub fn translate_array_lexical_comparison(
         "comp",
         Type::Bool,
         SubprocessFragment::new(fragments!("\n", block.to_frag())).to_frag(),
-    );
+    )
+    .with_global_id(meta.gen_value_id());
     meta.push_ephemeral_variable(var_stmt).to_frag()
 }
 
