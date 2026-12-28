@@ -1,0 +1,12 @@
+// Output
+// 2enil
+// 1enil
+// [
+// a]
+
+import { reversed } from "std/text"
+
+main {
+    echo(reversed("line1\nline2"))
+    echo("[{reversed("a\n")}]")
+}

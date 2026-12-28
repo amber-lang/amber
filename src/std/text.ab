@@ -383,7 +383,7 @@ pub fun match_regex_any(text: Text, terms: [Text]): Bool {
     return false
 }
 
-/// Reverses text using `rev`.
+/// Reverses text using `rev`. In a text with several lines, the order of the lines is reversed too.
 ///
 /// ### Usage
 /// ```ab
@@ -391,7 +391,10 @@ pub fun match_regex_any(text: Text, terms: [Text]): Bool {
 /// echo(reversed_text) // "olleh"
 /// ```
 pub fun reversed(text: Text): Text {
-    return trust $ rev <<< "{text}" $
+    // The dot keeps newlines at the end, which a command would lose
+    const result = trust $ rev <<< "{text}" | awk '\{ lines[NR] = \$0 } END \{ for (i = NR; i > 0; i--) print lines[i] }'; printf . $
+    trust $ {nameof(result)}="\$\{{nameof(result)}%??}" $
+    return result
 }
 
 /// Checks if text starts with a value.
