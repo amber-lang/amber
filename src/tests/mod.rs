@@ -4,8 +4,11 @@ use heraclitus_compiler::prelude::Message;
 use itertools::Itertools;
 use pretty_assertions::assert_eq;
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
-use std::process::{ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 pub mod cli;
 pub mod compiling;
@@ -52,12 +55,54 @@ pub fn eval_amber(code: &str) -> Result<(String, ExitStatus), Message> {
     compiler.test_eval()
 }
 
+/// A script of a test that runs longer than this hangs
+pub const SCRIPT_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Runs a command and returns its output, or kills it after the timeout and returns `None`
+pub fn output_with_timeout(command: &mut Command, timeout: Duration) -> Option<Output> {
+    fn read(mut pipe: impl Read + Send + 'static) -> JoinHandle<Vec<u8>> {
+        thread::spawn(move || {
+            let mut bytes = vec![];
+            pipe.read_to_end(&mut bytes).expect("Failed to read the output");
+            bytes
+        })
+    }
+
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("Failed to run the shell");
+    // The pipes are read at the same time, because the script waits when one of them is full
+    let stdout = read(child.stdout.take().unwrap());
+    let stderr = read(child.stderr.take().unwrap());
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("Failed to wait for the shell") {
+            break status;
+        }
+        if start.elapsed() > timeout {
+            child.kill().expect("Failed to kill the shell");
+            child.wait().expect("Failed to wait for the shell");
+            return None;
+        }
+        thread::sleep(Duration::from_millis(2));
+    };
+    Some(Output {
+        status,
+        stdout: stdout.join().unwrap(),
+        stderr: stderr.join().unwrap(),
+    })
+}
+
 /// Tests script output in case of success or failure
 pub fn test_amber(code: &str, result: &str, target: TestOutcomeTarget) {
     let evaluated = eval_amber(code);
     match target {
         TestOutcomeTarget::Success => match evaluated {
-            Ok((stdout, _)) => {
+            Ok((stdout, status)) => {
+                assert_eq!(status.code(), Some(extract_exit_code(code)), "output:\n{stdout}");
                 let stdout = stdout.trim_end_matches('\n');
                 if stdout != SUCCEEDED {
                     let result = result.trim_end_matches('\n');
@@ -80,6 +125,21 @@ pub fn test_amber(code: &str, result: &str, target: TestOutcomeTarget) {
     }
 }
 
+#[test]
+#[should_panic(expected = "output:\nSucceeded")]
+fn success_needs_exit_code_zero() {
+    test_amber("echo(\"Succeeded\")\nexit(1)", SUCCEEDED, TestOutcomeTarget::Success);
+}
+
+#[test]
+fn hanging_script_is_killed() {
+    let mut command = AmberCompiler::find_shell(None).expect("Failed to find a shell");
+    let start = Instant::now();
+    let output = output_with_timeout(command.args(["-c", "sleep 30"]), Duration::from_millis(200));
+    assert!(output.is_none());
+    assert!(start.elapsed() < Duration::from_secs(10));
+}
+
 pub fn compile_code<T: Into<String>>(code: T) -> String {
     let options = CompilerOptions::default();
     let compiler = AmberCompiler::new(code.into(), SourcePath::Stdin, options);
@@ -100,6 +160,13 @@ pub fn eval_bash<T: Into<String>>(code: T) -> (String, String) {
         String::from_utf8(output.stdout).unwrap().trim_end().into(),
         String::from_utf8(output.stderr).unwrap().trim_end().into(),
     )
+}
+
+/// Extracts the exit code from a comment such as `// Exits with 1`. A script without it has to succeed
+fn extract_exit_code(code: &str) -> i32 {
+    code.lines()
+        .find_map(|line| line.strip_prefix("// Exits with "))
+        .map_or(0, |code| code.trim().parse().expect("The exit code is not a number"))
 }
 
 /// Extracts the output from the comment of Amber code
