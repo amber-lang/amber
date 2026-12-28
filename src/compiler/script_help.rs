@@ -34,13 +34,17 @@ fn find_script_description(tokens: &[Token]) -> Option<String> {
 }
 
 /// Generates the code that prints the description of the script when its first argument is
-/// `--help`. It has to run before any other code of the script.
+/// `--help`. It has to run before any other code of the script, so a script that mentions
+/// `--help` in its code is left alone, because it prints its own help.
 pub fn gen_script_help(block: &Block, tokens: &[Token]) -> Option<RawFragment> {
     let has_main = block
         .statements
         .iter()
         .any(|statement| matches!(statement.value, Some(StmtType::Main(_))));
-    if !has_main {
+    let has_own_help = tokens
+        .iter()
+        .any(|token| !token.word.starts_with("//") && token.word.contains("--help"));
+    if !has_main || has_own_help {
         return None;
     }
     let description = find_script_description(tokens)?.replace('\'', r"'\''");

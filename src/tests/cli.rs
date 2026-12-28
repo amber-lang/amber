@@ -796,6 +796,19 @@ main(args) {
 }
 
 #[test]
+fn script_help_keeps_own_help_of_script() {
+    for check in ["args[1] == \"--help\"", "\"{args[1]} \" == \"--help \""] {
+        let code = format!(
+            "/// Description\n\nmain(args) {{\n    if {check} {{\n        echo(\"Own help\")\n    }}\n}}\n"
+        );
+        assert_eq!(run_script_with_arg(&code, "--help"), "Own help\n");
+    }
+    // A comment is not a check
+    let code = "/// Description of --help\n\n// Prints --help\nmain(args) {\n    echo(args[1])\n}\n";
+    assert_eq!(run_script_with_arg(code, "--help"), "Description of --help\n");
+}
+
+#[test]
 fn script_help_needs_script_doc_comment() {
     let main = "main(args) {\n    echo(args[1])\n}\n";
     for top in [
