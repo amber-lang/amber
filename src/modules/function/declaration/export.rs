@@ -3,6 +3,7 @@ use crate::modules::function::call::check::{resolve_function, resolve_variant};
 use crate::modules::prelude::*;
 use crate::modules::types::Type;
 use crate::translate::fragments::{get_function_name, return_variable_name};
+use crate::utils::ShellType;
 use crate::{fragments, raw_fragment};
 use heraclitus_compiler::prelude::*;
 
@@ -18,9 +19,12 @@ const SHELL_NAMES: &[&str] = &[
     "jobs", "kill", "let", "local", "mapfile", "nameref", "print", "printf", "pwd", "read",
     "readarray", "readonly", "return", "set", "setopt", "shift", "shopt", "source", "test", "trap",
     "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "unsetopt", "wait", "whence",
-    // Commands
-    "awk", "cat", "clear", "cp", "doas", "id", "ls", "mkfifo", "mktemp", "mv", "paste", "rm", "sed",
-    "seq", "sleep", "sudo", "touch",
+    // Commands of the compiler and the standard library
+    "aria2c", "awk", "basename", "bc", "cat", "chmod", "chown", "clear", "cp", "curl", "cut", "date",
+    "dirname", "doas", "env", "file", "find", "grep", "head", "id", "jq", "ln", "ls", "mkdir",
+    "mkfifo", "mktemp", "mount", "mv", "paste", "perl", "pgrep", "pkill", "ps", "readlink", "realpath",
+    "rev", "rm", "rmdir", "sed", "seq", "sleep", "sort", "stat", "stty", "sudo", "tail", "tar", "tee",
+    "touch", "tr", "umount", "uname", "uniq", "wc", "wget", "xargs",
 ];
 
 /// Checks if the name looks like `name__0_v0`, which is how the compiled functions are called
@@ -29,6 +33,17 @@ fn is_generated_name(name: &str) -> bool {
     name.rsplit_once("__")
         .and_then(|(_, ids)| ids.split_once("_v"))
         .is_some_and(|(id, variant)| is_number(id) && is_number(variant))
+}
+
+/// The pattern of a `case` that matches the texts which are not a value of the given type.
+/// The minus of a number is removed before.
+fn invalid_argument_pattern(kind: &Type) -> Option<&'static str> {
+    match kind {
+        Type::Int => Some("\"\" | *[!0-9]*"),
+        Type::Num => Some("\"\" | . | *[!0-9.]* | *.*.*"),
+        Type::Bool => Some("[!01] | \"\" | ??*"),
+        _ => None,
+    }
 }
 
 impl FunctionDeclaration {
@@ -86,6 +101,23 @@ impl FunctionDeclaration {
             body.push(raw_fragment!("fi"));
         }
 
+        // The shell would run the text of a wrong argument as a part of the calculations
+        for (index, param) in self.params.iter().enumerate() {
+            let Some(pattern) = invalid_argument_pattern(&param.kind) else { continue };
+            let sign = if param.kind == Type::Bool { "" } else { "#-" };
+            let message = format!("{name}: argument '{}' must be of type '{}'", param.name, param.kind);
+            body.push(raw_fragment!("case \"${{{}{sign}}}\" in", index + 1));
+            body.push(BlockFragment::new(vec![
+                raw_fragment!("({pattern})"),
+                BlockFragment::new(vec![
+                    raw_fragment!("printf '%s\\n' \"{message}\" >&2"),
+                    raw_fragment!("return 2"),
+                    raw_fragment!(";;"),
+                ], true).to_frag(),
+            ], true).to_frag());
+            body.push(raw_fragment!("esac"));
+        }
+
         let function = get_function_name(name, self.id, export.variant_id);
         if export.return_type == Type::Null {
             body.push(raw_fragment!("{function} \"$@\""));
@@ -112,8 +144,13 @@ impl FunctionDeclaration {
             }
         }
 
+        // ksh needs the `function` keyword to give the body a local scope
+        let header = match meta.target.shell {
+            ShellType::Ksh => format!("function {name} {{"),
+            _ => format!("{name}() {{"),
+        };
         Some(BlockFragment::new(vec![
-            raw_fragment!("{name}() {{"),
+            raw_fragment!("{header}"),
             BlockFragment::new(body, true).to_frag(),
             raw_fragment!("}}\n"),
         ], false).to_frag())

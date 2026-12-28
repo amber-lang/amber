@@ -89,7 +89,8 @@ pub fn translate_lexical_comparison(
     right: &Expr,
 ) -> FragmentKind {
     let left = {
-        let left_stmt = VarStmtFragment::new("left_comp", left.get_type(), left.translate(meta));
+        let left_stmt = VarStmtFragment::new("left_comp", left.get_type(), left.translate(meta))
+            .with_local(meta.is_fun_ctx());
         let left_expr = VarExprFragment::from_stmt(&left_stmt)
             .with_array_to_string(true)
             .to_frag();
@@ -98,7 +99,8 @@ pub fn translate_lexical_comparison(
     };
     let right = {
         let right_stmt =
-            VarStmtFragment::new("right_comp", right.get_type(), right.translate(meta));
+            VarStmtFragment::new("right_comp", right.get_type(), right.translate(meta))
+                .with_local(meta.is_fun_ctx());
         let right_expr = VarExprFragment::from_stmt(&right_stmt)
             .with_array_to_string(true)
             .to_frag();
@@ -138,7 +140,8 @@ fn create_variable_length_getter(
     name: &str,
     expr: &Expr,
 ) -> VarExprFragment {
-    let var_stmt = VarStmtFragment::new(name, expr.get_type(), expr.translate(meta));
+    let var_stmt = VarStmtFragment::new(name, expr.get_type(), expr.translate(meta))
+        .with_local(meta.is_fun_ctx());
     let var_expr = VarExprFragment::from_stmt(&var_stmt).with_length_getter(true);
     meta.stmt_queue.push_back(var_stmt.to_frag());
     var_expr

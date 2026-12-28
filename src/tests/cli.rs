@@ -781,6 +781,14 @@ pub export fun double(number: Int): Int {
     return number * 2
 }
 
+export fun half(number: Num): Num {
+    return number / 2
+}
+
+export fun is_before(text: Text, before: Bool = "a" < "b"): Null {
+    echo("{text} {before}")
+}
+
 export fun list(empty: Bool): [Text] {
     if empty {
         return [Text]
@@ -813,6 +821,16 @@ list 0
 list 1
 items 2
 items 0
+double 'x[$(echo run >&2)]'; echo "status $?"
+double 1.5; echo "status $?"
+double -4
+half 5; half -.5
+half 1.2.3; echo "status $?"
+half -; echo "status $?"
+list true; echo "status $?"
+left_comp=mine; right_comp=mine
+is_before text
+echo "$left_comp $right_comp"
 check ""; echo "status $?"
 check file; echo "status $?"
 "#;
@@ -827,6 +845,15 @@ check file; echo "status $?"
             "a b\nc\n",
             "a b\nc\n",
             "5\n",
+            "status 2\n",
+            "status 2\n",
+            "-8\n",
+            "2.5\n-0.25\n",
+            "status 2\n",
+            "status 2\n",
+            "status 2\n",
+            "text 1\n",
+            "mine mine\n",
             "status 7\n",
             "file\nstatus 0\n",
         )

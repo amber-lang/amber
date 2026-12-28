@@ -1,0 +1,6 @@
+// Output
+// Function 'sort' cannot be exported, because the shell script already uses this name
+
+export fun sort(value: Text): Text {
+    return value
+}
