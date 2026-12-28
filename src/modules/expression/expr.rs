@@ -10,7 +10,6 @@ use super::parentheses::Parentheses;
 use super::ternop::ternary::Ternary;
 use super::typeop::{cast::Cast, is::Is};
 use super::unop::{neg::Neg, not::Not};
-use crate::docs::module::DocumentationModule;
 use crate::modules::builtin::len::Len;
 use crate::modules::builtin::{
     lines::LinesInvocation, ls::Ls, nameof::Nameof, pid::Pid, pwd::Pwd, shellname::Shellname,
@@ -31,7 +30,7 @@ use crate::modules::variable::get::VariableGet;
 use crate::translate::module::TranslateModule;
 use crate::utils::{ParserMetadata, TranslateMetadata};
 use crate::{
-    document_expression, parse_expression, parse_expression_group, translate_expression,
+    parse_expression, parse_expression_group, translate_expression,
     typecheck_expression,
 };
 use heraclitus_compiler::prelude::*;
@@ -317,52 +316,4 @@ impl TranslateModule for Expr {
     }
 }
 
-impl DocumentationModule for Expr {
-    fn document(&self, meta: &ParserMetadata) -> String {
-        document_expression!(
-            meta,
-            self.value.as_ref().unwrap(),
-            [
-                Add,
-                And,
-                Array,
-                Bool,
-                Cast,
-                Command,
-                Div,
-                Eq,
-                FunctionCall,
-                Ge,
-                Gt,
-                Integer,
-                Is,
-                Le,
-                Len,
-                LinesInvocation,
-                Lt,
-                Modulo,
-                Mul,
-                Nameof,
-                Neg,
-                Neq,
-                Not,
-                Null,
-                Number,
-                Or,
-                Parentheses,
-                Range,
-                Status,
-                Sub,
-                Ternary,
-                Text,
-                VariableGet,
-                Access,
-                Pwd,
-                Ls,
-                Pid,
-                Shellname,
-                Shellversion
-            ]
-        )
-    }
-}
+crate::impl_documentation_noop!(Expr);

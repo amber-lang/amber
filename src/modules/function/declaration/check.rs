@@ -115,10 +115,6 @@ pub fn register_function(
     let name = fun.name.declared.clone();
     handle_identifier_name(meta, &name, tok)?;
     // Try to add the function to the memory
-    if meta.declare_function(fun, env, block) {
-        Ok(())
-    } else {
-        // If the function already exists, show an error
-        error!(meta, tok.clone(), format!("Function '{}' already exists", name))
-    }
+    meta.declare_function(fun, env, block);
+    Ok(())
 }

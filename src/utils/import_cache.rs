@@ -53,15 +53,13 @@ impl ImportCache {
         visited: &mut Vec<bool>,
         rec_stack: &mut Vec<bool>,
     ) -> bool {
-        if !visited[v] {
-            visited[v] = true;
-            rec_stack[v] = true;
-            for i in self.import_graph[v].iter() {
-                if (!visited[*i] && self.contains_cycle_util(*i, visited, rec_stack))
-                    || rec_stack[*i]
-                {
-                    return true;
-                }
+        visited[v] = true;
+        rec_stack[v] = true;
+        for i in self.import_graph[v].iter() {
+            if (!visited[*i] && self.contains_cycle_util(*i, visited, rec_stack))
+                || rec_stack[*i]
+            {
+                return true;
             }
         }
         rec_stack[v] = false;

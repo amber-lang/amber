@@ -13,7 +13,7 @@ use heraclitus_compiler::prelude::*;
 #[keyword = "lines"]
 #[kind = "builtin_expr"]
 pub struct LinesInvocation {
-    pub path: Box<Option<Expr>>,
+    pub path: Box<Expr>,
     pub modifier: CommandModifier,
     pub propagation: FailurePropagation,
 }
@@ -29,7 +29,7 @@ impl SyntaxModule<ParserMetadata> for LinesInvocation {
 
     fn new() -> Self {
         LinesInvocation {
-            path: Box::new(None),
+            path: Box::new(Expr::new()),
             modifier: CommandModifier::new_expr(),
             propagation: FailurePropagation::None,
         }
@@ -40,10 +40,8 @@ impl SyntaxModule<ParserMetadata> for LinesInvocation {
         self.modifier.use_modifiers(meta, |_, meta| {
             token(meta, "lines")?;
             token(meta, "(")?;
-            let mut path = Expr::new();
-            syntax(meta, &mut path)?;
+            syntax(meta, &mut *self.path)?;
             token(meta, ")")?;
-            *self.path = Some(path);
 
             self.propagation = FailurePropagation::parse(meta)?;
             Ok(())
@@ -54,20 +52,16 @@ impl SyntaxModule<ParserMetadata> for LinesInvocation {
 impl TypeCheckModule for LinesInvocation {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         self.modifier.use_modifiers(meta, |_, meta| {
-            if let Some(path) = &mut *self.path {
-                path.typecheck(meta)?;
-                if path.get_type() != Type::Text {
-                    let msg = format!(
-                        "Expected value of type 'Text' but got '{}'",
-                        path.get_type()
-                    );
-                    let pos = path.get_position();
-                    return error_pos!(meta, pos, msg);
-                }
-                Ok(())
-            } else {
-                unreachable!()
+            self.path.typecheck(meta)?;
+            if self.path.get_type() != Type::Text {
+                let msg = format!(
+                    "Expected value of type 'Text' but got '{}'",
+                    self.path.get_type()
+                );
+                let pos = self.path.get_position();
+                return error_pos!(meta, pos, msg);
             }
+            Ok(())
         })
     }
 }
@@ -75,10 +69,7 @@ impl TypeCheckModule for LinesInvocation {
 impl TranslateModule for LinesInvocation {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let temp = format!("__AMBER_LINE_{}", meta.gen_value_id());
-        let path = (*self.path)
-            .as_ref()
-            .map(|p| p.translate(meta))
-            .expect("Cannot read lines without provided path");
+        let path = self.path.translate(meta);
         let indent = TranslateMetadata::single_indent();
         let id = meta.gen_value_id();
         let var_stmt =

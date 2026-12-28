@@ -140,12 +140,8 @@ pub fn expect_statement_terminator(
     }
     let index = meta.get_index();
     // Check if the next token starts at new line
-    if index > 0 {
-        if let Some(previous) = meta.get_token_at(index - 1) {
-            // Handle case where previous statement consumed separator
-            if previous.word == ";" {
-                return Ok(());
-            }
+    let starts_new_line = index > 0
+        && meta.get_token_at(index - 1).is_some_and(|previous| {
             // Adjusts for regions (text or command) containing newline characters
             // TODO(parser):
             // - Heraclitus: implement `SeparatorMode::SemiAutomatic` so the lexer emits line
@@ -157,10 +153,11 @@ pub fn expect_statement_terminator(
             //   cases above.
             let previous_end_row =
                 previous.pos.0 + previous.word.trim_start_matches('\n').matches('\n').count();
-            if current.pos.0 > previous_end_row {
-                return Ok(());
-            }
-        }
+            // The previous statement may have consumed the separator
+            previous.word == ";" || current.pos.0 > previous_end_row
+        });
+    if starts_new_line {
+        return Ok(());
     }
     error!(meta, Some(current) => {
         message: "Expected a new line or ';' after statement",

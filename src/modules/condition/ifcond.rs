@@ -1,8 +1,11 @@
+use std::collections::HashMap;
+
 use crate::fragments;
 use crate::modules::block::Block;
 use crate::modules::expression::expr::{Expr, ExprType};
 use crate::modules::expression::BoolAnalysis;
 use crate::modules::prelude::*;
+use crate::modules::types::Type;
 use crate::modules::statement::stmt::{Statement, StmtType};
 use crate::utils::cc_flags::{get_ccflag_name, CCFlags};
 use amber_meta::AutoKeyword;
@@ -58,6 +61,19 @@ impl IfCondition {
         meta.add_message(message);
     }
 
+    fn typecheck_block(
+        meta: &mut ParserMetadata,
+        block: &mut Option<Box<Block>>,
+        facts: HashMap<String, Type>,
+        is_only_branch: bool,
+    ) -> SyntaxResult {
+        let Some(block) = block else { return Ok(()) };
+        if is_only_branch {
+            block.set_no_indent();
+        }
+        meta.with_narrowed_scope(facts, |meta| block.typecheck(meta))
+    }
+
     pub fn flow(&self) -> Flow {
         let when_true = || self.true_block.as_deref().map_or(Flow::NEXT, Block::flow);
         let when_false = || self.false_block.as_deref().map_or(Flow::NEXT, Block::flow);
@@ -96,10 +112,8 @@ impl SyntaxModule<ParserMetadata> for IfCondition {
             syntax(meta, &mut *false_block)?;
 
             // Check if the statement is using if chain syntax sugar
-            if false_block.statements.len() == 1 {
-                if let Some(statement) = false_block.statements.first() {
-                    self.prevent_not_using_if_chain(meta, statement, tok)?;
-                }
+            if let [statement] = false_block.statements.as_slice() {
+                self.prevent_not_using_if_chain(meta, statement, tok)?;
             }
             self.false_block = Some(false_block);
         }
@@ -121,10 +135,7 @@ impl TypeCheckModule for IfCondition {
                 self.false_block = None;
 
                 let (true_facts, _) = self.expr.extract_facts();
-                if let Some(true_block) = &mut self.true_block {
-                    true_block.set_no_indent();
-                    meta.with_narrowed_scope(true_facts, |meta| true_block.typecheck(meta))?;
-                }
+                Self::typecheck_block(meta, &mut self.true_block, true_facts, true)?;
             }
             Some(false) => {
                 // Condition always false
@@ -135,20 +146,12 @@ impl TypeCheckModule for IfCondition {
                 self.true_block = None;
 
                 let (_, false_facts) = self.expr.extract_facts();
-                if let Some(false_block) = &mut self.false_block {
-                    false_block.set_no_indent();
-                    meta.with_narrowed_scope(false_facts, |meta| false_block.typecheck(meta))?;
-                }
+                Self::typecheck_block(meta, &mut self.false_block, false_facts, true)?;
             }
             _ => {
                 let (true_facts, false_facts) = self.expr.extract_facts();
-                if let Some(true_block) = &mut self.true_block {
-                    meta.with_narrowed_scope(true_facts, |meta| true_block.typecheck(meta))?;
-                }
-
-                if let Some(false_block) = &mut self.false_block {
-                    meta.with_narrowed_scope(false_facts, |meta| false_block.typecheck(meta))?;
-                }
+                Self::typecheck_block(meta, &mut self.true_block, true_facts, false)?;
+                Self::typecheck_block(meta, &mut self.false_block, false_facts, false)?;
             }
         }
         Ok(())
@@ -183,9 +186,7 @@ impl TranslateModule for IfCondition {
 
                 result.push(fragments!("if ", expression, "; then"));
 
-                if let Some(true_block) = &self.true_block {
-                    result.push(true_block.translate(meta));
-                }
+                result.extend(self.true_block.as_ref().map(|block| block.translate(meta)));
                 if let Some(false_block) = &self.false_block {
                     result.push(fragments!("else"));
                     result.push(false_block.translate(meta));

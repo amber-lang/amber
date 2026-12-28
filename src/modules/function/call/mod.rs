@@ -64,9 +64,7 @@ impl SyntaxModule<ParserMetadata> for FunctionCall {
         self.modifier.use_modifiers(meta, |_this, meta| {
             // Get the function name and store token for error reporting
             let tok = meta.get_current_token();
-            if let Some(ref tok) = tok {
-                (self.line, self.col) = tok.pos;
-            }
+            (self.line, self.col) = tok.as_ref().map(|tok| tok.pos).unwrap_or_default();
             self.name.used = variable(meta, variable_name_extensions())?;
             self.name_tok = tok.clone();
 
@@ -189,11 +187,6 @@ impl FunctionCall {
     /// Copies the return value to a callsite variable and returns the expression reading it
     fn translate_return_value(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         if self.return_type == Type::Null {
-            return fragments!("''");
-        }
-
-        // If it's a statement, the value is not used anyways
-        if !meta.expr_ctx {
             return fragments!("''");
         }
 

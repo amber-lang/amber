@@ -63,12 +63,10 @@ impl SyntaxModule<ParserMetadata> for Ls {
             self.propagation = FailurePropagation::parse(meta)?;
 
             if let Some(silent_position) = this.silent_position.as_deref() {
-                if this.is_silent {
-                    return error_pos!(meta, silent_position.clone() => {
-                        message: "Builtin `ls` can't be used with the silent modifier.",
-                        comment: "You can use the suppress modifier to suppress stderr output."
-                    })
-                }
+                return error_pos!(meta, silent_position.clone() => {
+                    message: "Builtin `ls` can't be used with the silent modifier.",
+                    comment: "You can use the suppress modifier to suppress stderr output."
+                })
             }
             Ok(())
         })

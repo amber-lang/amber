@@ -71,70 +71,67 @@ impl CommandModifier {
     }
 
     fn parse_modifier_sequence(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        loop {
-            match meta.get_current_token() {
-                Some(tok) => match tok.word.as_str() {
-                    "unsafe" => {
-                        return error!(meta, Some(tok.clone()) => {
-                            message: "The modifier `unsafe` has been removed. Use `trust` instead",
-                            comment: "Learn more: https://docs.amber-lang.com/basic_syntax/commands#command-modifiers"
-                        });
+        while let Some(tok) = meta.get_current_token() {
+            match tok.word.as_str() {
+                "unsafe" => {
+                    return error!(meta, Some(tok.clone()) => {
+                        message: "The modifier `unsafe` has been removed. Use `trust` instead",
+                        comment: "Learn more: https://docs.amber-lang.com/basic_syntax/commands#command-modifiers"
+                    });
+                }
+                "trust" => {
+                    if self.is_trust {
+                        return error!(
+                            meta,
+                            Some(tok.clone()),
+                            "You already declared `trust` modifier before"
+                        );
                     }
-                    "trust" => {
-                        if self.is_trust {
-                            return error!(
-                                meta,
-                                Some(tok.clone()),
-                                "You already declared `trust` modifier before"
-                            );
-                        }
-                        self.is_trust = true;
-                        meta.increment_index();
+                    self.is_trust = true;
+                    meta.increment_index();
+                }
+                "silent" => {
+                    if self.is_silent {
+                        return error!(
+                            meta,
+                            Some(tok.clone()),
+                            "You already declared `silent` modifier before"
+                        );
                     }
-                    "silent" => {
-                        if self.is_silent {
-                            return error!(
-                                meta,
-                                Some(tok.clone()),
-                                "You already declared `silent` modifier before"
-                            );
-                        }
-                        if self.is_suppress {
-                            return error!(meta, Some(tok.clone()), "You already declared `suppress` modifier before. You can't use them in conjunction.");
-                        }
-                        self.is_silent = true;
-                        self.silent_position =
-                            Some(Box::new(PositionInfo::from_token(meta, Some(tok.clone()))));
-                        meta.increment_index();
+                    if self.is_suppress {
+                        return error!(meta, Some(tok.clone()), "You already declared `suppress` modifier before. You can't use them in conjunction.");
                     }
-                    "suppress" => {
-                        if self.is_silent {
-                            return error!(meta, Some(tok.clone()), "You already declared `silent` modifier before. You can't use them in conjunction.");
-                        }
-                        if self.is_suppress {
-                            return error!(
-                                meta,
-                                Some(tok.clone()),
-                                "You already declared `suppress` modifier before"
-                            );
-                        }
-                        self.is_suppress = true;
-                        meta.increment_index();
+                    self.is_silent = true;
+                    self.silent_position =
+                        Some(Box::new(PositionInfo::from_token(meta, Some(tok.clone()))));
+                    meta.increment_index();
+                }
+                "suppress" => {
+                    if self.is_silent {
+                        return error!(meta, Some(tok.clone()), "You already declared `silent` modifier before. You can't use them in conjunction.");
                     }
-                    "sudo" => {
-                        if self.is_sudo {
-                            return error!(
-                                meta,
-                                Some(tok.clone()),
-                                "Command modifier 'sudo' has already been declared"
-                            );
-                        }
-                        self.is_sudo = true;
-                        meta.increment_index();
+                    if self.is_suppress {
+                        return error!(
+                            meta,
+                            Some(tok.clone()),
+                            "You already declared `suppress` modifier before"
+                        );
                     }
-                    _ => break,
-                },
-                None => return Err(Failure::Quiet(PositionInfo::from_metadata(meta))),
+                    self.is_suppress = true;
+                    meta.increment_index();
+                }
+                "sudo" => {
+                    if self.is_sudo {
+                        return error!(
+                            meta,
+                            Some(tok.clone()),
+                            "Command modifier 'sudo' has already been declared"
+                        );
+                    }
+                    self.is_sudo = true;
+                    meta.increment_index();
+                }
+                _ => break,
             }
         }
         Ok(())
@@ -170,20 +167,19 @@ impl SyntaxModule<ParserMetadata> for CommandModifier {
 
 impl TypeCheckModule for CommandModifier {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        if let Some(mut block) = self.block.take() {
-            return self.use_modifiers(meta, |this, meta| {
+        self.block.take().map_or(Ok(()), |mut block| {
+            self.use_modifiers(meta, |this, meta| {
                 block.typecheck(meta)?;
                 this.block = Some(block);
                 Ok(())
-            });
-        }
-        Ok(())
+            })
+        })
     }
 }
 
 impl TranslateModule for CommandModifier {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        if let Some(block) = &self.block {
+        self.block.as_ref().map_or(FragmentKind::Empty, |block| {
             meta.silenced = self.is_silent;
             meta.suppress = self.is_suppress;
             meta.sudoed = self.is_sudo;
@@ -192,9 +188,7 @@ impl TranslateModule for CommandModifier {
             meta.suppress = false;
             meta.sudoed = false;
             result
-        } else {
-            FragmentKind::Empty
-        }
+        })
     }
 }
 

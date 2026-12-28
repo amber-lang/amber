@@ -88,10 +88,7 @@ impl TranslateModule for IterLoop {
             // NOTE: The same read-loop pattern also exists in lines.rs (LinesInvocation::translate).
             // If you change this, update that one too.
             Some(lines) => {
-                let path = (*lines.path)
-                    .as_ref()
-                    .map(|p| p.translate(meta))
-                    .expect("Cannot read lines without provided path");
+                let path = lines.path.translate(meta);
 
                 let has_sudo = lines.modifier.is_sudo || meta.sudoed;
                 let sudo_prefix =

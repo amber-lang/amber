@@ -286,9 +286,7 @@ pub fn generate_grammar_ebnf() -> String {
     builtin_expr_rules.push('\n');
 
     // Generate builtins_statement rule
-    let builtins_stmt_rule = if builtin_stmt_keywords.is_empty() {
-        String::new()
-    } else {
+    let builtins_stmt_rule = {
         let alternatives: Vec<String> = builtin_stmt_keywords
             .iter()
             .map(|kw| format!("builtin_{}", kw))
@@ -297,9 +295,7 @@ pub fn generate_grammar_ebnf() -> String {
     };
 
     // Generate builtins_expression rule
-    let builtins_expr_rule = if builtin_expr_keywords.is_empty() {
-        String::new()
-    } else {
+    let builtins_expr_rule = {
         let alternatives: Vec<String> = builtin_expr_keywords
             .iter()
             .map(|kw| format!("builtin_{}", kw))

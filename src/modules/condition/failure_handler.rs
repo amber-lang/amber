@@ -135,9 +135,12 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
             .fold(None, |acc, keyword| {
                 acc.or_else(|| token(meta, keyword).ok().map(|_| *keyword))
             });
+        let Some(keyword) = keyword else {
+            return Err(Failure::Quiet(PositionInfo::from_metadata(meta)));
+        };
 
         match keyword {
-            Some("failed") => {
+            "failed" => {
                 context!({
                     self.failure_type = FailureType::Failed;
                     // Check if there's a parameter in parentheses (only for failed)
@@ -163,14 +166,15 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
                 }, |pos| error_pos!(meta, pos, "Failed to parse failed block"))?
             }
 
-            Some("succeeded") => {
+            "succeeded" => {
                 context!({
                     self.failure_type = FailureType::Succeeded;
                     syntax(meta, &mut *self.block)
                 }, |pos| error_pos!(meta, pos, "Failed to parse succeeded block"))?
             }
 
-            Some("exited") => {
+            // The last keyword is `exited`
+            _ => {
                 context!({
                     self.failure_type = FailureType::Exited;
                     // Check if there's a parameter in parentheses (optional for exited)
@@ -196,12 +200,6 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
                 }, |pos| error_pos!(meta, pos, "Failed to parse exited block"))?
             }
 
-            Some(keyword) => {
-                unimplemented!("Keyword '{keyword}' is not yet implemented")
-            }
-            None => {
-                return Err(Failure::Quiet(PositionInfo::from_metadata(meta)));
-            }
         }
 
         // Check for empty block once after parsing the appropriate variant
@@ -214,17 +212,15 @@ impl SyntaxModule<ParserMetadata> for FailureHandler {
             meta.add_message(message);
         }
 
-        if let Some(keyword) = keyword {
-            let next_tok = meta.get_current_token();
-            let next_word = token_by(meta, |word| {
-                HANDLER_KEYWORDS.contains(&word.as_str())
+        let next_tok = meta.get_current_token();
+        let next_word = token_by(meta, |word| {
+            HANDLER_KEYWORDS.contains(&word.as_str())
+        });
+        if let Ok(word) = next_word {
+            return error!(meta, next_tok => {
+                message: format!("Cannot use both '{keyword}' and '{word}' blocks for the same command"),
+                comment: format!("Use either '{keyword}' to handle both success and failure, 'failed' or 'succeeded' blocks, but not both")
             });
-            if let Ok(word) = next_word {
-                return error!(meta, next_tok => {
-                    message: format!("Cannot use both '{keyword}' and '{word}' blocks for the same command"),
-                    comment: format!("Use either '{keyword}' to handle both success and failure, 'failed' or 'succeeded' blocks, but not both")
-                });
-            }
         }
 
         Ok(())
@@ -292,15 +288,9 @@ impl FailureHandler {
         let status = VarExprFragment::new(STATUS_VARIABLE, Type::Int);
 
         // Handle empty block
-        match &block {
-            FragmentKind::Empty => {
-                return FragmentKind::Empty
-            },
-            FragmentKind::Block(block) if block.statements.is_empty() => {
-                return FragmentKind::Empty
-            },
-            _ => {},
-        };
+        if matches!(&block, FragmentKind::Block(block) if block.statements.is_empty()) {
+            return FragmentKind::Empty;
+        }
 
         // If a parameter name is provided, assign the status to it
         let param_assignment = if self.param_name.is_empty() {

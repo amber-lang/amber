@@ -87,11 +87,6 @@ impl SyntaxModule<ParserMetadata> for IfChain {
             let mut cond = Expr::new();
             let mut block = Block::new().with_needs_noop().with_condition();
 
-            // Handle new lines
-            if token_by(meta, |token| token.starts_with('\n')).is_ok() {
-                continue;
-            }
-
             // Handle comments
             loop {
                 if meta
@@ -210,14 +205,13 @@ impl TypeCheckModule for IfChain {
         self.cond_blocks = new_chain;
 
         if chain_deadcode {
-            if self.false_block.is_some() && !first_true_depends_on_target {
-                if let Some(pos) = first_true_pos {
-                    Self::warn_dead_code(
-                        meta,
-                        pos,
-                        "Condition is always true, 'else' block will never execute",
-                    );
-                }
+            let is_else_dead = self.false_block.is_some() && !first_true_depends_on_target;
+            if let Some(pos) = first_true_pos.filter(|_| is_else_dead) {
+                Self::warn_dead_code(
+                    meta,
+                    pos,
+                    "Condition is always true, 'else' block will never execute",
+                );
             }
             self.false_block = None;
         } else if let Some(branch) = &mut self.false_block {
@@ -233,19 +227,14 @@ impl TypeCheckModule for IfChain {
 
 impl TranslateModule for IfChain {
   fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-      if self.cond_blocks.is_empty() {
-          if let Some(false_branch) = &self.false_block {
-              return false_branch.block.translate(meta);
-          }
-          return FragmentKind::Empty;
-      }
+      let Some(first_branch) = self.cond_blocks.first() else {
+          return self.false_block.as_ref()
+              .map_or(FragmentKind::Empty, |branch| branch.block.translate(meta));
+      };
 
       // In case of when only the first condition is true, we can just leave the truth block without any condition
-      if let Some(first_branch) = self.cond_blocks.first() {
-          let cfa = first_branch.cfa;
-          if cfa.known_value == Some(true) && !cfa.has_side_effects {
-              return first_branch.block.translate(meta);
-          }
+      if first_branch.cfa.known_value == Some(true) && !first_branch.cfa.has_side_effects {
+          return first_branch.block.translate(meta);
       }
 
       let mut result = vec![];

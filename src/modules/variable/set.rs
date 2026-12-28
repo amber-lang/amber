@@ -81,26 +81,24 @@ impl TypeCheckModule for VariableSet {
 
         let expr_type = self.expr.get_type();
 
-        if self.index.is_some() {
-            if let Type::Array(kind) = &self.var_type {
-                // Handle type inference
-                if **kind == Type::Generic {
-                    let new_type = Type::array_of(expr_type.clone());
-                    meta.update_var_type(&self.name.used, new_type.clone());
-                    self.var_type = new_type;
-                    return Ok(());
-                }
+        if let (Some(_), Type::Array(kind)) = (&self.index, &self.var_type) {
+            // Handle type inference
+            if **kind == Type::Generic {
+                let new_type = Type::array_of(expr_type.clone());
+                meta.update_var_type(&self.name.used, new_type.clone());
+                self.var_type = new_type;
+                return Ok(());
+            }
 
-                if !expr_type.is_allowed_in(kind) {
-                    let tok = self.expr.get_position();
-                    return error_pos!(
-                        meta,
-                        tok,
-                        format!(
-                            "Cannot assign value of type '{expr_type}' to an array of '{kind}'"
-                        )
-                    );
-                }
+            if !expr_type.is_allowed_in(kind) {
+                let tok = self.expr.get_position();
+                return error_pos!(
+                    meta,
+                    tok,
+                    format!(
+                        "Cannot assign value of type '{expr_type}' to an array of '{kind}'"
+                    )
+                );
             }
         } else {
             // Check for type inference

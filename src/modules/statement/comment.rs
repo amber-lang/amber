@@ -38,8 +38,4 @@ impl TranslateModule for Comment {
     }
 }
 
-impl DocumentationModule for Comment {
-    fn document(&self, _meta: &ParserMetadata) -> String {
-        self.value.clone() + "\n\n"
-    }
-}
+crate::impl_documentation_noop!(Comment);

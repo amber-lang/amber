@@ -2,7 +2,7 @@ use crate::fragments;
 use crate::modules::condition::failure_handler::FailureHandler;
 use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
-use crate::modules::types::{Type, Typed};
+use crate::modules::types::Typed;
 use crate::translate::fragments::return_variable_name;
 use amber_meta::AutoKeyword;
 use heraclitus_compiler::prelude::*;
@@ -11,12 +11,6 @@ use heraclitus_compiler::prelude::*;
 #[keyword = "return"]
 pub struct Return {
     pub expr: Expr,
-}
-
-impl Typed for Return {
-    fn get_type(&self) -> Type {
-        self.expr.get_type()
-    }
 }
 
 impl SyntaxModule<ParserMetadata> for Return {
