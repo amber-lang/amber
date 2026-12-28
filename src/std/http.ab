@@ -5,7 +5,7 @@ import * from "std/text"
 /// Downloads a file from a given URL and saves it to a specified path using available command-line tools.
 ///
 /// It checks for the availability of common command-line tools (`curl`, `wget`, and `aria2c`, in order) and uses the first available tool to perform the download.
-/// If none of the tools are available, the function fails.
+/// The function fails if none of the tools are available, or if the file cannot be downloaded.
 ///
 /// ### Usage
 /// ```ab
@@ -16,15 +16,15 @@ import * from "std/text"
 pub fun file_download(url: Text, path: Text): Null? {
     if {
         is_command("curl") {
-            silent trust $ curl -L -o "{path}" "{url}" $
+            silent $ curl -L --fail -o "{path}" "{url}" $?
         }
         is_command("wget") {
-            silent trust $ wget -O "{path}" "{url}" $
+            silent $ wget -O "{path}" "{url}" $?
         }
         is_command("aria2c") {
             // A path ending in `/` names a folder, and splitting it below would turn it into a file
             if ends_with(path, "/"): fail 1
-            silent trust $ aria2c --allow-overwrite=true -d "\$(dirname -- "{path}")" -o "\$(basename -- "{path}")" "{url}" $
+            silent $ aria2c --allow-overwrite=true -d "\$(dirname -- "{path}")" -o "\$(basename -- "{path}")" "{url}" $?
         }
         else {
             fail 1
