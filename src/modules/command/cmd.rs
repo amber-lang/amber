@@ -90,27 +90,18 @@ impl Command {
         let silent = meta.with_silenced(is_silenced, |meta| meta.gen_silent().to_frag());
         let suppress = meta.with_suppress(is_suppress, |meta| meta.gen_suppress().to_frag());
         let sudo_prefix = meta.with_sudoed(is_sudoed, |meta| meta.gen_sudo_prefix().to_frag());
-        if is_silenced || is_suppress {
-            let body = ListFragment::new(vec![sudo_prefix.clone(), translation.clone()])
-                .with_spaces()
-                .to_frag();
-            // A redirect binds only to the last command of a pipeline or list,
-            // so group a compound command to make the redirect cover all of it.
-            // Plain commands and trailing `&` are left as they were
-            // The group closes on its own line so that a trailing `#` comment
-            // or `;` in the command cannot break it
-            let rendered = body.clone().to_string(meta);
-            let rendered = rendered.trim_end();
-            if rendered.contains(['|', ';', '&', '\n']) && !rendered.ends_with('&') {
-                let group =
-                    ListFragment::new(vec![raw_fragment!("{{ "), body, raw_fragment!("\n}}")])
-                        .to_frag();
-                return ListFragment::new(vec![group, suppress, silent])
-                    .with_spaces()
-                    .to_frag();
-            }
+        let body = ListFragment::new(vec![sudo_prefix, translation])
+            .with_spaces()
+            .to_frag();
+        if !is_silenced && !is_suppress {
+            return body;
         }
-        ListFragment::new(vec![sudo_prefix, translation, suppress, silent])
+
+        // Redirect the whole list, letting explicit redirects inside it take precedence.
+        // A newline terminates the list even after a comment, semicolon or background job.
+        let group =
+            ListFragment::new(vec![raw_fragment!("{{ "), body, raw_fragment!("\n}}")]).to_frag();
+        ListFragment::new(vec![group, suppress, silent])
             .with_spaces()
             .to_frag()
     }

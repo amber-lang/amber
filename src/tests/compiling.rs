@@ -350,7 +350,7 @@ main {
         .expect("Couldn't translate Amber code");
 
     assert!(
-        result.contains(r#"echo 1 >/dev/null"#),
+        result.contains("{ echo 1\n} >/dev/null 2>&1"),
         "Output should contain echo command with separated >/dev/null redirect"
     );
 }
@@ -366,7 +366,7 @@ main {
         .expect("Couldn't translate Amber code");
 
     assert!(
-        result.contains(r#"echo 2 2>/dev/null"#),
+        result.contains("{ echo 2\n} 2>/dev/null"),
         "Output should contain echo command with separated 2>/dev/null redirect"
     );
 }
