@@ -74,19 +74,13 @@ impl Match {
         Ok(())
     }
 
-    /// Translates the matched value or a pattern. `case` compares characters, so an integer is
-    /// calculated first, because `-0` and `007` are the numbers `0` and `7`.
+    /// Translates the matched value or a pattern
     fn translate_operand(expr: &Expr, meta: &mut TranslateMetadata) -> FragmentKind {
-        if expr.get_type() != Type::Int {
-            return expr.translate(meta).with_quotes(true);
+        // `case` compares characters, and `-0` is the number `0`
+        if expr.get_type() == Type::Int && expr.get_integer_value() == Some(0) {
+            return raw_fragment!("0");
         }
-        match expr.get_integer_value() {
-            Some(value) => raw_fragment!("{value}"),
-            None => {
-                let value = expr.translate(meta);
-                ArithmeticFragment::new(raw_fragment!("0"), ArithOp::Add, value).to_frag()
-            }
-        }
+        expr.translate(meta).with_quotes(true)
     }
 }
 
