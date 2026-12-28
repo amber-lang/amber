@@ -1,0 +1,13 @@
+// Output
+// 5
+// 5
+// 0
+
+import { count_chars } from "std/text"
+
+main {
+    echo(count_chars("ciao😀"))
+    trust $ export LC_ALL=C $
+    echo(count_chars("ciao😀"))
+    echo(count_chars(""))
+}
