@@ -91,23 +91,21 @@ impl Return {
         // Returning a call to the same function already writes the callee's
         // result into this function's return binding, so the re-assignment
         // would be a self-assignment (ShellCheck SC2269).
-        let is_self_return = match &result {
-            FragmentKind::VarExpr(var) => {
-                let name = var.get_name();
-                name == fun_name || name.starts_with(&format!("{fun_name}__"))
-            }
-            _ => false,
+        let self_return = match &result {
+            FragmentKind::VarExpr(var) => Some(var.get_name())
+                .filter(|name| *name == fun_name || name.starts_with(&format!("{fun_name}__"))),
+            _ => None,
         };
-        if is_self_return {
+        if let Some(binding) = self_return {
             // Returning a call to the same function already writes the
             // callee's result into this function's return binding: drop the
             // ephemeral callsite binding instead of re-assigning the variable
-            // to itself (ShellCheck SC2269).
-            if let Some(FragmentKind::VarStmt(stmt)) = meta.stmt_queue.pop_back() {
-                if !(stmt.is_ephemeral && stmt.get_name().starts_with(&fun_name)) {
-                    meta.stmt_queue.push_back(FragmentKind::VarStmt(stmt));
-                }
-            }
+            // to itself (ShellCheck SC2269). The failure check of the call may
+            // come after the binding, and it has to stay.
+            meta.stmt_queue.retain(|fragment| {
+                !matches!(fragment, FragmentKind::VarStmt(stmt)
+                    if stmt.is_ephemeral && stmt.get_name() == binding)
+            });
         } else {
             let var_stmt = VarStmtFragment::new(&fun_name, self.expr.get_type(), result)
                 .with_optimization_when_unused(false);
