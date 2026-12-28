@@ -1,4 +1,4 @@
-use crate::fragments;
+use crate::{fragments, raw_fragment};
 use crate::modules::block::{expect_statement_terminator, Block};
 use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
@@ -72,6 +72,21 @@ impl Match {
             });
         }
         Ok(())
+    }
+
+    /// Translates the matched value or a pattern. `case` compares characters, so an integer is
+    /// calculated first, because `-0` and `007` are the numbers `0` and `7`.
+    fn translate_operand(expr: &Expr, meta: &mut TranslateMetadata) -> FragmentKind {
+        if expr.get_type() != Type::Int {
+            return expr.translate(meta).with_quotes(true);
+        }
+        match expr.get_integer_value() {
+            Some(value) => raw_fragment!("{value}"),
+            None => {
+                let value = expr.translate(meta);
+                ArithmeticFragment::new(raw_fragment!("0"), ArithOp::Add, value).to_frag()
+            }
+        }
     }
 }
 
@@ -154,7 +169,7 @@ impl TypeCheckModule for Match {
 
 impl TranslateModule for Match {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        let value = self.value.translate(meta).with_quotes(true);
+        let value = Self::translate_operand(&self.value, meta);
         let mut branches = vec![];
         for branch in &self.branches {
             branches.extend(branch.comments.iter().map(|comment| comment.translate(meta)));
@@ -165,7 +180,7 @@ impl TranslateModule for Match {
                 let patterns = branch
                     .patterns
                     .iter()
-                    .map(|pattern| pattern.translate(meta).with_quotes(true));
+                    .map(|pattern| Self::translate_operand(pattern, meta));
                 ListFragment::new(Itertools::intersperse(patterns, fragments!(" | ")).collect()).to_frag()
             };
             // Bash 3.2 can't parse a pattern without the opening parenthesis inside of `$()`

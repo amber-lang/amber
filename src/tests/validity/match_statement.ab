@@ -18,6 +18,9 @@
 // variable
 // 1 2 3
 // 5
+// minus zero
+// seven
+// seven in a variable
 
 fun action(name: Text): Null {
     match name {
@@ -50,6 +53,11 @@ fun answer(value: Bool): Text {
         false: return "no"
         else: return "never"
     }
+}
+
+#[allow_absurd_cast]
+fun padded_seven(): Int {
+    return trust $ echo 007 $ as Int
 }
 
 fun word(): Text {
@@ -114,4 +122,10 @@ main {
         else {}
     }
     echo(total)
+    // Integers are compared as numbers
+    match -0 { 0: echo("minus zero"); else: echo("wrong") }
+    const agent = padded_seven()
+    const seven = 7
+    match agent { 7: echo("seven"); else: echo("wrong") }
+    match agent { seven: echo("seven in a variable"); else: echo("wrong") }
 }
