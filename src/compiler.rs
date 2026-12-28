@@ -252,16 +252,13 @@ impl AmberCompiler {
                 }
                 Ok(tokens)
             }
-            Err((err_type, pos)) => {
-                let error_message = match err_type {
-                    LexerErrorType::Singleline => {
-                        format!("Singleline {} not closed", pos.data.as_ref().unwrap())
-                    }
-                    LexerErrorType::Unclosed => {
-                        format!("Unclosed {}", pos.data.as_ref().unwrap())
-                    }
-                };
+            Err((err_type, mut pos)) => {
+                // None of the syntax rules is limited to a single line
+                let (LexerErrorType::Singleline | LexerErrorType::Unclosed) = err_type;
+                let error_message = format!("Unclosed {}", pos.data.as_ref().unwrap());
                 let meta = ParserMetadata::new(vec![], self.path.clone(), &self.cc.code);
+                // The lexer does not know which file it reads
+                pos.path = meta.get_path().map(String::from);
                 Err(Message::new_err_at_position(&meta, pos).message(error_message))
             }
         }

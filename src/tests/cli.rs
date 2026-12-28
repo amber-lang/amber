@@ -687,6 +687,27 @@ fn test_cli_check() {
 }
 
 #[test]
+fn test_cli_check_unclosed_text_names_the_file() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let imported = dir.path().join("imported.ab");
+    std::fs::write(&imported, "echo(\"a\n").expect("Failed to write a script");
+    let main = dir.path().join("main.ab");
+    std::fs::write(&main, "import * from \"./imported.ab\"\n").expect("Failed to write a script");
+
+    for script in [&imported, &main] {
+        Command::new(amber_bin())
+            .arg("check")
+            .arg(script)
+            .assert()
+            .failure()
+            .stderr(
+                predicate::str::contains("Unclosed string literal")
+                    .and(predicate::str::contains("imported.ab:1:6")),
+            );
+    }
+}
+
+#[test]
 fn test_cli_check_missing_file() {
     Command::new(amber_bin())
         .args(["check", "missing_script.ab"])
