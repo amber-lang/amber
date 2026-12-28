@@ -1,0 +1,5 @@
+// Output
+// The modifier `unsafe` has been removed. Use `trust` instead
+
+unsafe $ false $
+echo(status)
