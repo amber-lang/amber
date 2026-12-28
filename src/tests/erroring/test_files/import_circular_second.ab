@@ -1,0 +1,3 @@
+import { first } from "./import_circular_first.ab"
+
+pub const second = 2
