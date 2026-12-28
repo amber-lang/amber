@@ -39,9 +39,10 @@ impl<'a> Visit<'a> for HelperVisitor {
     fn visit_field(&mut self, field: &'a Field) {
         if field.attrs.iter().any(utils::is_context) {
             if let Some(name) = &field.ident {
-                if let Some(segment) = utils::get_type(field) {
-                    self.functions.push(Self::make_function(name, segment));
-                }
+                self.functions.push(match utils::get_type(field) {
+                    Ok(segment) => Self::make_function(name, segment),
+                    Err(error) => error.into_compile_error(),
+                });
             }
         }
     }

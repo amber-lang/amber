@@ -24,6 +24,45 @@ mod context_tests {
     }
 
     #[test]
+    fn test_context_is_restored_after_panic() {
+        use crate::utils::{ParserMetadata, TranslateMetadata};
+        use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+
+        // This does not call the panic hook, so nothing is printed
+        let panic = || resume_unwind(Box::new("panic"));
+        let mut meta = ParserMetadata::new(vec![], SourcePath::Stdin, "");
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            meta.with_context_fn(Context::set_is_loop_ctx, true, |meta| {
+                assert!(meta.context.is_loop_ctx);
+                panic()
+            })
+        }));
+        assert!(result.is_err());
+        assert!(!meta.context.is_loop_ctx);
+
+        let mut meta = TranslateMetadata::new(meta, &CompilerOptions::default());
+        let mut silenced = true;
+        for by_reference in [false, true] {
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                if by_reference {
+                    meta.with_silenced_ref(&mut silenced, |meta| {
+                        assert!(meta.silenced);
+                        panic()
+                    })
+                } else {
+                    meta.with_silenced(true, |meta| {
+                        assert!(meta.silenced);
+                        panic()
+                    })
+                }
+            }));
+            assert!(result.is_err());
+            assert!(!meta.silenced);
+        }
+        assert!(silenced);
+    }
+
+    #[test]
     fn test_scope_unit_add_var() {
         let mut scope = ScopeUnit::new();
         let var = VariableDecl::new("x".to_string(), Type::Int);

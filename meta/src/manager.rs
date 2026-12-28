@@ -17,9 +17,28 @@ impl ManagerVisitor {
         }
     }
 
+    /// Declares a guard that puts the previous value back when it goes out of
+    /// scope, also when the body function panics.
+    fn make_restore() -> TokenStream2 {
+        quote! {
+            struct Restore<'a, C, V, F: FnMut(&mut C, &mut V)> {
+                context: &'a mut C,
+                value: V,
+                swap: F,
+            }
+
+            impl<C, V, F: FnMut(&mut C, &mut V)> Drop for Restore<'_, C, V, F> {
+                fn drop(&mut self) {
+                    (self.swap)(self.context, &mut self.value);
+                }
+            }
+        }
+    }
+
     fn make_with(name: &Ident, segment: &PathSegment) -> TokenStream2 {
         let concat = format!("with_{name}");
         let concat = Ident::new(&concat, name.span());
+        let restore = Self::make_restore();
         quote! {
             /// Sets the field value (which must implement the `Copy` and
             /// `Clone` traits) and restores the previous value after the
@@ -28,12 +47,14 @@ impl ManagerVisitor {
             where
                 B: FnMut(&mut Self) -> T,
             {
-                // Native types are implicitly copied on clone.
-                let prev = self.#name.clone();
-                self.#name = #name;
-                let result = body(self);
-                self.#name = prev;
-                result
+                #restore
+                let mut restore = Restore {
+                    context: self,
+                    value: #name,
+                    swap: |context: &mut Self, value: &mut #segment| std::mem::swap(&mut context.#name, value),
+                };
+                (restore.swap)(restore.context, &mut restore.value);
+                body(restore.context)
             }
         }
     }
@@ -41,6 +62,7 @@ impl ManagerVisitor {
     fn make_with_ref(name: &Ident, segment: &PathSegment) -> TokenStream2 {
         let concat = format!("with_{name}_ref");
         let concat = Ident::new(&concat, name.span());
+        let restore = Self::make_restore();
         quote! {
             /// Sets the field value by swapping the references, and
             /// restores the previous value after the body function has
@@ -49,11 +71,14 @@ impl ManagerVisitor {
             where
                 B: FnMut(&mut Self) -> T,
             {
-                use std::mem::swap;
-                swap(&mut self.#name, #name);
-                let result = body(self);
-                swap(&mut self.#name, #name);
-                result
+                #restore
+                let mut restore = Restore {
+                    context: self,
+                    value: #name,
+                    swap: |context: &mut Self, value: &mut &mut #segment| std::mem::swap(&mut context.#name, *value),
+                };
+                (restore.swap)(restore.context, &mut restore.value);
+                body(restore.context)
             }
         }
     }
@@ -61,6 +86,7 @@ impl ManagerVisitor {
     fn make_with_fn(name: &Ident, segment: &PathSegment) -> TokenStream2 {
         let concat = format!("with_{name}_fn");
         let concat = Ident::new(&concat, name.span());
+        let restore = Self::make_restore();
         quote! {
             /// Sets the field value on the encapsulated struct using
             /// its member function, and restores the previous value
@@ -75,10 +101,18 @@ impl ManagerVisitor {
                 S: FnMut(&mut #segment, V) -> V,
                 B: FnMut(&mut Self) -> T,
             {
-                let prev = setter(&mut self.#name, value);
-                let result = body(self);
-                setter(&mut self.#name, prev);
-                result
+                #restore
+                let previous = setter(&mut self.#name, value);
+                let mut restore = Restore {
+                    context: self,
+                    value: Some(previous),
+                    swap: |context: &mut Self, value: &mut Option<V>| {
+                        if let Some(previous) = value.take() {
+                            setter(&mut context.#name, previous);
+                        }
+                    },
+                };
+                body(restore.context)
             }
         }
     }
@@ -92,10 +126,13 @@ impl<'a> Visit<'a> for ManagerVisitor {
     fn visit_field(&mut self, field: &'a Field) {
         if field.attrs.iter().any(utils::is_context) {
             if let Some(name) = &field.ident {
-                if let Some(segment) = utils::get_type(field) {
-                    self.functions.push(Self::make_with(name, segment));
-                    self.functions.push(Self::make_with_ref(name, segment));
-                    self.functions.push(Self::make_with_fn(name, segment));
+                match utils::get_type(field) {
+                    Ok(segment) => {
+                        self.functions.push(Self::make_with(name, segment));
+                        self.functions.push(Self::make_with_ref(name, segment));
+                        self.functions.push(Self::make_with_fn(name, segment));
+                    }
+                    Err(error) => self.functions.push(error.into_compile_error()),
                 }
             }
         }

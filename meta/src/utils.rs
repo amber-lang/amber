@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{Attribute, Field, Ident, Meta, PathSegment, Type};
+use syn::{Attribute, Error, Field, Ident, Meta, PathSegment, Type};
 
 /// Implements multiple functions for a struct implementation block.
 pub fn make_block(name: &Ident, functions: &Vec<TokenStream2>) -> TokenStream2 {
@@ -29,10 +29,32 @@ pub fn is_context(attr: &Attribute) -> bool {
 /// Gets the type of a given field.  Note, we use the `PathSegment` not
 /// the contained `Ident`, because that supports generic field types
 /// like `Option<String>`.
-pub fn get_type(field: &Field) -> Option<&PathSegment> {
-    if let Type::Path(path) = &field.ty {
-        path.path.segments.last()
-    } else {
-        None
+pub fn get_type(field: &Field) -> Result<&PathSegment, Error> {
+    let segment = match &field.ty {
+        Type::Path(path) => path.path.segments.last(),
+        _ => None,
+    };
+    segment.ok_or_else(|| {
+        Error::new_spanned(&field.ty, "`#[context]` supports only named types, such as `bool` or `Option<T>`")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::get_type;
+    use syn::{parse_quote, ItemStruct};
+
+    #[test]
+    fn only_named_types_are_supported() {
+        let input: ItemStruct = parse_quote! {
+            struct Example {
+                named: Option<bool>,
+                tuple: (bool, bool),
+            }
+        };
+        let types: Vec<_> = input.fields.iter().map(|field| get_type(field)).collect();
+        assert_eq!(types[0].as_ref().unwrap().ident, "Option");
+        let message = types[1].as_ref().unwrap_err().to_string();
+        assert!(message.contains("supports only named types"), "{message}");
     }
 }
