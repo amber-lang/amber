@@ -167,7 +167,7 @@ fn test_bash_32_ref_array_len_preserves_prefix() {
         .with_length_getter(true)
         .to_string(&mut translate_meta);
 
-    assert_eq!(rendered, "\"${#items_0_deref_0_array[@]}\"");
+    assert_eq!(rendered, "\"${#items_0_deref[@]}\"");
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn test_bash_32_ref_array_negative_index_uses_pass_through_deref_access() {
 
     assert_eq!(
         rendered,
-        "\"${items_0_deref_0_array[idx]?\"Index out of bounds (at unknown)\"}\""
+        "\"${items_0_deref[idx]?\"Index out of bounds (at unknown)\"}\""
     );
 }
 

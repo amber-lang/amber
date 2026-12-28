@@ -111,7 +111,7 @@ pub fn translate_float_computation(
                     translate_awk_computation(operator, left, right, true)
                 }
                 // ksh doesn't support quoting inside arithmetic blocks
-                ShellType::Ksh => translate_awk_computation(operator, left, right, false),
+                ShellType::Ksh | ShellType::Ash => translate_awk_computation(operator, left, right, false),
             }
         }
     }

@@ -5,7 +5,9 @@ use crate::modules::expression::expr::{Expr, ExprType};
 use crate::modules::prelude::RawFragment;
 use crate::modules::prelude::*;
 use crate::modules::types::Type;
+use crate::raw_fragment;
 use crate::translate::compare::{create_bool_comparison, empty_text_comparison};
+use crate::translate::fragments::var_expr::VarRenderType::ArrayKeys;
 use crate::utils::{ShellType, TranslateMetadata};
 use heraclitus_compiler::prelude::Position;
 use heraclitus_compiler::prelude::PositionInfo;
@@ -61,6 +63,7 @@ pub struct VarExprFragment {
     pub index: Option<Box<VarIndexValue>>,
     // Source location for index access (formatted as "file:line")
     pub index_pos: Option<String>,
+    pub with_array_reconstruct: bool,
     // Only used for boolean type variables, whether return it as complete condition or just the value
     pub with_condition: bool,
 }
@@ -83,7 +86,8 @@ impl Default for VarExprFragment {
             render_type: VarRenderType::BashValue,
             index: None,
             index_pos: None,
-            with_condition: false,
+            with_array_reconstruct: false,
+            with_condition: false
         }
     }
 }
@@ -193,6 +197,11 @@ impl VarExprFragment {
         self
     }
 
+    pub fn with_array_reconstruct(mut self, reconstruct: bool) -> Self {
+        self.with_array_reconstruct = reconstruct;
+        self
+    }
+
     pub fn get_name(&self) -> String {
         get_variable_name(&self.name, self.global_id)
     }
@@ -213,7 +222,7 @@ impl VarExprFragment {
         if self.is_ref {
             name = match meta.target.shell {
                 ShellType::Ksh | ShellType::BashModern => format!("{dollar}{{!{name}}}"),
-                ShellType::BashLegacy => format!("{dollar}{{{name}}}"),
+                ShellType::BashLegacy | ShellType::Ash => format!("{dollar}{{{name}}}"),
                 // Zsh's `${(P)name}` only dereferences scalar namerefs
                 ShellType::Zsh => {
                     if self.is_array_ref {
@@ -239,11 +248,7 @@ impl VarExprFragment {
         let with_condition = self.with_condition;
         let index = self.index.take();
         let kind = self.kind.clone();
-        self.is_length = if matches!(kind.clone(), Type::Array(_)) && with_condition {
-            true
-        } else {
-            self.is_length
-        };
+        self.is_length = (matches!(kind.clone(), Type::Array(_)) && with_condition) || self.is_length;
         let index_is_none = index.is_none();
         let prefix = self.get_variable_prefix();
         let suffix = self.get_variable_suffix(meta, index.clone());
@@ -285,13 +290,30 @@ impl VarExprFragment {
             }
             ShellType::Zsh => {
                 if self.is_ref {
-                    if self.is_declared {
-                        self.render_deref_variable(meta, prefix, &name, &suffix)
+                    // use the reference expansion flag `(P)` directly
+
+                    // prevent unnecessary nested expansions
+                    if prefix.is_empty() && suffix.is_empty() {
+                        format!("{quote}{dollar}{{(P){name}{suffix}}}{quote}")
                     } else {
-                        format!("{quote}{dollar}{{(P){name}}}{quote}")
+                        format!("{quote}{dollar}{{{prefix}{dollar}{{(P){name}}}{suffix}}}{quote}")
                     }
                 } else if self.is_math_var && !self.is_length && index_is_none {
                     name.to_string()
+                } else {
+                    format!("{quote}{dollar}{{{prefix}{name}{suffix}}}{quote}")
+                }
+            }
+            ShellType::Ash => {
+                let is_array = self.kind.is_array() && self.render_type != ArrayKeys;
+                // we only need dereference if:
+                // - variable is a reference or an array
+                // - variable is iterator (unquoted for word splitting) but an array reference
+                if is_array || self.is_ref {
+                    // length-related logic is also included in render_deref_variable() for convenience
+                    self.render_deref_variable(meta, prefix, &name, &suffix)
+                } else if self.render_type == ArrayKeys {
+                    format!("{dollar}{{{name}}}")
                 } else {
                     format!("{quote}{dollar}{{{prefix}{name}{suffix}}}{quote}")
                 }
@@ -326,7 +348,18 @@ impl VarExprFragment {
         meta: &mut TranslateMetadata,
         index: Option<Box<VarIndexValue>>,
     ) -> String {
-        match (&self.kind, index.map(|var| *var)) {
+        
+        if matches!(meta.target.shell, ShellType::Ash) {
+            match (&self.kind, index.map(|var| *var)) {
+                (_, Some(VarIndexValue::Index(index))) => {
+                    let index = index.with_quotes(false).to_string(meta);
+                    let location = self.index_pos.as_deref().unwrap_or("unknown");
+                    format!("_{index}?\"Index out of bounds (at {location})\"")
+                }
+                _ => String::new()
+            }
+        } else {
+            match (&self.kind, index.map(|var| *var)) {
             (Type::Array(_), Some(VarIndexValue::Range(offset, length))) => {
                 let offset = offset.with_quotes(false).to_string(meta);
                 let length = length.with_quotes(false).to_string(meta);
@@ -364,6 +397,7 @@ impl VarExprFragment {
             (Type::Array(_), None) if self.is_array_to_string => String::from("[*]"),
             (Type::Array(_), None) => String::from("[@]"),
             _ => String::new(),
+            }
         }
     }
 
@@ -374,8 +408,9 @@ impl VarExprFragment {
         name: &str,
         suffix: &str,
     ) -> String {
-        let arr_open = if self.kind.is_array() { "(" } else { "" };
-        let arr_close = if self.kind.is_array() { ")" } else { "" };
+        let is_array = self.kind.is_array() && !matches!(meta.target.shell, ShellType::Ash);
+        let arr_open = if is_array { "(" } else { "" };
+        let arr_close = if is_array { ")" } else { "" };
         let quote = if self.is_quoted { meta.gen_quote() } else { "" };
         let dollar = meta.gen_dollar();
         if prefix.is_empty() && suffix.is_empty() {
@@ -384,42 +419,75 @@ impl VarExprFragment {
                     return format!("{quote}{dollar}{{!{name}}}{quote}");
                 }
                 ShellType::Zsh => return format!("{quote}{dollar}{{(P){name}}}{quote}"),
-                ShellType::Ksh => (),
+                ShellType::Ksh | ShellType::Ash => ()
             }
         }
-        let id = meta.gen_value_id();
 
-        let var_name = format!("{name}_deref_{id}");
-        // Copying values into a temporary array would renumber sparse keys.
-        // Expand keys on the original array through the eval path below.
-        if matches!(meta.target.shell, ShellType::BashLegacy)
-            && self.render_type != VarRenderType::ArrayKeys
-            && suffix.starts_with('[')
-        {
-            let deref_array = format!("{var_name}_array");
-            let deref_array_value = ["\\${", "${", name, "}[@]}"].concat();
-            meta.stmt_queue.push_back(
-                RawFragment::from(format!(
-                    "eval \"local {deref_array}=(\\\"{deref_array_value}\\\")\""
-                ))
-                .to_frag(),
-            );
-            return format!("{quote}{dollar}{{{prefix}{deref_array}{suffix}}}{quote}");
+       let var_name = format!("{name}_deref");
+
+        match meta.target.shell {
+            ShellType::BashLegacy if suffix.starts_with("[") && 
+                self.render_type != VarRenderType::ArrayKeys => {
+                if self.with_array_reconstruct {
+                    let deref_array_value = ["\\${", "${", name, "}[@]}"].concat();
+                    meta.stmt_queue.push_back(
+                        raw_fragment!(
+                            "eval \"local {var_name}=(\\\"{deref_array_value}\\\")\""
+                        )
+                    );
+                }
+                format!("{quote}{dollar}{{{prefix}{var_name}{suffix}}}{quote}")
+            }
+            ShellType::BashLegacy => {
+                meta.stmt_queue.push_back(
+                    raw_fragment!("eval \"local {var_name}={arr_open}\\\"\\${{{prefix}${name}{suffix}}}\\\"{arr_close}\"")
+                );
+                format!("{quote}{dollar}{{{var_name}{suffix}}}{quote}")
+            }
+            ShellType::Ash => {
+                if self.kind.is_array() || self.is_array_ref || self.is_array_to_string {
+                    if self.with_array_reconstruct || self.is_length || !self.is_declared {
+                        // if the variable is a reference to another array, we pass its value (containing the reference variable name)
+                        let reconstruct_helper = if self.is_ref {
+                            raw_fragment!("__build_array_to_string \"${{{name}}}\"")
+                        } else if self.is_array_ref {
+                            raw_fragment!("__build_array_to_string \"{name}\" '' \"${{{name}}}\" ")
+                        } else {
+                            raw_fragment!("__build_array_to_string \"{name}\"")
+                        };
+                        
+                        let stmt = raw_fragment!("{var_name}=\"${{__generated_array_string}}\"");
+                        let last_stmt = meta.stmt_queue.iter().last();
+                        // prevent duplicate helper calls, e.g. when the same variable is invoked multiple times in one statement
+                        if last_stmt != Some(&reconstruct_helper) && last_stmt != Some(&stmt) {
+                            meta.stmt_queue.push_back(reconstruct_helper);
+                            meta.stmt_queue.push_back(stmt);
+                        };
+                    }
+
+                    // it's cheaper for 'render_deref_variable()' to handle length logic, 
+                    // as it requires '__build_array_to_string' to get array's length
+                    if self.is_length {
+                        format!("{quote}{dollar}{{__array_length}}{quote}")
+                    } else {
+                        format!("{quote}{dollar}{{{var_name}}}{quote}")
+                    }
+                } else {
+                    meta.stmt_queue.push_back(
+                        raw_fragment!("eval \"{var_name}=\\\"\\${{${name}}}\\\"\"")
+                    );
+            
+                    if self.is_length {
+                        format!("{quote}{dollar}{{#{name}}}{quote}")
+                    } else {
+                        format!("{quote}{dollar}{{{var_name}}}{quote}")
+                    }
+                }
+            }
+            _ if is_array => format!("{quote}{arr_open}{dollar}{{{prefix}{var_name}[@]}}{arr_close}{quote}"),
+            _ => format!("{quote}{dollar}{{{prefix}{var_name}{suffix}}}{quote}")
         }
 
-        let eval_value = format!("{prefix}${{{name}}}{suffix}").replace("\"", "\\\"");
-        meta.stmt_queue.push_back(
-            RawFragment::from(format!(
-                "eval \"local {var_name}={arr_open}\\\"\\${{{eval_value}}}\\\"{arr_close}\""
-            ))
-            .to_frag(),
-        );
-
-        if self.kind.is_array() {
-            format!("{quote}{dollar}{{{var_name}[@]}}{quote}")
-        } else {
-            format!("{quote}{dollar}{{{var_name}}}{quote}")
-        }
     }
 }
 

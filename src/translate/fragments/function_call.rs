@@ -76,7 +76,7 @@ impl FunctionCallFragment {
             // so that they don't expand into multiple parameters
             (false, FragmentKind::VarExpr(var)) if var.kind.is_array() && var.index.is_some() => {
                 let var_expr = push_ephemeral_array_variable(meta, &var, true);
-                if matches!(shell, ShellType::Ksh) {
+                if matches!(shell, ShellType::Ksh | ShellType::Ash) {
                     var_expr
                         .with_render_type(VarRenderType::NameOf)
                         .to_frag()
@@ -117,13 +117,20 @@ impl FunctionCallFragment {
                             .to_frag()
                             .with_quotes(false)
                     }
+                } else if matches!(shell, ShellType::Ash) {
+                    // Bourne/Almquist shell doesn't support arrays, and logically doesn't have `[@]` suffix
+                    var.with_render_type(VarRenderType::BashRef)
+                        .to_frag()
+                        .with_quotes(true)
                 } else {
                     fragments!(
+                        "\"",
                         var.with_render_type(VarRenderType::BashRef)
                             .with_array_ref(matches!(shell, ShellType::Zsh))
                             .to_frag()
-                            .with_quotes(true),
-                        "[@]"
+                            .with_quotes(false),
+                        "[@]",
+                        "\""
                     )
                 }
             }
