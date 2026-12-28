@@ -8,6 +8,7 @@ fun numbers(): [Int] {
 }
 
 echo(numbers()[1])
+// Bash added negative array subscripts in 4.2.
 if shellname() == "bash" and shellversion() < [4, 2] {
     echo(numbers()[2])
 } else {
