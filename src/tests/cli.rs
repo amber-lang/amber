@@ -785,6 +785,10 @@ export fun half(number: Num): Num {
     return number / 2
 }
 
+export fun small(number: Num = 1.0 / 10000000): Num {
+    return number
+}
+
 export fun is_before(text: Text, before: Bool = "a" < "b"): Null {
     echo("{text} {before}")
 }
@@ -824,7 +828,9 @@ items 0
 double 'x[$(echo run >&2)]'; echo "status $?"
 double 1.5; echo "status $?"
 double -4
-half 5; half -.5
+double 010; echo "status $?"
+half 5; half -.5; half 1e+2; small
+for number in 1e 1-2 .e5 1e5.2 e5 1e--5; do half "$number"; echo "status $?"; done
 half 1.2.3; echo "status $?"
 half -; echo "status $?"
 list true; echo "status $?"
@@ -848,7 +854,9 @@ check file; echo "status $?"
             "status 2\n",
             "status 2\n",
             "-8\n",
-            "2.5\n-0.25\n",
+            "status 2\n",
+            "2.5\n-0.25\n50\n1e-07\n",
+            "status 2\nstatus 2\nstatus 2\nstatus 2\nstatus 2\nstatus 2\n",
             "status 2\n",
             "status 2\n",
             "status 2\n",

@@ -20,11 +20,12 @@ const SHELL_NAMES: &[&str] = &[
     "readarray", "readonly", "return", "set", "setopt", "shift", "shopt", "source", "test", "trap",
     "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "unsetopt", "wait", "whence",
     // Commands of the compiler and the standard library
-    "aria2c", "awk", "basename", "bc", "cat", "chmod", "chown", "clear", "cp", "curl", "cut", "date",
-    "dirname", "doas", "env", "file", "find", "grep", "head", "id", "jq", "ln", "ls", "mkdir",
-    "mkfifo", "mktemp", "mount", "mv", "paste", "perl", "pgrep", "pkill", "ps", "readlink", "realpath",
-    "rev", "rm", "rmdir", "sed", "seq", "sleep", "sort", "stat", "stty", "sudo", "tail", "tar", "tee",
-    "touch", "tr", "umount", "uname", "uniq", "wc", "wget", "xargs",
+    "aria2c", "awk", "basename", "bc", "bunzip2", "bzip2", "cat", "chmod", "chown", "clear", "cp", "cpio", "curl", "cut", "date",
+    "dirname", "doas", "dpkg", "env", "file", "find", "grep", "gunzip", "gzip", "head", "id", "jq", "ln", "ls", "mkdir",
+    "mkfifo", "mktemp", "mount", "mv", "paste", "perl", "pgrep", "pkill", "ps", "rar", "readlink", "realpath",
+    "rev", "rm", "rmdir", "rpm2cpio", "rpmbuild", "sed", "seq", "sleep", "sort", "stat", "stty", "sudo", "tail", "tar", "tee",
+    "touch", "tr", "umount", "uname", "uniq", "unrar", "unxz", "unzip", "wc", "wget", "xargs",
+    "xz", "zip",
 ];
 
 /// Checks if the name looks like `name__0_v0`, which is how the compiled functions are called
@@ -36,11 +37,15 @@ fn is_generated_name(name: &str) -> bool {
 }
 
 /// The pattern of a `case` that matches the texts which are not a value of the given type.
-/// The minus of a number is removed before.
+/// The minus of a number is removed before. An integer cannot start with a zero, because the
+/// shell would read it as an octal number.
 fn invalid_argument_pattern(kind: &Type) -> Option<&'static str> {
     match kind {
-        Type::Int => Some("\"\" | *[!0-9]*"),
-        Type::Num => Some("\"\" | . | *[!0-9.]* | *.*.*"),
+        Type::Int => Some("\"\" | *[!0-9]* | 0?*"),
+        Type::Num => Some(
+            // `awk` calculates numbers such as `1e-07`
+            "\"\" | . | .e* | *e | *[!0-9.e+-]* | [!0-9.]* | *.*.* | *e*e* | *e*.* | *[!e][+-]* | *[+-]",
+        ),
         Type::Bool => Some("[!01] | \"\" | ??*"),
         _ => None,
     }
