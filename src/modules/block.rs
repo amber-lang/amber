@@ -1,6 +1,6 @@
 use std::ops::Index;
 
-use super::statement::stmt::Statement;
+use super::statement::stmt::{Statement, StmtType};
 use crate::modules::prelude::*;
 use heraclitus_compiler::prelude::*;
 use itertools::Itertools;
@@ -89,6 +89,14 @@ impl SyntaxModule<ParserMetadata> for Block {
             if !is_single_line && self.parses_syntax && token(meta, "}").is_ok() {
                 break;
             }
+            // A single line block can hold nothing but comments
+            if is_single_line
+                && meta
+                    .get_current_token()
+                    .is_some_and(|token| ["}", "else"].contains(&token.word.as_str()))
+            {
+                break;
+            }
             let mut statement = Statement::new();
             if let Err(failure) = statement.parse(meta) {
                 return match failure {
@@ -96,9 +104,13 @@ impl SyntaxModule<ParserMetadata> for Block {
                     Failure::Loud(err) => return Err(Failure::Loud(err)),
                 };
             }
+            let is_comment = matches!(
+                statement.value,
+                Some(StmtType::Comment(_) | StmtType::CommentDoc(_))
+            );
             self.statements.push(statement);
-            // Handle single line
-            if is_single_line {
+            // Handle single line, where comments do not count as its statement
+            if is_single_line && !is_comment {
                 token(meta, ";").ok();
                 break;
             }
