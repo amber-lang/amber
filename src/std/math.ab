@@ -143,6 +143,8 @@ pub fun math_pow(base: Num, exponent: Num): Num? {
         digits = ARGV[2]
         if (index(digits, ".")) digits = substr(digits, 1, index(digits, ".") - 1)
         odd = index("13579", substr(digits, length(digits)))
+        # A number such as `1e+21` has no last digit to look at
+        if (index(ARGV[2], "e")) odd = exponent % 2 != 0
         power = base < 0 ? (-base) ^ exponent : base ^ exponent
         if (base < 0 && odd) power = -power
         whole = power <= 2 ^ 53 && power >= -(2 ^ 53) && power == int(power)

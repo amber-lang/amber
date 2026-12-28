@@ -14,6 +14,7 @@ import { math_pow } from "std/math"
 // -1
 // 1
 // -0.125
+// 1
 // Failed 0 -1
 // Failed -8 0.5
 // Failed 10 1000
@@ -46,6 +47,7 @@ main {
     show(-1, 9007199254740993)
     show(-1, 9007199254740992)
     show(-2, -3)
+    show(-1, math_pow(10, 21)?)
     show(0, -1)
     show(-8, 0.5)
     show(10, 1000)
