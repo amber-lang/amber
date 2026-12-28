@@ -10,6 +10,28 @@
 
 use crate::modules::prelude::*;
 
+/// Moves the value of the first statement into the second one, if the first one
+/// is an ephemeral variable that the second one only copies
+fn inline_ephemeral_variable(statements: &mut [FragmentKind]) -> bool {
+    let [FragmentKind::VarStmt(first), FragmentKind::VarStmt(second), ..] = statements else {
+        return false;
+    };
+    let FragmentKind::VarExpr(expression) = second.value.as_ref() else {
+        return false;
+    };
+    let is_regular_variable = !expression.is_length
+        && !expression.is_ref
+        && !expression.is_array_to_string
+        && expression.index.is_none();
+    let can_inline = first.is_ephemeral
+        && first.get_name() == expression.get_name()
+        && is_regular_variable;
+    if can_inline {
+        second.value = first.value.clone();
+    }
+    can_inline
+}
+
 pub fn remove_ephemeral_variables(ast: &mut FragmentKind) {
     // Function bodies hold ephemeral variables too
     if let FragmentKind::FunDecl(fun) = ast {
@@ -20,46 +42,10 @@ pub fn remove_ephemeral_variables(ast: &mut FragmentKind) {
     if let FragmentKind::Block(block) = ast {
         let mut i = 0;
         while i < block.statements.len() {
-            if i + 1 < block.statements.len() {
-                let can_optimize =
-                    if let (FragmentKind::VarStmt(first), FragmentKind::VarStmt(second)) =
-                        (&block.statements[i], &block.statements[i + 1])
-                    {
-                        if let FragmentKind::VarExpr(expression) = second.value.as_ref() {
-                            let is_regular_variable = !expression.is_length
-                                && !expression.is_ref
-                                && !expression.is_array_to_string
-                                && expression.index.is_none();
-                            first.is_ephemeral
-                                && first.get_name() == expression.get_name()
-                                && is_regular_variable
-                        } else {
-                            false
-                        }
-                    } else {
-                        false
-                    };
-
-                if can_optimize {
-                    // Get the value from the first statement
-                    let value = if let FragmentKind::VarStmt(first) = &block.statements[i] {
-                        first.value.clone()
-                    } else {
-                        unreachable!("Expected VarStmt");
-                    };
-
-                    // Update the second statement to use the value from the first
-                    if let FragmentKind::VarStmt(second) = &mut block.statements[i + 1] {
-                        second.value = value;
-                    }
-
-                    // Remove the first statement
-                    block.statements.remove(i);
-
-                    // Don't increment i since we removed a statement and need to check the same position again
-                    // This handles transitive chains correctly in O(n) time
-                    continue;
-                }
+            if inline_ephemeral_variable(&mut block.statements[i..]) {
+                block.statements.remove(i);
+                // Check the same position again, so chains collapse in O(n) time
+                continue;
             }
             i += 1;
         }

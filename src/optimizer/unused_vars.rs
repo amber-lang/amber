@@ -143,19 +143,13 @@ fn collect_variables_outside_functions(ast: &FragmentKind, names: &mut HashSet<S
             }
         }
         FragmentKind::Arithmetic(arith) => {
-            if let Some(left) = &*arith.left {
-                collect_variables_outside_functions(left, names);
-            }
-            if let Some(right) = &*arith.right {
-                collect_variables_outside_functions(right, names);
+            for side in [&*arith.left, &*arith.right].into_iter().flatten() {
+                collect_variables_outside_functions(side, names);
             }
         }
         FragmentKind::Condition(cond) => {
-            if let Some(left) = &*cond.left {
-                collect_variables_outside_functions(left, names);
-            }
-            if let Some(right) = &*cond.right {
-                collect_variables_outside_functions(right, names);
+            for side in [&*cond.left, &*cond.right].into_iter().flatten() {
+                collect_variables_outside_functions(side, names);
             }
         }
         FragmentKind::VarStmt(var_stmt) => {
@@ -227,19 +221,13 @@ fn collect_real_reads(ast: &FragmentKind, reads: &mut HashSet<String>) {
             }
         }
         FragmentKind::Arithmetic(arith) => {
-            if let Some(left) = &*arith.left {
-                collect_real_reads(left, reads);
-            }
-            if let Some(right) = &*arith.right {
-                collect_real_reads(right, reads);
+            for side in [&*arith.left, &*arith.right].into_iter().flatten() {
+                collect_real_reads(side, reads);
             }
         }
         FragmentKind::Condition(cond) => {
-            if let Some(left) = &*cond.left {
-                collect_real_reads(left, reads);
-            }
-            if let Some(right) = &*cond.right {
-                collect_real_reads(right, reads);
+            for side in [&*cond.left, &*cond.right].into_iter().flatten() {
+                collect_real_reads(side, reads);
             }
         }
         FragmentKind::VarStmt(var_stmt) => {
@@ -405,19 +393,13 @@ fn find_unused_variables(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata)
             }
         }
         FragmentKind::Arithmetic(arith) => {
-            if let Some(left) = &*arith.left {
-                find_unused_variables(left, meta);
-            }
-            if let Some(right) = &*arith.right {
-                find_unused_variables(right, meta);
+            for side in [&*arith.left, &*arith.right].into_iter().flatten() {
+                find_unused_variables(side, meta);
             }
         }
         FragmentKind::Condition(cond) => {
-            if let Some(left) = &*cond.left {
-                find_unused_variables(left, meta);
-            }
-            if let Some(right) = &*cond.right {
-                find_unused_variables(right, meta);
+            for side in [&*cond.left, &*cond.right].into_iter().flatten() {
+                find_unused_variables(side, meta);
             }
         }
         FragmentKind::VarStmt(var_stmt) => {
