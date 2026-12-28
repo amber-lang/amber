@@ -1,0 +1,4 @@
+// Output
+// Function or variable 'both' is defined multiple times
+
+import { both } from "./src/tests/validity/test_files/same_name.ab"

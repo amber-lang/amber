@@ -1,0 +1,6 @@
+// Output
+// Failure handler blocks can only follow a command, a function call or a builtin that can fail
+
+echo("a") failed {
+    echo("b")
+}
