@@ -10,3 +10,14 @@ let result = ""
 result = input
 result = "live"
 echo(result)
+
+const zero = 0
+let a = 1 % zero
+let b = ""
+b = "{a}"
+a = 42
+echo(a)
+let c = ""
+c = b
+c = "live"
+echo(c)

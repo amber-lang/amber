@@ -60,6 +60,7 @@ impl UnusedVariablesMetadata {
 
     /// Whether the variable is read anywhere, directly or by other used variables.
     /// Valid once `mark_used_variables` was called.
+    #[cfg(test)]
     pub fn is_var_used(&mut self, name: VarName) -> bool {
         self.used_variables.contains(&name)
     }
@@ -97,7 +98,26 @@ impl UnusedVariablesMetadata {
 
     /// Tells for each assignment, in source order, whether its value may be read
     fn find_used_assignments(&mut self) -> VecDeque<bool> {
-        self.mark_used_variables();
+        // Removing a dependency can make another assignment unread, which
+        // can expose an earlier overwrite. Each retry drops at least one edge.
+        loop {
+            self.mark_used_variables();
+            if !self.mark_dead_assignments() {
+                break;
+            }
+        }
+        std::mem::take(&mut self.symbols)
+            .into_iter()
+            .filter_map(|symbol| match symbol {
+                SymbolType::Assignment { .. } => Some(true),
+                SymbolType::DeadAssignment => Some(false),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Returns whether the dependency graph changed.
+    fn mark_dead_assignments(&mut self) -> bool {
         // Variables assigned again before being read, with no block in between
         let mut overwritten: HashSet<VarName> = HashSet::new();
         let mut removed_dependencies = false;
@@ -138,23 +158,7 @@ impl UnusedVariablesMetadata {
                 SymbolType::BlockBoundary { in_function: false } => overwritten.clear(),
             }
         }
-        // An overwritten assignment may have been the only reader of a whole
-        // chain of variables. Recompute reachability without those edges.
-        if removed_dependencies {
-            self.mark_used_variables();
-        }
-        std::mem::take(&mut self.symbols)
-            .into_iter()
-            .filter_map(|symbol| match symbol {
-                SymbolType::Assignment {
-                    name,
-                    is_global_side_effect,
-                    ..
-                } => Some(is_global_side_effect || self.is_var_used(name)),
-                SymbolType::DeadAssignment => Some(false),
-                _ => None,
-            })
-            .collect()
+        removed_dependencies
     }
 }
 
@@ -508,11 +512,13 @@ fn find_reads(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
         FragmentKind::VarStmt(var_stmt) => {
             // This write survives optimization. A compound or indexed write
             // needs the old value, and a function write needs its local binding.
-            if var_stmt.operator != "="
-                || var_stmt.index.is_some()
-                || (meta.in_function && !var_stmt.is_local)
-            {
-                meta.read_variable(var_stmt.get_name());
+            let name = var_stmt.get_name();
+            let needs_local_binding = meta.in_function
+                && !var_stmt.is_local
+                && !var_stmt.is_ref
+                && !meta.outer_variables.contains(&name);
+            if var_stmt.operator != "=" || var_stmt.index.is_some() || needs_local_binding {
+                meta.read_variable(name);
             }
             find_reads(&var_stmt.value, meta);
             if let Some(index) = &var_stmt.index {

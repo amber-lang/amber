@@ -13,3 +13,7 @@ function append__0_v0 {
 append__0_v0 "b"
 result_6="live"
 printf '%s\n' "${result_6}"
+a_8=42
+echo "${a_8}"
+c_10="live"
+printf '%s\n' "${c_10}"
