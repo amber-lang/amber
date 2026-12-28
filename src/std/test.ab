@@ -1,8 +1,10 @@
 /// Asserts that a boolean condition is true. Fails the test with exit code `1` if false.
 /// ### Usage
 /// ```ab
-/// let user_age = 18
-/// assert(user_age >= 18)
+/// test "adult can enter" {
+///     const user_age = 18
+///     assert(user_age >= 18)?
+/// }
 /// ```
 pub fun assert(condition: Bool) {
     if not condition {
@@ -14,8 +16,10 @@ pub fun assert(condition: Bool) {
 /// Asserts that a boolean condition is false. Fails the test with exit code `1` if true.
 /// ### Usage
 /// ```ab
-/// let user_age = 17
-/// refute(user_age >= 18)
+/// test "minor cannot enter" {
+///     const user_age = 17
+///     refute(user_age >= 18)?
+/// }
 /// ```
 pub fun refute(condition: Bool) {
     assert(not condition)?
@@ -24,9 +28,11 @@ pub fun refute(condition: Bool) {
 /// Asserts that two values are equal. Fails the test with exit code `1` if they are not equal.
 /// ### Usage
 /// ```ab
-/// let expected = [1, 2, 3]
-/// let actual = [1, 2, 3]
-/// assert_eq(expected, actual)
+/// test "arrays are equal" {
+///     const expected = [1, 2, 3]
+///     const actual = [1, 2, 3]
+///     assert_eq(expected, actual)?
+/// }
 /// ```
 pub fun assert_eq(left, right) {
     if left != right {

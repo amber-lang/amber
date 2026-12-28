@@ -781,3 +781,23 @@ fn recursive_refs_reuse_the_variant_with_matching_constness() {
     }
     assert_eq!(output.matches("() {").count(), 2);
 }
+
+#[test]
+fn test_translate_silent_lines_loop() {
+    let code = r#"
+main {
+    silent {
+        for line in lines("data.txt")? {
+            echo(line)
+        }
+    }
+}
+"#;
+    let result = translate_compiler_output_with_target(code, Some(ShellType::BashModern))
+        .expect("Couldn't translate Amber code");
+
+    assert!(
+        result.contains(r#"cat "data.txt" 2>/dev/null >"#),
+        "Redirect should be separated from the file path"
+    );
+}

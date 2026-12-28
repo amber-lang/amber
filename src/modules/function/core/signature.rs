@@ -51,7 +51,7 @@ pub struct FunctionParam {
     pub name: String,
     pub kind: Type,
     /// Default value, present when the parameter was declared as `name = expr`.
-    pub default: Option<Expr>,
+    pub default: Option<Box<Expr>>,
     pub is_ref: bool,
     pub token: Option<Token>,
 }
@@ -68,7 +68,7 @@ impl FunctionParam {
     }
 
     pub fn with_default(mut self, default: Option<Expr>) -> Self {
-        self.default = default;
+        self.default = default.map(Box::new);
         self
     }
 
@@ -156,7 +156,7 @@ impl FunctionSignature {
         let already_given = self.optional_arity().saturating_sub(missing);
         self.params
             .iter()
-            .filter_map(|param| param.default.as_ref())
+            .filter_map(|param| param.default.as_deref())
             .skip(already_given)
     }
 }

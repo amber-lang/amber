@@ -6,6 +6,7 @@ import * from "std/text"
 // 42
 // 0042200
 // 004000
+// &42&
 
 main {
     echo(cpad("42", "0", 5))
@@ -13,4 +14,5 @@ main {
     echo(cpad("42", "0", 1))
     echo(cpad("422", "0", 7))
     echo(cpad("4", "0", 6))
+    echo(cpad("42", "&", 4))
 }
