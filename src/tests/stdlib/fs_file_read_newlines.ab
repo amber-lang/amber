@@ -1,0 +1,35 @@
+// Output
+// [hello
+// world]
+// [a
+//
+// ]
+// [same
+// ]
+// []
+// []
+// failed
+
+import * from "std/fs"
+
+main {
+    const dir = temp_dir_create("amber-XXXX", true, true)?
+    const file = "{dir}/file.txt"
+
+    trust $ printf 'hello\\nworld\\n' > "{file}" $
+    echo("[{file_read(file)?}]")
+    trust $ printf 'a\\n\\n\\n' > "{file}" $
+    echo("[{file_read(file)?}]")
+
+    file_write(file, "same\n")?
+    echo("[{file_read(file)?}]")
+    file_write(file, "")?
+    echo("[{file_read(file)?}]")
+    trust $ : > "{file}" $
+    echo("[{file_read(file)?}]")
+
+    trust $ exec 2> /dev/null $
+    file_read("{dir}/missing") failed {
+        echo("failed")
+    }
+}
