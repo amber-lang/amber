@@ -800,6 +800,20 @@ fn test_cli_test_runs_in_temp_dir() {
         .success()
         .stdout(predicate::str::contains("2 tests passed"));
 
+    // The same shell by its name, from a relative directory in `PATH`
+    let path = format!("tools:{}", std::env::var("PATH").expect("PATH is not set"));
+    std::fs::rename(dir.path().join("tools/shell"), dir.path().join("tools/amber-test-shell"))
+        .expect("Failed to rename the shell");
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(dir.path())
+        .env_remove("AMBER_TEST_STRATEGY")
+        .env("PATH", path)
+        .env("AMBER_SHELL", "amber-test-shell")
+        .args(["test", "--target", "bash-3.2"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2 tests passed"));
+
     run(&["--no-temp-dir", "--test-case", "first"]).success();
     assert!(dir.path().join("note.txt").exists());
 }

@@ -91,9 +91,18 @@ pub(crate) fn run_test(mut shell: Command, code: &str, no_temp_dir: bool) -> std
     if no_temp_dir {
         return shell.arg("-c").arg(code).output();
     }
-    // A relative path of the shell, such as `./tools/bash`, would be searched in the new directory
-    if Path::new(shell.get_program()).components().count() > 1 {
-        let mut absolute = Command::new(std::path::absolute(shell.get_program())?);
+    // A relative path of the shell, such as `./tools/bash`, would be searched in the new directory,
+    // and so would its name if `PATH` contains a relative directory
+    let program = Path::new(shell.get_program());
+    let program = if program.components().count() > 1 {
+        Some(program.to_path_buf())
+    } else {
+        std::env::var_os("PATH").and_then(|paths| {
+            std::env::split_paths(&paths).map(|dir| dir.join(program)).find(|path| path.is_file())
+        })
+    };
+    if let Some(program) = program {
+        let mut absolute = Command::new(std::path::absolute(program)?);
         absolute.args(shell.get_args());
         shell = absolute;
     }
