@@ -423,6 +423,75 @@ fn test_cli_target_build_ksh_shebang() {
 }
 
 #[test]
+fn test_cli_test_runs_in_temp_dir() {
+    let dir = tempfile::tempdir().expect("Failed to create a directory");
+    // Both tests see only their own file
+    let test = |name: &str| {
+        format!(
+            r#"test "{name}" {{
+    $ [ ! -e note.txt ] && echo {name} > note.txt && [ -e note.txt ] $?
+}}
+"#
+        )
+    };
+    std::fs::write(dir.path().join("a.ab"), test("first") + &test("second"))
+        .expect("Failed to write the tests");
+    let run = |args: &[&str]| {
+        Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+            .current_dir(dir.path())
+            // A shell in a container would not see the directories of the host
+            .env_remove("AMBER_TEST_STRATEGY")
+            .arg("test")
+            .args(args)
+            .assert()
+    };
+
+    run(&[]).success().stdout(predicate::str::contains("2 tests passed"));
+    assert!(!dir.path().join("note.txt").exists());
+
+    // A relative path of the shell still starts from the current directory
+    std::fs::create_dir(dir.path().join("tools")).expect("Failed to create a directory");
+    std::fs::write(
+        dir.path().join("tools/shell"),
+        "#!/bin/sh\nexec bash \"$@\"\n",
+    )
+    .expect("Failed to write the shell");
+    Command::new("chmod")
+        .args(["+x", "tools/shell"])
+        .current_dir(dir.path())
+        .assert()
+        .success();
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(dir.path())
+        .env_remove("AMBER_TEST_STRATEGY")
+        .env("AMBER_SHELL", "./tools/shell")
+        .args(["test", "--target", "bash-3.2"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2 tests passed"));
+
+    // The same shell by its name, from a relative directory in `PATH`,
+    // that comes after a file of the same name that cannot be run
+    std::fs::create_dir(dir.path().join("other")).expect("Failed to create a directory");
+    std::fs::write(dir.path().join("other/amber-test-shell"), "").expect("Failed to write a file");
+    let path = format!("other:tools:{}", std::env::var("PATH").expect("PATH is not set"));
+    std::fs::rename(dir.path().join("tools/shell"), dir.path().join("tools/amber-test-shell"))
+        .expect("Failed to rename the shell");
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(dir.path())
+        .env_remove("AMBER_TEST_STRATEGY")
+        .env("PATH", path)
+        .env("AMBER_SHELL", "amber-test-shell")
+        .args(["test", "--target", "bash-3.2"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2 tests passed"));
+
+    run(&["--no-temp-dir", "--test-case", "first"]).success();
+    assert!(dir.path().join("note.txt").exists());
+}
+
+#[test]
 fn test_cli_target_invalid_value() {
     let mut cmd = Command::new(amber_bin());
     cmd.args([
@@ -753,70 +822,39 @@ fn test_cli_import_from_home_folder() {
 }
 
 #[test]
-fn test_cli_test_runs_in_temp_dir() {
-    let dir = tempfile::tempdir().expect("Failed to create a directory");
-    // Both tests see only their own file
-    let test = |name: &str| {
-        format!(
-            r#"test "{name}" {{
-    $ [ ! -e note.txt ] && echo {name} > note.txt && [ -e note.txt ] $?
-}}
-"#
-        )
-    };
-    std::fs::write(dir.path().join("a.ab"), test("first") + &test("second"))
-        .expect("Failed to write the tests");
-    let run = |args: &[&str]| {
-        Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
-            .current_dir(dir.path())
-            // A shell in a container would not see the directories of the host
-            .env_remove("AMBER_TEST_STRATEGY")
-            .arg("test")
+fn test_cli_debug_prints_commands() {
+    let script = NamedTempFile::with_suffix(".ab").expect("Failed to create a script");
+    std::fs::write(script.path(), "main(args) {\n    echo(\"Hello {args[1]}\")\n}\n")
+        .expect("Failed to write the script");
+    let path = script.path().to_str().unwrap();
+
+    for args in [vec!["run", "--debug", path, "Ada"], vec!["--debug", "run", path, "Ada"], vec!["--debug", path, "Ada"]] {
+        Command::new(amber_bin())
             .args(args)
             .assert()
+            .success()
+            .stdout("Hello Ada\n")
+            .stderr(predicate::str::contains("'Hello Ada'"));
+    }
+    Command::new(amber_bin())
+        .args(["run", path, "Ada"])
+        .assert()
+        .success()
+        .stderr("");
+
+    let build = |debug: &[&str]| {
+        let output = Command::new(amber_bin())
+            .args(["build", path, "-"])
+            .args(debug)
+            .output()
+            .expect("Failed to build the script");
+        String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
     };
-
-    run(&[]).success().stdout(predicate::str::contains("2 tests passed"));
-    assert!(!dir.path().join("note.txt").exists());
-
-    // A relative path of the shell still starts from the current directory
-    std::fs::create_dir(dir.path().join("tools")).expect("Failed to create a directory");
-    std::fs::write(
-        dir.path().join("tools/shell"),
-        "#!/bin/sh\nexec bash \"$@\"\n",
-    )
-    .expect("Failed to write the shell");
-    Command::new("chmod")
-        .args(["+x", "tools/shell"])
-        .current_dir(dir.path())
-        .assert()
-        .success();
-    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
-        .current_dir(dir.path())
-        .env_remove("AMBER_TEST_STRATEGY")
-        .env("AMBER_SHELL", "./tools/shell")
-        .args(["test", "--target", "bash-3.2"])
+    assert!(build(&["--debug"]).contains("\nset -x\n"));
+    assert!(!build(&[]).contains("set -x"));
+    Command::new(amber_bin())
+        .args(["--debug", "build", path, "-"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("2 tests passed"));
-
-    // The same shell by its name, from a relative directory in `PATH`,
-    // that comes after a file of the same name that cannot be run
-    std::fs::create_dir(dir.path().join("other")).expect("Failed to create a directory");
-    std::fs::write(dir.path().join("other/amber-test-shell"), "").expect("Failed to write a file");
-    let path = format!("other:tools:{}", std::env::var("PATH").expect("PATH is not set"));
-    std::fs::rename(dir.path().join("tools/shell"), dir.path().join("tools/amber-test-shell"))
-        .expect("Failed to rename the shell");
-    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
-        .current_dir(dir.path())
-        .env_remove("AMBER_TEST_STRATEGY")
-        .env("PATH", path)
-        .env("AMBER_SHELL", "amber-test-shell")
-        .args(["test", "--target", "bash-3.2"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("2 tests passed"));
-
-    run(&["--no-temp-dir", "--test-case", "first"]).success();
-    assert!(dir.path().join("note.txt").exists());
+        .stdout(predicate::str::contains("\nset -x\n"));
 }
