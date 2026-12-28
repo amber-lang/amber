@@ -1,12 +1,15 @@
 use crate::compiler::{AmberCompiler, CompilerOptions, SourcePath};
-use crate::TestCommand;
+use crate::{read_source, TestCommand};
 use colored::Colorize;
 use heraclitus_compiler::prelude::Message;
 use rayon::prelude::*;
 use std::error::Error;
-use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use crate::utils::io::find_amber_files;
+
+fn read_error(file: &Path, err: std::io::Error) -> Message {
+    Message::new_err_msg(format!("Failed to read file {}: {}", file.display(), err))
+}
 
 pub fn get_tests_to_run(
     command: &TestCommand,
@@ -26,20 +29,10 @@ pub fn get_tests_to_run(
     let mut errors = vec![];
     let test_case = &command.test_case;
     for file in &files {
-        let read_error = |err: std::io::Error| {
-            Message::new_err_msg(format!("Failed to read file {}: {}", file.display(), err))
-        };
-        let code = match fs::read_to_string(file) {
-            Ok(code) => code,
+        let (code, source_path) = match read_source(file) {
+            Ok(source) => source,
             Err(err) => {
-                errors.push(read_error(err));
-                continue;
-            }
-        };
-        let source_path = match SourcePath::file(file) {
-            Ok(path) => path,
-            Err(err) => {
-                errors.push(read_error(err));
+                errors.push(read_error(file, err));
                 continue;
             }
         };
@@ -113,49 +106,42 @@ pub fn handle_test(command: TestCommand) -> Result<i32, Box<dyn Error>> {
                 format!("{} ({})", file.display(), name)
             };
 
-            let compiler = SourcePath::file(file).map(|source_path| {
+            let compiler = SourcePath::file(file).map_err(|err| read_error(file, err)).map(|source_path| {
                 let options =
                     CompilerOptions::from_args(&command.no_proc, false, true, Some(name.clone()))
                         .with_target(command.target);
                 AmberCompiler::new(code.clone(), source_path, options)
             });
 
-            let result = match compiler {
-                Err(err) => Err(Message::new_err_msg(format!(
-                    "Failed to read file {}: {}",
-                    file.display(),
-                    err
-                ))),
-                Ok(compiler) => match compiler.compile() {
-                    Ok((_, bash_code)) => match AmberCompiler::find_shell(command.target) {
-                        Some(mut command) => match command.arg("-c").arg(&bash_code).output() {
-                            Ok(output) => {
-                                if output.status.success() {
-                                    Ok(())
+            let result = match compiler.and_then(|compiler| compiler.compile()) {
+                Ok((_, bash_code)) => match AmberCompiler::find_shell(command.target) {
+                    Some(mut command) => match command.arg("-c").arg(&bash_code).output() {
+                        Ok(output) => {
+                            if output.status.success() {
+                                Ok(())
+                            } else {
+                                let err_msg = format!(
+                                    "{}\n{}",
+                                    String::from_utf8_lossy(&output.stdout),
+                                    String::from_utf8_lossy(&output.stderr)
+                                )
+                                .trim()
+                                .to_string();
+                                if err_msg.is_empty() {
+                                    Err(Message::new_err_msg("(No output)".dimmed().to_string()))
                                 } else {
-                                    let err_msg = format!(
-                                        "{}\n{}",
-                                        String::from_utf8_lossy(&output.stdout),
-                                        String::from_utf8_lossy(&output.stderr)
-                                    )
-                                    .trim()
-                                    .to_string();
-                                    if err_msg.is_empty() {
-                                        Err(Message::new_err_msg("(No output)".dimmed().to_string()))
-                                    } else {
-                                        Err(Message::new_err_msg(err_msg))
-                                    }
+                                    Err(Message::new_err_msg(err_msg))
                                 }
                             }
-                            Err(e) => Err(Message::new_err_msg(format!(
-                                "Error executing shell: {}",
-                                e
-                            ))),
-                        },
-                        None => Err(Message::new_err_msg("Failed to find shell command")),
+                        }
+                        Err(e) => Err(Message::new_err_msg(format!(
+                            "Error executing shell: {}",
+                            e
+                        ))),
                     },
-                    Err(e) => Err(e),
+                    None => Err(Message::new_err_msg("Failed to find shell command")),
                 },
+                Err(e) => Err(e),
             };
 
             match result {
@@ -188,11 +174,7 @@ pub fn handle_test(command: TestCommand) -> Result<i32, Box<dyn Error>> {
         println!();
         for (i, name, msg) in failed_vec.iter() {
             println!("[{i}] {} failed with:", name);
-            if let Some(m) = &msg.message {
-                println!("{}", m);
-            } else {
-                msg.show();
-            }
+            println!("{}", msg.message.as_deref().unwrap_or_default());
             println!();
         }
 

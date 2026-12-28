@@ -231,22 +231,13 @@ pub(crate) fn set_file_permission(file: &fs::File, path: String) -> io::Result<(
 
 fn compile_input(input: PathBuf, options: CompilerOptions) -> (String, bool) {
     let input = input.to_string_lossy().to_string();
-    let (amber_code, source_path) = if input == "-" {
+    let source = if input == "-" {
         let mut code = String::new();
-        match stdin().read_to_string(&mut code) {
-            Ok(_) => (code, SourcePath::Stdin),
-            Err(err) => handle_err(err),
-        }
+        stdin().read_to_string(&mut code).map(|_| (code, SourcePath::Stdin))
     } else {
-        let source_path = match SourcePath::file(&input) {
-            Ok(path) => path,
-            Err(err) => handle_err(err)
-        };
-        match fs::read_to_string(&input) {
-            Ok(code) => (code, source_path),
-            Err(err) => handle_err(err),
-        }
+        read_source(&input)
     };
+    let (amber_code, source_path) = source.unwrap_or_else(|err| handle_err(err));
     let compiler = AmberCompiler::new(amber_code, source_path, options);
     let (messages, bash_code) = match compiler.compile() {
         Ok(result) => result,
@@ -257,6 +248,13 @@ fn compile_input(input: PathBuf, options: CompilerOptions) -> (String, bool) {
     };
     messages.iter().for_each(|m| m.show());
     (bash_code, !messages.is_empty())
+}
+
+/// Reads a script together with its path
+pub(crate) fn read_source(path: impl AsRef<Path>) -> io::Result<(String, SourcePath)> {
+    let source_path = SourcePath::file(&path)?;
+    let code = fs::read_to_string(path)?;
+    Ok((code, source_path))
 }
 
 fn handle_err(err: std::io::Error) -> ! {
@@ -302,9 +300,7 @@ pub(crate) fn write_output(output: PathBuf, code: String) {
         match fs::File::create(&output) {
             Ok(mut file) => {
                 write!(file, "{code}").unwrap();
-                if let Err(err) = set_file_permission(&file, output) {
-                    handle_err(err);
-                }
+                set_file_permission(&file, output).unwrap_or_else(|err| handle_err(err));
             }
             Err(err) => {
                 Message::new_err_msg(err.to_string()).show();
@@ -344,17 +340,7 @@ fn handle_eval_with_target(
 
 fn handle_docs(command: DocsCommand) -> Result<(), Box<dyn Error>> {
     let input = command.input.to_string_lossy().to_string();
-    let code = match fs::read_to_string(&input) {
-        Ok(code) => code,
-        Err(err) => {
-            Message::new_err_msg(err.to_string()).show();
-            std::process::exit(1);
-        }
-    };
-    let source_path = match SourcePath::file(&input) {
-        Ok(path) => path,
-        Err(err) => handle_err(err)
-    };
+    let (code, source_path) = read_source(&input).unwrap_or_else(|err| handle_err(err));
     let options = CompilerOptions::default().with_env_vars();
     let compiler = AmberCompiler::new(code, source_path, options);
     let output = command.output.unwrap_or_else(|| PathBuf::from("docs"));
@@ -482,14 +468,14 @@ fn handle_bad_command_name(
             std::process::exit(1);
         }
 
-        if let Some((match_name, score)) = find_best_similarity(&input_str, &subcommands) {
-            if score >= 0.75 {
-                eprintln!("Error: Unknown command: {}", input_str);
-                eprintln!("Did you mean '{}'?", match_name);
-                Cli::command().print_help().unwrap();
-                println!();
-                std::process::exit(1);
-            }
+        let similar_command = find_best_similarity(&input_str, &subcommands)
+            .filter(|(_, score)| *score >= 0.75);
+        if let Some((match_name, _)) = similar_command {
+            eprintln!("Error: Unknown command: {}", input_str);
+            eprintln!("Did you mean '{}'?", match_name);
+            Cli::command().print_help().unwrap();
+            println!();
+            std::process::exit(1);
         }
 
         eprintln!("Error: File not found: {}", input_str);
