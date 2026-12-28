@@ -1,0 +1,13 @@
+// Output
+// 1 1
+// hello hello
+
+let output = []
+fun replace(value) {
+    output = [value]
+    output += [value]
+    echo(output)
+}
+
+replace(1)
+replace("hello")

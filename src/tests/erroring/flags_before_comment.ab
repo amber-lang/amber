@@ -1,0 +1,6 @@
+// Output
+// Compiler flags must be placed below the comments of a statement
+
+#[allow_absurd_cast]
+// Reads a number
+echo("1" as Num)

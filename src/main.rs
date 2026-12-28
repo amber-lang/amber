@@ -204,12 +204,12 @@ fn create_output(command: &BuildCommand) -> PathBuf {
     }
 }
 
-#[cfg(windows)]
+#[cfg(not(unix))]
 fn set_file_permission(_file: &fs::File, _output: String) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 pub(crate) fn set_file_permission(file: &fs::File, path: String) -> io::Result<()> {
     use std::os::unix::prelude::PermissionsExt;
     let mut perm = fs::metadata(path)?.permissions();
