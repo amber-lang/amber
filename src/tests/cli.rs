@@ -308,6 +308,22 @@ fn test_cli_typo_suggestion() {
 }
 
 #[test]
+fn test_cli_script_with_subcommand() {
+    let script = "src/tests/validity/hello_world.ab";
+    Command::new(amber_bin())
+        .args([script, "eval", "echo(\"from eval\")"])
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr(
+            predicate::str::contains(format!("Cannot use the script '{script}' and the command 'eval' together"))
+                .and(predicate::str::contains(format!("amber run {script} eval"))),
+        );
+    // Other arguments still belong to the script
+    Command::new(amber_bin()).args([script, "other"]).assert().success();
+}
+
+#[test]
 fn test_cli_file_starting_with_dash() {
     let mut cmd = Command::new(amber_bin());
 

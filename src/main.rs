@@ -512,6 +512,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         Err(err) => err.exit(),
     };
 
+    if let (Some(input), Some(_)) = (&cli.input, &cli.command) {
+        // The name of the subcommand comes after the script, and maybe after options
+        let names: Vec<String> = Cli::command().get_subcommands().map(|s| s.get_name().to_string()).collect();
+        let name = std::env::args().skip(1).find(|arg| names.contains(arg)).unwrap_or_default();
+        let input = input.display();
+        Message::new_err_msg(format!("Cannot use the script '{input}' and the command '{name}' together"))
+            .comment(format!("To pass '{name}' to the script, use `amber run {input} {name}`"))
+            .show();
+        std::process::exit(1);
+    }
+
     if let Some(ref input) = cli.input {
         std::process::exit(handle_bad_command_name(
             input,
