@@ -68,6 +68,10 @@ jobs:
           name: target
           path: target.tgz
           retention-days: 1
+      - name: Check WebAssembly build
+        run: |
+          rustup target add wasm32-wasip1
+          cargo check --target wasm32-wasip1
   test:
     name: Rust tests
     runs-on: ubuntu-latest
