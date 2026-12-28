@@ -1,0 +1,28 @@
+// Output
+// Empty and empty
+// Ge: 1
+// Gt: 0
+// Le: 1
+// Lt: 0
+// Empty literals
+// Ge: 1
+// Gt: 0
+// Le: 1
+// Lt: 0
+
+{
+  const left = []
+  const right = []
+
+  echo("Empty and empty")
+  echo("Ge: {left >= right}")
+  echo("Gt: {left > right}")
+  echo("Le: {left <= right}")
+  echo("Lt: {left < right}")
+}
+
+echo("Empty literals")
+echo("Ge: {[] >= []}")
+echo("Gt: {[] > []}")
+echo("Le: {[] <= []}")
+echo("Lt: {[] < []}")

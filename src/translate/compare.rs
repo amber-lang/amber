@@ -260,6 +260,16 @@ pub fn translate_array_lexical_comparison(
     // Get the return value when intersection of both left and right values are equal
     let compared_array_lengths =
         compare_array_lengths(left_expr_length, right_expr_length, operator);
+    // An array of the generic type is always empty, so there are no elements
+    // to compare and only the lengths decide the result
+    if kind == Type::Generic {
+        let var_stmt = VarStmtFragment::new(
+            "comp",
+            Type::Bool,
+            SubprocessFragment::new(fragments!("\n", compared_array_lengths, "\n")).to_frag(),
+        );
+        return meta.push_ephemeral_variable(var_stmt).to_frag();
+    }
     let if_cond = match kind {
         Type::Num => fragments!(
             "(( ",
