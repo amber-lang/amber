@@ -72,162 +72,60 @@ impl TypeCheckModule for Range {
 
 impl TranslateModule for Range {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        // Try compile-time optimization first
-        if let (Some(from_val), Some(to_val)) =
-            (self.from.get_integer_value(), self.to.get_integer_value())
-        {
-            return self.generate_compile_time_range(from_val, to_val);
-        }
+        // The values are collected in an array, so a range works like any other array
+        let id = meta.gen_value_id();
+        let known_bounds = self.from.get_integer_value().zip(self.to.get_integer_value());
+        let (from, to) = match known_bounds {
+            Some((from, to)) => (raw_fragment!("{from}"), raw_fragment!("{to}")),
+            None => {
+                let from = Self::store_bound(meta, "range_from", &self.from);
+                let to = Self::store_bound(meta, "range_to", &self.to);
+                (from, to)
+            }
+        };
+        let array = VarStmtFragment::new("range", self.get_type(), FragmentKind::Empty).with_global_id(id);
+        let array = meta.push_ephemeral_variable(array);
 
-        // Fall back to runtime detection
-        self.generate_runtime_range(meta)
+        let item = format!("range_item_{id}");
+        let count = |comparison: &str, step: &str| {
+            let comparison = if self.neq { comparison.to_string() } else { format!("{comparison}=") };
+            BlockFragment::new(
+                vec![
+                    fragments!(
+                        raw_fragment!("for (( {item}="), from.clone(),
+                        raw_fragment!("; {item}{comparison}"), to.clone(),
+                        raw_fragment!("; {item}{step} )); do")
+                    ),
+                    BlockFragment::new(vec![raw_fragment!("{}+=(\"${{{item}}}\")", array.get_name())], true).to_frag(),
+                    fragments!("done"),
+                ],
+                known_bounds.is_none(),
+            )
+            .to_frag()
+        };
+        let statements = match known_bounds {
+            Some((from, to)) if from > to => vec![count(">", "--")],
+            Some(_) => vec![count("<", "++")],
+            // The direction depends on the values
+            None => vec![
+                fragments!("if (( ", from.clone(), " > ", to.clone(), " )); then"),
+                count(">", "--"),
+                fragments!("else"),
+                count("<", "++"),
+                fragments!("fi"),
+            ],
+        };
+        meta.stmt_queue.extend(statements);
+        array.to_frag()
     }
 }
 
 impl Range {
-    // ShellCheck SC2046: We use `paste -sd " " -` to ensure space-separated output for compliance
-    /// Generate a range at compile time when both operands are numeric literals
-    fn generate_compile_time_range(&self, from_val: isize, to_val: isize) -> FragmentKind {
-        if self.neq && from_val == to_val {
-            return FragmentKind::Empty;
-        }
-        if self.is_reverse_range(from_val, to_val) {
-            self.generate_reverse_seq(from_val, to_val)
-        } else {
-            self.generate_forward_seq(from_val, to_val)
-        }
-    }
-
-    /// Generate a range at runtime when at least one operand is a variable
-    fn generate_runtime_range(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        let from = self.from.translate(meta);
-        let from_var_stmt = VarStmtFragment::new("from", self.from.kind.clone(), from);
-        let from_var = meta.push_ephemeral_variable(from_var_stmt).to_frag();
-
-        let to = self.to.translate(meta);
-        let to_var_stmt = VarStmtFragment::new("to", self.to.kind.clone(), to);
-        let to_var = meta.push_ephemeral_variable(to_var_stmt).to_frag();
-
-        let forward_to = self.adjust_end_for_forward_range(to_var.clone());
-        let reverse_to = self.adjust_end_for_reverse_range(to_var.clone());
-
-        let expr = if self.neq {
-            fragments!(
-                "if [ ",
-                from_var.clone(),
-                " -gt ",
-                to_var.clone(),
-                " ]; then ",
-                "{ seq -f \"%.0f\" -- ",
-                from_var.clone(),
-                " -1 ",
-                reverse_to.clone(),
-                " || seq -- ",
-                from_var.clone(),
-                " -1 ",
-                reverse_to,
-                "; } | paste -sd \" \" -; ",
-                "elif [ ",
-                from_var.clone(),
-                " -lt ",
-                to_var.clone(),
-                " ]; then ",
-                "{ seq -f \"%.0f\" -- ",
-                from_var.clone(),
-                " ",
-                forward_to.clone(),
-                " || seq -- ",
-                from_var.clone(),
-                " ",
-                forward_to,
-                "; } | paste -sd \" \" -; fi"
-            )
-        } else {
-            fragments!(
-                "if [ ",
-                from_var.clone(),
-                " -gt ",
-                to_var.clone(),
-                " ]; then ",
-                "{ seq -f \"%.0f\" -- ",
-                from_var.clone(),
-                " -1 ",
-                reverse_to.clone(),
-                " || seq -- ",
-                from_var.clone(),
-                " -1 ",
-                reverse_to,
-                "; } | paste -sd \" \" -; ",
-                "else { seq -f \"%.0f\" -- ",
-                from_var.clone(),
-                " ",
-                forward_to.clone(),
-                " || seq -- ",
-                from_var.clone(),
-                " ",
-                forward_to,
-                "; } | paste -sd \" \" -; fi"
-            )
-        };
-
-        SubprocessFragment::new(expr).to_frag()
-    }
-
-    /// Check if this is a reverse range (start > end or equal with exclusive operator)
-    fn is_reverse_range(&self, from_val: isize, to_val: isize) -> bool {
-        from_val > to_val || (from_val == to_val && self.neq)
-    }
-
-    /// Generate a forward seq command for compile-time ranges
-    fn generate_forward_seq(&self, from_val: isize, to_val: isize) -> FragmentKind {
-        let to_adjusted = if self.neq { to_val - 1 } else { to_val };
-        let expr = fragments!(
-            "{ seq -f \"%.0f\" -- ",
-            raw_fragment!("{}", from_val),
-            " ",
-            raw_fragment!("{}", to_adjusted),
-            " || seq -- ",
-            raw_fragment!("{}", from_val),
-            " ",
-            raw_fragment!("{}", to_adjusted),
-            "; } | paste -sd \" \" -"
-        );
-        SubprocessFragment::new(expr).to_frag()
-    }
-
-    /// Generate a reverse seq command for compile-time ranges
-    fn generate_reverse_seq(&self, from_val: isize, to_val: isize) -> FragmentKind {
-        let to_adjusted = if self.neq { to_val + 1 } else { to_val };
-        let expr = fragments!(
-            "{ seq -f \"%.0f\" -- ",
-            raw_fragment!("{}", from_val),
-            " -1 ",
-            raw_fragment!("{}", to_adjusted),
-            " || seq -- ",
-            raw_fragment!("{}", from_val),
-            " -1 ",
-            raw_fragment!("{}", to_adjusted),
-            "; } | paste -sd \" \" -"
-        );
-        SubprocessFragment::new(expr).to_frag()
-    }
-
-    /// Adjust the end value for forward ranges (runtime)
-    fn adjust_end_for_forward_range(&self, to_raw: FragmentKind) -> FragmentKind {
-        if self.neq {
-            ArithmeticFragment::new(to_raw, ArithOp::Sub, fragments!("1")).to_frag()
-        } else {
-            to_raw
-        }
-    }
-
-    /// Adjust the end value for reverse ranges (runtime)
-    fn adjust_end_for_reverse_range(&self, to_raw: FragmentKind) -> FragmentKind {
-        if self.neq {
-            ArithmeticFragment::new(to_raw, ArithOp::Add, fragments!("1")).to_frag()
-        } else {
-            to_raw
-        }
+    /// Stores a bound that is known only at runtime, because it is used several times
+    fn store_bound(meta: &mut TranslateMetadata, name: &str, bound: &Expr) -> FragmentKind {
+        let value = bound.translate(meta);
+        let stmt = VarStmtFragment::new(name, Type::Int, value).with_global_id(meta.gen_value_id());
+        meta.push_ephemeral_variable(stmt).with_math_var(true).to_frag()
     }
 
     pub fn get_array_index(&self, meta: &mut TranslateMetadata) -> (FragmentKind, FragmentKind) {

@@ -1,0 +1,8 @@
+// Output
+// 2: 1 2
+
+fun describe(items: [Int]) {
+    echo("{len(items)}: {items}")
+}
+
+describe(1..3)

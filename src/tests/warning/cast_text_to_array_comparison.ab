@@ -1,0 +1,5 @@
+// Output
+// Casting a value of type 'Text' to '[Text]' is not recommended
+// 1
+
+echo(("a" as [Text]) == ["a"])

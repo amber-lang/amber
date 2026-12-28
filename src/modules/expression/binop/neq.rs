@@ -107,13 +107,9 @@ impl TranslateModule for Neq {
             (Type::Num, _) | (_, Type::Num) => translate_float_computation(meta, ArithOp::Neq, Some(left), Some(right)),
             (Type::Int, _) | (Type::Bool, _) => ArithmeticFragment::new(left, ArithOp::Neq, right).to_frag(),
             (Type::Array(_), _) => {
-                if let (FragmentKind::VarExpr(left), FragmentKind::VarExpr(right)) = (left, right) {
-                    translate_array_equality(left, right, true)
-                } else {
-                    unreachable!(
-                        "Arrays are always represented as variable expressions when used as values"
-                    )
-                }
+                let left = meta.store_in_variable("left_array", self.left.get_type(), left);
+                let right = meta.store_in_variable("right_array", self.right.get_type(), right);
+                translate_array_equality(left, right, true)
             }
             _ => ConditionFragment::new(left, ComparisonOperator::Neq, right)
                 .to_frag()
