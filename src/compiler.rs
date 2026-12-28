@@ -460,18 +460,22 @@ impl AmberCompiler {
     }
 
     pub fn document(&self, block: Block, meta: ParserMetadata, output: Option<String>) {
-        let base_dir = meta
-            .get_path()
-            .and_then(|path| fs::canonicalize(path).ok())
-            .expect("Input file must exist in docs generation")
-            .parent()
-            .expect("Parent dir must exist in docs generation")
-            .to_owned();
+        // A script from the standard input belongs to the current directory
+        let base_dir = match meta.get_path() {
+            Some(path) => fs::canonicalize(path)
+                .expect("Input file must exist in docs generation")
+                .parent()
+                .expect("Parent dir must exist in docs generation")
+                .to_owned(),
+            None => std::env::current_dir().expect("Couldn't get the current directory"),
+        };
         let ast_forest = self.get_sorted_ast_forest(block, &meta);
         let mut paths = vec![];
         for (path, block) in ast_forest {
-            let SourcePath::File { canonical: dep_path, .. } = &path else {
-                continue;
+            let dep_path = match path {
+                SourcePath::File { canonical, .. } => canonical,
+                SourcePath::Stdin => base_dir.join("stdin.ab"),
+                SourcePath::StdLib(_) => continue,
             };
             if !dep_path.starts_with(&base_dir) {
                 continue;
@@ -592,25 +596,33 @@ impl AmberCompiler {
     #[cfg(test)]
     pub fn test_eval(&mut self) -> Result<(String, ExitStatus), Message> {
         self.options.no_proc = vec!["*".into()];
-        self.compile().map(|(warnings, code)| {
-            let mut command = Self::find_shell(self.options.target).expect("Failed to find a shell");
-            let child = command
-                .arg("-c")
-                .arg::<&str>(code.as_ref())
-                .output()
-                .unwrap();
-            let output = String::from_utf8_lossy(&child.stdout).to_string();
-            let err_output = String::from_utf8_lossy(&child.stderr).to_string();
-            let warning_log = {
-                let warn_map = warnings.iter().filter_map(|warn| warn.message.clone());
-                let warn_log = warn_map.collect::<Vec<String>>().join("\n");
-                if warn_log.is_empty() {
-                    String::new()
-                } else {
-                    warn_log + "\n"
-                }
-            };
-            (warning_log + &output + &err_output, child.status)
+        self.compile().map_or_else(Err, |(warnings, code)| {
+            if let Some(mut command) = Self::find_shell(self.options.target) {
+                let child = command
+                    .arg("-c")
+                    .arg::<&str>(code.as_ref())
+                    .output()
+                    .unwrap();
+                let output = String::from_utf8_lossy(&child.stdout).to_string();
+                let err_output = String::from_utf8_lossy(&child.stderr).to_string();
+                let warning_log = {
+                    let warn_map = warnings.iter().map(|warn| {
+                        warn.message
+                            .clone()
+                            .unwrap_or_else(|| "Empty warning".to_string())
+                    });
+                    let warn_log = warn_map.collect::<Vec<String>>().join("\n");
+                    if warn_log.is_empty() {
+                        String::new()
+                    } else {
+                        warn_log + "\n"
+                    }
+                };
+                Ok((warning_log + &output + &err_output, child.status))
+            } else {
+                let message = Message::new_err_msg("Failed to find Bash");
+                Err(message)
+            }
         })
     }
 }

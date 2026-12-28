@@ -460,8 +460,60 @@ fn test_cli_missing_script() {
             .args([command, "missing_script.ab"])
             .assert()
             .failure()
-            .stderr(predicate::str::contains("No such file or directory"));
+            .stderr(predicate::str::contains("missing_script.ab: No such file or directory")
+                .or(predicate::str::contains("Could not read 'missing_script.ab': No such file or directory")));
     }
+}
+
+#[test]
+fn test_cli_errors_name_the_file() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("binary.ab");
+    std::fs::write(&file, b"\xff").expect("Failed to write a file");
+    for path in [dir.path(), file.as_path()] {
+        for command in ["run", "check", "docs"] {
+            Command::new(amber_bin())
+                .arg(command)
+                .arg(path)
+                .assert()
+                .failure()
+                .stderr(predicate::str::contains(format!("Could not read '{}': ", path.display())));
+        }
+    }
+    Command::new(amber_bin())
+        .args(["run", "-"])
+        .write_stdin(vec![0xff])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Could not read the standard input: "));
+    Command::new(amber_bin())
+        .args(["build", "src/tests/validity/hello_world.ab"])
+        .arg(dir.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(format!("Could not write '{}': ", dir.path().display())));
+}
+
+#[test]
+fn test_cli_docs_of_standard_input() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    std::fs::write(dir.path().join("other.ab"), "/// From a file\npub fun other(): Null {}\n")
+        .expect("Failed to write a script");
+    let code = "import * from \"./other.ab\"\n/// From the input\npub fun first(): Null {}\n";
+    let docs = |args: &[&str]| {
+        Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+            .current_dir(dir.path())
+            .args(args)
+            .write_stdin(code)
+            .assert()
+            .success()
+    };
+    docs(&["docs", "-", "-"])
+        .stdout(predicate::str::contains("From the input").and(predicate::str::contains("From a file")));
+    docs(&["docs", "-"]);
+    let text = std::fs::read_to_string(dir.path().join("docs/stdin.md")).expect("Failed to read the docs");
+    assert!(text.contains("From the input"), "{text}");
+    assert!(dir.path().join("docs/other.md").is_file());
 }
 
 #[test]
