@@ -199,11 +199,12 @@ pub fun sorted(array: [], desc: Bool = false, version_sort: Bool = false): [] {
 
     let result = []
     // NUL separates records without splitting multiline values or losing empty ones.
+    // Ksh skips every second value if `printf` gets all of them with this format.
     let item = ""
     trust $
         while IFS= read -r -d '' {nameof(item)}; do
             {nameof(result)}+=("\$\{{nameof(item)}}")
-        done < <(printf '%s\\0' "\$\{{nameof(array)}[@]}" | LC_ALL=C sort -z "\$\{{nameof(flags)}[@]}")
+        done < <(for {nameof(item)} in "\$\{{nameof(array)}[@]}"; do printf '%s\\0' "\$\{{nameof(item)}}"; done | LC_ALL=C sort -z "\$\{{nameof(flags)}[@]}")
     $
     return result
 }
