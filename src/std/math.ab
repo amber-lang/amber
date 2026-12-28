@@ -139,11 +139,16 @@ pub fun math_pow(base: Num, exponent: Num): Num? {
         exponent = ARGV[2] + 0
         if (base == 0 && exponent < 0) exit 1
         if (base < 0 && exponent != int(exponent)) exit 1
-        power = base ^ exponent
+        # A large exponent is rounded to an even number, so the sign comes from its last digit
+        digits = ARGV[2]
+        if (index(digits, ".")) digits = substr(digits, 1, index(digits, ".") - 1)
+        odd = index("13579", substr(digits, length(digits)))
+        power = base < 0 ? (-base) ^ exponent : base ^ exponent
+        if (base < 0 && odd) power = -power
         whole = power <= 2 ^ 53 && power >= -(2 ^ 53) && power == int(power)
         text = sprintf(whole ? "%.0f" : "%.15g", power)
-        # Infinity or not a number
-        if (text ~ /[nN]/) exit 1
+        # Infinity or not a number, also after the rounding to 15 digits
+        if (text ~ /[nN]/ || sprintf("%.15g", text + 0) ~ /[nN]/) exit 1
         print text
     }' "{base}" "{exponent}" $? as Num
 }
