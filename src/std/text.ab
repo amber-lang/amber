@@ -228,6 +228,8 @@ pub fun uppercase(text: Text): Text {
 
 /// Attempts to parse a given text into an `Int` number.
 ///
+/// The number is always decimal, so leading zeros and a plus sign are removed.
+///
 /// ### Usage
 /// ```ab
 /// main {
@@ -237,8 +239,20 @@ pub fun uppercase(text: Text): Text {
 /// ```
 #[allow_absurd_cast]
 pub fun parse_int(text: Text): Int? {
-    $ [ -n "{text}" ] && [ "{text}" -eq "{text}" ] 2>/dev/null $?
-    return text as Int
+    const re_int = "^[+-]?[0-9]+$"
+    let digits = trim(text)
+    $ [[ {digits} =~ {re_int} ]] $?
+    let sign = starts_with(digits, "-") then "-" else ""
+    // Shells read a number with leading zeros as octal
+    trust $ {nameof(digits)}="\$\{{nameof(digits)}#[+-]}" $
+    trust $ {nameof(digits)}="\$\{{nameof(digits)}#"\$\{{nameof(digits)}%%[!0]*}"}" $
+    if digits == "" {
+        digits = "0"
+        sign = ""
+    }
+    // The number has to fit into an integer of the shell
+    $ [ "{digits}" -eq "{digits}" ] 2>/dev/null $?
+    return "{sign}{digits}" as Int
 }
 
 /// Attempts to parse a given text into a `Num` number.

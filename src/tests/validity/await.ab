@@ -4,7 +4,8 @@ main {
     trust $ SECONDS=0 $
     trust $ sleep 2 & $
     trust await(pid())
-    const seconds = trust $ printf '%s' "\$SECONDS" $
+    // ksh counts fractions of a second
+    const seconds = trust $ printf '%s' "\$\{SECONDS%%.*}" $
     if parse_int(seconds)? >= 2 {
         echo("Succeeded")
     } else {
