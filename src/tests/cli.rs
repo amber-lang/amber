@@ -581,6 +581,123 @@ fn test_cli_build_invalid_input() {
         .stderr(predicate::str::contains("Input does not exist"));
 }
 
+/// Compiles the code and runs shell code after it, as if the compiled script was sourced
+fn run_after_script(code: &str, shell_code: &str) -> String {
+    let options = CompilerOptions::default();
+    let compiler = AmberCompiler::new(code.to_string(), SourcePath::Stdin, options);
+    let (_, code) = compiler.compile().expect("Failed to compile");
+    let output = AmberCompiler::find_shell(None)
+        .expect("Failed to find shell")
+        .arg("-c")
+        .arg(format!("{code}\n{shell_code}"))
+        .output()
+        .expect("Failed to execute the script");
+    String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
+}
+
+#[test]
+fn exported_functions_are_called_from_shell() {
+    let code = r#"
+export fun greet(name: Text, greeting: Text = "Hello \"$x\""): Null {
+    // Declared after this function
+    echo("{greeting} {quoted(name)}")
+}
+
+fun quoted(name: Text): Text {
+    return "<{name}>"
+}
+
+pub export fun double(number: Int): Int {
+    return number * 2
+}
+
+export fun half(number: Num): Num {
+    return number / 2
+}
+
+export fun small(number: Num = 1.0 / 10000000): Num {
+    return number
+}
+
+export fun is_before(text: Text, before: Bool = "a" < "b"): Null {
+    echo("{text} {before}")
+}
+
+export fun list(empty: Bool): [Text] {
+    if empty {
+        return [Text]
+    }
+    return ["a b", "c"]
+}
+
+export fun items(count: Int): [Text] | Int {
+    if count == 0: return 5
+    return ["a b", "c"]
+}
+
+export fun check(path: Text): Text? {
+    if path == "": fail 7
+    return path
+}
+
+// `export` is still a valid name
+fun export(value: Text): Null {
+    echo("export {value}")
+}
+export("value")
+"#;
+    let shell_code = r#"
+greet "a b"
+greet Ada Hi
+greet; echo "status $?"
+echo "[$(double 21)]"
+list 0
+list 1
+items 2
+items 0
+double 'x[$(echo run >&2)]'; echo "status $?"
+double 1.5; echo "status $?"
+double -4
+double 010; echo "status $?"
+half 5; half -.5; half 1e+2; small
+for number in 1e 1-2 .e5 1e5.2 e5 1e--5; do half "$number"; echo "status $?"; done
+half 1.2.3; echo "status $?"
+half -; echo "status $?"
+list true; echo "status $?"
+left_comp=mine; right_comp=mine
+is_before text
+echo "$left_comp $right_comp"
+check ""; echo "status $?"
+check file; echo "status $?"
+"#;
+    assert_eq!(
+        run_after_script(code, shell_code),
+        concat!(
+            "export value\n",
+            "Hello \"$x\" <a b>\n",
+            "Hi <Ada>\n",
+            "status 2\n",
+            "[42]\n",
+            "a b\nc\n",
+            "a b\nc\n",
+            "5\n",
+            "status 2\n",
+            "status 2\n",
+            "-8\n",
+            "status 2\n",
+            "2.5\n-0.25\n50\n1e-07\n",
+            "status 2\nstatus 2\nstatus 2\nstatus 2\nstatus 2\nstatus 2\n",
+            "status 2\n",
+            "status 2\n",
+            "status 2\n",
+            "text 1\n",
+            "mine mine\n",
+            "status 7\n",
+            "file\nstatus 0\n",
+        )
+    );
+}
+
 #[test]
 fn test_cli_build_stdin() {
     let amber_code = r#"
@@ -751,119 +868,40 @@ fn test_cli_import_from_home_folder() {
         .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
 }
 
-/// Compiles the code and runs shell code after it, as if the compiled script was sourced
-fn run_after_script(code: &str, shell_code: &str) -> String {
-    let options = CompilerOptions::default();
-    let compiler = AmberCompiler::new(code.to_string(), SourcePath::Stdin, options);
-    let (_, code) = compiler.compile().expect("Failed to compile");
-    let output = AmberCompiler::find_shell(None)
-        .expect("Failed to find shell")
-        .arg("-c")
-        .arg(format!("{code}\n{shell_code}"))
-        .output()
-        .expect("Failed to execute the script");
-    String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
-}
-
 #[test]
-fn exported_functions_are_called_from_shell() {
-    let code = r#"
-export fun greet(name: Text, greeting: Text = "Hello \"$x\""): Null {
-    // Declared after this function
-    echo("{greeting} {quoted(name)}")
-}
+fn test_cli_debug_prints_commands() {
+    let script = NamedTempFile::with_suffix(".ab").expect("Failed to create a script");
+    std::fs::write(script.path(), "main(args) {\n    echo(\"Hello {args[1]}\")\n}\n")
+        .expect("Failed to write the script");
+    let path = script.path().to_str().unwrap();
 
-fun quoted(name: Text): Text {
-    return "<{name}>"
-}
-
-pub export fun double(number: Int): Int {
-    return number * 2
-}
-
-export fun half(number: Num): Num {
-    return number / 2
-}
-
-export fun small(number: Num = 1.0 / 10000000): Num {
-    return number
-}
-
-export fun is_before(text: Text, before: Bool = "a" < "b"): Null {
-    echo("{text} {before}")
-}
-
-export fun list(empty: Bool): [Text] {
-    if empty {
-        return [Text]
+    for args in [vec!["run", "--debug", path, "Ada"], vec!["--debug", "run", path, "Ada"], vec!["--debug", path, "Ada"]] {
+        Command::new(amber_bin())
+            .args(args)
+            .assert()
+            .success()
+            .stdout("Hello Ada\n")
+            .stderr(predicate::str::contains("'Hello Ada'"));
     }
-    return ["a b", "c"]
-}
+    Command::new(amber_bin())
+        .args(["run", path, "Ada"])
+        .assert()
+        .success()
+        .stderr("");
 
-export fun items(count: Int): [Text] | Int {
-    if count == 0: return 5
-    return ["a b", "c"]
-}
-
-export fun check(path: Text): Text? {
-    if path == "": fail 7
-    return path
-}
-
-// `export` is still a valid name
-fun export(value: Text): Null {
-    echo("export {value}")
-}
-export("value")
-"#;
-    let shell_code = r#"
-greet "a b"
-greet Ada Hi
-greet; echo "status $?"
-echo "[$(double 21)]"
-list 0
-list 1
-items 2
-items 0
-double 'x[$(echo run >&2)]'; echo "status $?"
-double 1.5; echo "status $?"
-double -4
-double 010; echo "status $?"
-half 5; half -.5; half 1e+2; small
-for number in 1e 1-2 .e5 1e5.2 e5 1e--5; do half "$number"; echo "status $?"; done
-half 1.2.3; echo "status $?"
-half -; echo "status $?"
-list true; echo "status $?"
-left_comp=mine; right_comp=mine
-is_before text
-echo "$left_comp $right_comp"
-check ""; echo "status $?"
-check file; echo "status $?"
-"#;
-    assert_eq!(
-        run_after_script(code, shell_code),
-        concat!(
-            "export value\n",
-            "Hello \"$x\" <a b>\n",
-            "Hi <Ada>\n",
-            "status 2\n",
-            "[42]\n",
-            "a b\nc\n",
-            "a b\nc\n",
-            "5\n",
-            "status 2\n",
-            "status 2\n",
-            "-8\n",
-            "status 2\n",
-            "2.5\n-0.25\n50\n1e-07\n",
-            "status 2\nstatus 2\nstatus 2\nstatus 2\nstatus 2\nstatus 2\n",
-            "status 2\n",
-            "status 2\n",
-            "status 2\n",
-            "text 1\n",
-            "mine mine\n",
-            "status 7\n",
-            "file\nstatus 0\n",
-        )
-    );
+    let build = |debug: &[&str]| {
+        let output = Command::new(amber_bin())
+            .args(["build", path, "-"])
+            .args(debug)
+            .output()
+            .expect("Failed to build the script");
+        String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
+    };
+    assert!(build(&["--debug"]).contains("\nset -x\n"));
+    assert!(!build(&[]).contains("set -x"));
+    Command::new(amber_bin())
+        .args(["--debug", "build", path, "-"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\nset -x\n"));
 }

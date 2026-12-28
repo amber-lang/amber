@@ -1,0 +1,26 @@
+// Output
+// a
+// chain
+// end
+
+const flag = trust $ echo "yes" $
+
+if flag == "no":
+    // skipped
+    echo("if")
+if flag == "yes" {
+    echo("a")
+} else:
+    // skipped
+
+    // twice
+    echo("else")
+for _ in 0..0:
+    /// skipped
+    echo("loop")
+if {
+    flag == "yes":
+        // chosen
+        echo("chain")
+}
+echo("end")

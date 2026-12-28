@@ -74,13 +74,13 @@ impl CommandModifier {
         loop {
             match meta.get_current_token() {
                 Some(tok) => match tok.word.as_str() {
-                    trust @ ("trust" | "unsafe") => {
-                        if trust == "unsafe" {
-                            let message = Message::new_warn_at_token(meta, Some(tok.clone()))
-                                .message("The keyword `unsafe` has been deprecated in favor of `trust`.")
-                                .comment("Learn more about this change: https://docs.amber-lang.com/basic_syntax/commands#command-modifiers");
-                            meta.add_message(message);
-                        }
+                    "unsafe" => {
+                        return error!(meta, Some(tok.clone()) => {
+                            message: "The modifier `unsafe` has been removed. Use `trust` instead",
+                            comment: "Learn more: https://docs.amber-lang.com/basic_syntax/commands#command-modifiers"
+                        });
+                    }
+                    "trust" => {
                         if self.is_trust {
                             return error!(
                                 meta,
