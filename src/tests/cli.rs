@@ -281,8 +281,9 @@ fn amber_bin() -> PathBuf {
             let test_bin = std::env::current_exe().expect("Failed to locate the binary of the tests");
             let target_dir = test_bin
                 .ancestors()
-                .find(|dir| dir.ends_with("debug") || dir.ends_with("release"))
-                .and_then(Path::parent)
+                // Cargo puts it in `deps` or `build` of the directory of the profile
+                .find(|dir| dir.ends_with("deps") || dir.ends_with("build"))
+                .and_then(|dir| dir.parent()?.parent())
                 .expect("Failed to locate the target directory");
             let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
             let status = std::process::Command::new(cargo)
