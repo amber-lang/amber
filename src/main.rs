@@ -24,7 +24,6 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 use colored::Colorize;
 use heraclitus_compiler::prelude::*;
-use similar_string::find_best_similarity;
 use std::error::Error;
 use std::fs::create_dir_all;
 use std::io::{prelude::*, stdin};
@@ -462,6 +461,21 @@ pub(crate) fn handle_completion_with_output(output: &mut dyn std::io::Write) {
     clap_complete::generate(Shell::Bash, &mut command, name, output);
 }
 
+/// Finds the command that was meant by a mistyped or shortened name
+fn find_similar_command<'a>(input: &str, commands: &[&'a str]) -> Option<&'a str> {
+    let is_prefix = |command: &&&str| input.len() >= 3 && command.starts_with(input);
+    if let Some(command) = commands.iter().find(is_prefix) {
+        return Some(command);
+    }
+    // Swapped neighbours count as one mistake
+    commands
+        .iter()
+        .map(|command| (strsim::osa_distance(input, command), *command))
+        .min()
+        .filter(|(distance, command)| *distance <= (command.len() / 3).max(1))
+        .map(|(_, command)| command)
+}
+
 fn handle_bad_command_name(
     input: &Path,
     no_proc: &[String],
@@ -482,14 +496,12 @@ fn handle_bad_command_name(
             std::process::exit(1);
         }
 
-        if let Some((match_name, score)) = find_best_similarity(&input_str, &subcommands) {
-            if score >= 0.75 {
-                eprintln!("Error: Unknown command: {}", input_str);
-                eprintln!("Did you mean '{}'?", match_name);
-                Cli::command().print_help().unwrap();
-                println!();
-                std::process::exit(1);
-            }
+        if let Some(match_name) = find_similar_command(&input_str, &subcommands) {
+            eprintln!("Error: Unknown command: {}", input_str);
+            eprintln!("Did you mean '{}'?", match_name);
+            Cli::command().print_help().unwrap();
+            println!();
+            std::process::exit(1);
         }
 
         eprintln!("Error: File not found: {}", input_str);

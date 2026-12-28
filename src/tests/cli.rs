@@ -300,11 +300,27 @@ fn test_cli_error_invalid_command() {
 
 #[test]
 fn test_cli_typo_suggestion() {
-    let mut cmd = Command::new(amber_bin());
-    cmd.arg("buid").assert().failure().stderr(
-        predicate::str::contains("Unknown command: buid")
-            .and(predicate::str::contains("Did you mean 'build'?")),
-    );
+    for (typo, command) in [
+        ("buid", "build"),
+        ("runn", "run"),
+        ("rnu", "run"),
+        ("compl", "completion"),
+        ("completoin", "completion"),
+        ("grammar", "grammar-ebnf"),
+    ] {
+        Command::new(amber_bin()).arg(typo).assert().failure().stderr(
+            predicate::str::contains(format!("Unknown command: {typo}"))
+                .and(predicate::str::contains(format!("Did you mean '{command}'?"))),
+        );
+    }
+    // Names of scripts are not commands
+    for script in ["script.ab", "main", "ab"] {
+        Command::new(amber_bin())
+            .arg(script)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("Did you mean").not());
+    }
 }
 
 #[test]
