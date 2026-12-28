@@ -244,12 +244,6 @@ pub fn translate_array_lexical_comparison(
 ) -> FragmentKind {
     let left_expr_length = create_variable_length_getter(meta, "left_comp", left);
     let right_expr_length = create_variable_length_getter(meta, "right_comp", right);
-    // The type of the elements is unknown only when both arrays are empty
-    if kind == Type::Generic {
-        let comparison = compare_array_lengths(left_expr_length, right_expr_length, operator);
-        // The space keeps ksh from reading `$(((` as arithmetic
-        return SubprocessFragment::new(fragments!(" ", comparison)).to_frag();
-    }
     // Compare lengths of arrays and choose the longest one
     let (len_stmt, len_expr) = create_variable_with_smaller_number(
         "len_comp",
