@@ -177,7 +177,7 @@ impl TranslateModule for IfCondition {
 
                 let expression = self.expr.translate(meta)
                     .with_quotes(
-                        matches!(self.expr.value, Some(ExprType::Text(_)))
+                        self.expr.value.as_ref().is_some_and(ExprType::is_text_literal)
                     )
                     .with_condition(true);
 
