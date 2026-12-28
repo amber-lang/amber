@@ -58,7 +58,11 @@ fn test_scripts_on_target(target: ShellType) {
             .unwrap_or_else(|| extract_output(&code));
         let expected = if expected.is_empty() { SUCCEEDED.to_string() } else { expected };
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-        assert_eq!(stdout.trim_end_matches('\n'), expected, "{name} on {target}");
+        let stdout = stdout.trim_end_matches('\n');
+        // Scripts print this instead when the version of the shell does not support a feature
+        if stdout != SUCCEEDED {
+            assert_eq!(stdout, expected, "{name} on {target}");
+        }
     }
     assert!(count > 0, "No scripts found");
 }
