@@ -768,6 +768,54 @@ fn test_cli_eval() {
     .stdout(predicate::str::starts_with("Hello world"));
 }
 
+/// Builds a script with the environment variable and prints the result to the standard output
+fn build_with_env(name: &str, value: &str) -> assert_cmd::assert::Assert {
+    Command::new(amber_bin())
+        .env(name, value)
+        .args(["build", "-", "-"])
+        .write_stdin("const unused = 1\necho(\"Hello\")\n")
+        .assert()
+}
+
+#[test]
+fn test_cli_header_and_footer_variables() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("template.sh");
+    std::fs::write(&file, "# Made for {{ shell }}\n").expect("Failed to write the template");
+    let path = file.to_string_lossy();
+    build_with_env("AMBER_HEADER", &path).success().stdout(predicate::str::starts_with("# Made for "));
+    build_with_env("AMBER_FOOTER", &path).success().stdout(predicate::str::contains("# Made for "));
+}
+
+#[test]
+fn test_cli_missing_header_and_footer() {
+    for (name, kind) in [("AMBER_HEADER", "header"), ("AMBER_FOOTER", "footer")] {
+        build_with_env(name, "missing_template.sh")
+            .failure()
+            .stderr(predicate::str::contains(format!(
+                "Couldn't read the dynamic {kind} file from path 'missing_template.sh'"
+            )));
+    }
+}
+
+#[test]
+fn test_cli_no_optimize_variable() {
+    build_with_env("AMBER_NO_OPTIMIZE", "0").success().stdout(predicate::str::contains("unused").not());
+    build_with_env("AMBER_NO_OPTIMIZE", "1").success().stdout(predicate::str::contains("unused"));
+}
+
+#[test]
+fn test_cli_debug_time_variable() {
+    build_with_env("AMBER_DEBUG_TIME", "true")
+        .success()
+        .stdout(predicate::str::contains("Translate").and(predicate::str::contains("ms\t")));
+}
+
+#[test]
+fn test_cli_debug_parser_variable() {
+    build_with_env("AMBER_DEBUG_PARSER", "1").success().stdout(predicate::str::contains("Block"));
+}
+
 #[test]
 fn test_cli_param_injection() {
     let temp_file = NamedTempFile::new().expect("Failed to create temp file");
