@@ -1,6 +1,5 @@
 // Output
 // 5
-// 6
 // 4 5
 
 fun numbers(): [Int] {
@@ -8,5 +7,4 @@ fun numbers(): [Int] {
 }
 
 echo(numbers()[1])
-echo(numbers()[-1])
 echo(numbers()[0..=1])

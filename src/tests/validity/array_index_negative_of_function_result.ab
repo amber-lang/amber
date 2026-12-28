@@ -1,0 +1,14 @@
+// Output
+// 6
+
+fun numbers(): [Int] {
+    return [4, 5, 6]
+}
+
+// Bash before 4.3 has no negative indexes
+if shellname() == "bash" and shellversion() < [4, 3] {
+    echo("Succeeded")
+    exit(0)
+}
+
+echo(numbers()[-1])
