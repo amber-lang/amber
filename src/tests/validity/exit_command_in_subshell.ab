@@ -1,0 +1,22 @@
+// Output
+// pipeline
+// subshell
+// value
+// other
+
+// These commands do not end the script, so their blocks run without a warning
+$ exit 1 | false $ failed {
+    echo("pipeline")
+}
+
+$ (exit 1) $ failed {
+    echo("subshell")
+}
+
+const output = $ exit 1 $ failed {
+    echo("value")
+}
+
+$ exit_code=1; false $ failed {
+    echo("other")
+}

@@ -71,6 +71,18 @@ impl TranslateModule for Command {
 }
 
 impl Command {
+    /// Checks if the command is `exit`, which ends the script itself. In a pipeline or in
+    /// the background it would end only a subshell
+    pub fn ends_script(&self) -> bool {
+        let is_exit = match self.parts.first() {
+            Some(TextPart::String(text)) => text.split_whitespace().next() == Some("exit"),
+            _ => false,
+        };
+        is_exit && !self.parts.iter().any(|part| {
+            matches!(part, TextPart::String(text) if text.contains(['|', '&']))
+        })
+    }
+
     fn translate_command(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let is_silenced = self.modifier.is_silent || meta.silenced;
         let is_suppress = self.modifier.is_suppress || meta.suppress;

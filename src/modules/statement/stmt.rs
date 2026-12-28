@@ -137,6 +137,12 @@ impl Statement {
                 comment: "The handler block must directly follow the operation that can fail"
             });
         }
+        if matches!(&self.value, Some(StmtType::Command(command)) if command.ends_script()) {
+            let message = Message::new_warn_at_token(meta, tok)
+                .message("This block never runs, because the command `exit` ends the script")
+                .comment("To run code before the script ends, place it above the command");
+            meta.add_message(message);
+        }
         let mut handler = FailureHandler::new();
         syntax(meta, &mut handler)?;
         self.handler = Some(Box::new(handler));

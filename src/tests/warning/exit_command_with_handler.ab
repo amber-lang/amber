@@ -1,0 +1,8 @@
+// Output
+// This block never runs, because the command `exit` ends the script
+// before
+
+echo("before")
+$ exit 0 $ failed {
+    echo("never")
+}
