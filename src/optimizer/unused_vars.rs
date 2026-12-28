@@ -16,18 +16,24 @@ use crate::translate::fragments::var_expr::VarIndexValue;
 
 type VarName = String;
 
+/// Assignment that can be removed if its value is never read
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Assignment {
+    name: VarName,
+    /// Variables that the assigned value is computed from
+    dependencies: Vec<VarName>,
+    /// Declares a local variable, which would become global without it
+    is_declaration: bool,
+    /// Global assigned in a function, which is visible after every call of it
+    is_global_side_effect: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SymbolType {
     /// Variable is read
     Read(VarName),
-    /// Variable is assigned a value that depends on the given variables
-    Assignment {
-        name: VarName,
-        dependencies: Vec<VarName>,
-        is_declaration: bool,
-        /// Global assigned in a function, which is visible after every call of it
-        is_global_side_effect: bool,
-    },
+    /// Variable is assigned
+    Assignment(Assignment),
     /// Retain the position for the removal pass, but drop the dependency edges.
     DeadAssignment,
     /// Block that may run any number of times begins or ends
@@ -72,19 +78,14 @@ impl UnusedVariablesMetadata {
         for symbol in self.symbols.iter() {
             match symbol {
                 SymbolType::Read(name) => pending.push(name),
-                SymbolType::Assignment {
-                    name,
-                    dependencies,
-                    is_global_side_effect,
-                    ..
-                } => {
-                    if *is_global_side_effect {
-                        pending.extend(dependencies);
+                SymbolType::Assignment(assignment) => {
+                    if assignment.is_global_side_effect {
+                        pending.extend(&assignment.dependencies);
                     }
                     dependencies_of
-                        .entry(name)
+                        .entry(&assignment.name)
                         .or_default()
-                        .extend(dependencies);
+                        .extend(&assignment.dependencies);
                 }
                 SymbolType::DeadAssignment | SymbolType::BlockBoundary { .. } => {}
             }
@@ -109,7 +110,7 @@ impl UnusedVariablesMetadata {
         std::mem::take(&mut self.symbols)
             .into_iter()
             .filter_map(|symbol| match symbol {
-                SymbolType::Assignment { .. } => Some(true),
+                SymbolType::Assignment(_) => Some(true),
                 SymbolType::DeadAssignment => Some(false),
                 _ => None,
             })
@@ -126,27 +127,22 @@ impl UnusedVariablesMetadata {
                 SymbolType::Read(name) => {
                     overwritten.remove(name);
                 }
-                SymbolType::Assignment {
-                    name,
-                    dependencies,
-                    is_declaration,
-                    is_global_side_effect,
-                } => {
-                    // Without its declaration a local variable would become global
+                SymbolType::Assignment(assignment) => {
+                    let name = &assignment.name;
                     let is_kept_when_overwritten =
-                        *is_declaration || self.escaping_variables.contains(name);
-                    let is_used = *is_global_side_effect
+                        assignment.is_declaration || self.escaping_variables.contains(name);
+                    let is_used = assignment.is_global_side_effect
                         || self.used_variables.contains(name)
                             && (is_kept_when_overwritten || !overwritten.contains(name));
                     if is_used {
-                        if !*is_global_side_effect {
+                        if !assignment.is_global_side_effect {
                             overwritten.insert(name.clone());
                         }
-                        for dependency in dependencies.iter() {
+                        for dependency in assignment.dependencies.iter() {
                             overwritten.remove(dependency);
                         }
                     } else {
-                        removed_dependencies |= !dependencies.is_empty();
+                        removed_dependencies |= !assignment.dependencies.is_empty();
                         *symbol = SymbolType::DeadAssignment;
                     }
                 }
@@ -165,7 +161,7 @@ impl UnusedVariablesMetadata {
 pub fn remove_unused_variables(ast: &mut FragmentKind) {
     let mut meta = UnusedVariablesMetadata::default();
     collect_variables_outside_functions(ast, &mut meta.outer_variables);
-    find_assignments(ast, &mut meta);
+    record_assignments(ast, &mut meta);
     let mut used_assignments = meta.find_used_assignments();
     remove_unused_assignments(ast, &mut used_assignments);
     mark_unread_declarations(ast);
@@ -387,7 +383,7 @@ fn is_status_capture(statement: &FragmentKind) -> bool {
     }
 }
 
-/// Visits the assignments in the same order as `find_assignments`
+/// Visits the assignments in the same order as `record_assignments`
 fn remove_unused_assignments(ast: &mut FragmentKind, used_assignments: &mut VecDeque<bool>) {
     match ast {
         FragmentKind::FunDecl(fun) => {
@@ -426,14 +422,15 @@ fn should_optimize_var_stmt(var_stmt: &VarStmtFragment) -> bool {
         && !var_stmt.value.is_mutating()
 }
 
-/// Collects the assignments that can be removed. They are direct statements of
-/// blocks and function bodies. Any other fragment is only searched for reads.
-fn find_assignments(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
+/// Records in the metadata the assignments that can be removed. They are direct
+/// statements of blocks and function bodies. Any other fragment is only
+/// searched for reads.
+fn record_assignments(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
     match ast {
         FragmentKind::FunDecl(fun) => {
             meta.with_in_function(true, |meta| {
-                find_assignments(&fun.prologue, meta);
-                find_assignments(&fun.body, meta);
+                record_assignments(&fun.prologue, meta);
+                record_assignments(&fun.body, meta);
             });
         }
         FragmentKind::Block(block) => {
@@ -446,67 +443,67 @@ fn find_assignments(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
             for statement in block.statements.iter() {
                 match statement {
                     FragmentKind::VarStmt(var_stmt) if should_optimize_var_stmt(var_stmt) => {
-                        find_assignment(var_stmt, meta);
+                        record_assignment(var_stmt, meta);
                     }
-                    _ => find_assignments(statement, meta),
+                    _ => record_assignments(statement, meta),
                 }
             }
             if has_boundary {
                 meta.symbols.push(SymbolType::BlockBoundary { in_function });
             }
         }
-        _ => find_reads(ast, meta),
+        _ => record_reads(ast, meta),
     }
 }
 
-fn find_assignment(var_stmt: &VarStmtFragment, meta: &mut UnusedVariablesMetadata) {
+fn record_assignment(var_stmt: &VarStmtFragment, meta: &mut UnusedVariablesMetadata) {
     meta.with_is_var_rhs_ctx(true, |meta| {
-        find_reads(&var_stmt.value, meta);
+        record_reads(&var_stmt.value, meta);
     });
     let name = var_stmt.get_name();
     let is_global_side_effect = meta.in_function && meta.outer_variables.contains(&name);
     let dependencies = std::mem::take(&mut meta.dependent_variables);
-    meta.symbols.push(SymbolType::Assignment {
+    meta.symbols.push(SymbolType::Assignment(Assignment {
         name,
         dependencies,
         is_declaration: var_stmt.is_local,
         is_global_side_effect,
-    });
+    }));
 }
 
-fn find_reads(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
+fn record_reads(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
     match ast {
         FragmentKind::Block(block) => {
             for statement in block.statements.iter() {
-                find_reads(statement, meta);
+                record_reads(statement, meta);
             }
         }
         FragmentKind::List(list) => {
             for item in list.values.iter() {
-                find_reads(item, meta);
+                record_reads(item, meta);
             }
         }
         FragmentKind::Interpolable(interpolable) => {
             for item in interpolable.parts.iter() {
                 if let InterpolablePart::Interp(frag) = item {
-                    find_reads(frag, meta);
+                    record_reads(frag, meta);
                 }
             }
         }
         FragmentKind::Arithmetic(arith) => {
             if let Some(left) = &*arith.left {
-                find_reads(left, meta);
+                record_reads(left, meta);
             }
             if let Some(right) = &*arith.right {
-                find_reads(right, meta);
+                record_reads(right, meta);
             }
         }
         FragmentKind::Condition(cond) => {
             if let Some(left) = &*cond.left {
-                find_reads(left, meta);
+                record_reads(left, meta);
             }
             if let Some(right) = &*cond.right {
-                find_reads(right, meta);
+                record_reads(right, meta);
             }
         }
         FragmentKind::VarStmt(var_stmt) => {
@@ -520,9 +517,9 @@ fn find_reads(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
             if var_stmt.operator != "=" || var_stmt.index.is_some() || needs_local_binding {
                 meta.read_variable(name);
             }
-            find_reads(&var_stmt.value, meta);
+            record_reads(&var_stmt.value, meta);
             if let Some(index) = &var_stmt.index {
-                find_reads(index, meta);
+                record_reads(index, meta);
             }
         }
         FragmentKind::VarExpr(var_expr) => {
@@ -539,26 +536,26 @@ fn find_reads(ast: &FragmentKind, meta: &mut UnusedVariablesMetadata) {
             meta.read_variable(name);
             if let Some(index) = &var_expr.index {
                 match index.as_ref() {
-                    VarIndexValue::Index(index) => find_reads(index, meta),
+                    VarIndexValue::Index(index) => record_reads(index, meta),
                     VarIndexValue::Range(start, end) => {
-                        find_reads(start, meta);
-                        find_reads(end, meta);
+                        record_reads(start, meta);
+                        record_reads(end, meta);
                     }
                 }
             }
         }
         FragmentKind::Subprocess(subprocess) => {
-            find_reads(&subprocess.fragment, meta);
+            record_reads(&subprocess.fragment, meta);
         }
-        FragmentKind::Log(log) => find_reads(&log.value, meta),
+        FragmentKind::Log(log) => record_reads(&log.value, meta),
         FragmentKind::FunDecl(fun) => {
-            find_reads(&fun.prologue, meta);
-            find_reads(&fun.body, meta);
+            record_reads(&fun.prologue, meta);
+            record_reads(&fun.body, meta);
         }
         // A variable read only as a call argument is still a variable in use
         FragmentKind::FunCall(fun) => {
             for arg in fun.args.iter() {
-                find_reads(arg, meta);
+                record_reads(arg, meta);
             }
         }
         FragmentKind::Raw(_) | FragmentKind::Comment(_) | FragmentKind::Empty => {}
