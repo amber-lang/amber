@@ -1,0 +1,24 @@
+import { json_set, json_set_raw, json_remove } from "std/json"
+
+// Output
+// {"name":"q\"uo$te\\"}
+// {"tags":["b"]}
+// {"n":"36"}
+// {"n":36}
+// {"a":{"b":[1,2]}}
+// Not valid
+// {"b":2}
+// {"b":2}
+// Not valid
+
+main {
+    echo(json_set("\{}", ".name", "q\"uo$te\\")?)
+    echo(json_set("\{\"tags\": [\"a\"]}", ".tags[0]", "b")?)
+    echo(json_set("\{}", ".n", "36")?)
+    echo(json_set_raw("\{}", ".n", "36")?)
+    echo(json_set_raw("\{}", ".a.b", "[1, 2]")?)
+    json_set_raw("\{}", ".a", "x") failed { echo("Not valid") }
+    echo(json_remove("\{\"a\": 1, \"b\": 2}", ".a")?)
+    echo(json_remove("\{\"b\": 2}", ".a")?)
+    json_remove("\{", ".a") failed { echo("Not valid") }
+}

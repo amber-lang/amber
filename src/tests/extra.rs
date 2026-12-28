@@ -85,3 +85,64 @@ fn download() {
     std::thread::sleep(Duration::from_millis(150));
     assert!(server.is_finished(), "Server has not stopped!");
 }
+
+#[test]
+fn temp_dir_create_and_lock_cleanup() {
+    let lock = "lock(path)?";
+    let create = r#"const dir = temp_dir_create("amber-dir-XXXX", true)?"#;
+    for (first, second, exit_code, wrap_cleanup) in [
+        (lock, create, 0, false),
+        (create, lock, 0, false),
+        (create, lock, 0, true),
+        (create, "trust $ trap : EXIT $\n    lock(path)?", 37, false),
+    ] {
+        let extra = if wrap_cleanup {
+            r#"trust $ trap 'echo wrapped; __amber_cleanup_dirs' EXIT $
+    lock("{root}/second.lock")?"#
+        } else {
+            ""
+        };
+        let code = format!(
+            r#"import {{ temp_dir_create, file_exists, dir_exists }} from "std/fs"
+fun child(): Null {{
+    trust temp_dir_create("amber-child-XXXX", true)
+}}
+main {{
+    const root = temp_dir_create("amber-root-XXXX")?
+    const path = "{{root}}/test.lock"
+    {first}
+    {second}
+    {extra}
+    trust $ ( : $
+    lock("{{root}}/child.lock")?
+    trust $ : ) $
+    if file_exists("{{root}}/child.lock"): echo("Child lock left behind")
+    trust $ : && ( {{nameof(child)}} ) $
+    if file_exists(path) and dir_exists(dir) {{
+        echo(root)
+        echo(dir)
+    }}
+    exit({exit_code})
+}}"#
+        );
+        let (output, status) = super::eval_amber(&code).unwrap();
+        assert_eq!(status.code(), Some(exit_code), "{output}");
+        let mut paths: Vec<_> = output.lines().collect();
+        if wrap_cleanup {
+            assert_eq!(paths.pop(), Some("wrapped"), "{output}");
+        }
+        assert_eq!(paths.len(), 2, "{output}");
+        // Run the check in the same environment, including Docker test runs.
+        let result = AmberCompiler::find_shell(None)
+            .unwrap()
+            .args([
+                "-c",
+                r#"[ ! -e "$1/test.lock" ] && [ ! -d "$2" ] && rmdir "$1""#,
+                "check",
+            ])
+            .args(paths)
+            .status()
+            .unwrap();
+        assert!(result.success(), "{first} followed by {second}");
+    }
+}
