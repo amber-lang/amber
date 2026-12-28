@@ -138,13 +138,15 @@ pub fun math_pow(base: Num, exponent: Num): Num? {
         base = ARGV[1] + 0
         exponent = ARGV[2] + 0
         if (base == 0 && exponent < 0) exit 1
-        if (base < 0 && exponent != int(exponent)) exit 1
+        # Numbers this large are integers, and `int` and `%` of BusyBox cannot handle them
+        large = exponent >= 2 ^ 53 || exponent <= -(2 ^ 53)
+        if (base < 0 && !large && exponent != int(exponent)) exit 1
         # A large exponent is rounded to an even number, so the sign comes from its last digit
         digits = ARGV[2]
         if (index(digits, ".")) digits = substr(digits, 1, index(digits, ".") - 1)
         odd = index("13579", substr(digits, length(digits)))
         # A number such as `1e+21` has no last digit to look at
-        if (index(ARGV[2], "e")) odd = exponent % 2 != 0
+        if (index(ARGV[2], "e")) odd = !large && exponent % 2 != 0
         power = base < 0 ? (-base) ^ exponent : base ^ exponent
         if (base < 0 && odd) power = -power
         whole = power <= 2 ^ 53 && power >= -(2 ^ 53) && power == int(power)
