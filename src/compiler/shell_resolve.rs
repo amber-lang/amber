@@ -98,6 +98,7 @@ impl AmberCompiler {
             return target;
         }
         let output = Self::find_shell(None)?
+            .env_remove("BASH_ENV")
             .args(["-c", r#"echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}""#])
             .output()
             .ok()?;
