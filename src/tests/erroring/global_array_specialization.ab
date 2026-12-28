@@ -1,0 +1,10 @@
+// Output
+// Cannot assign value of type '[Text]' to a variable of type '[Int]'
+
+let output = []
+fun replace(value) {
+    output = [value]
+    output = ["text"]
+}
+
+replace(1)

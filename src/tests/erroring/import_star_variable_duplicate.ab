@@ -1,0 +1,6 @@
+// Output
+// Variable 'number' is already defined
+
+const number = 2
+
+import * from "./src/tests/erroring/test_files/import_source.ab"

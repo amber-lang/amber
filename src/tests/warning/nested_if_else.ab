@@ -1,0 +1,17 @@
+// Output
+// You should use if-chain instead of nested if else statements
+// small
+
+fun size(value: Int): Text {
+    if value > 10 {
+        return "big"
+    } else {
+        if value > 5 {
+            return "medium"
+        } else {
+            return "small"
+        }
+    }
+}
+
+echo(size(1))

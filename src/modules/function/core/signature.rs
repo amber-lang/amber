@@ -120,26 +120,10 @@ impl FunctionSignature {
             .count()
     }
 
-    /// Whether every parameter carries a concrete type annotation.
-    pub fn is_fully_typed(&self) -> bool {
-        self.params.iter().all(|param| param.kind != Type::Generic)
-    }
-
     /// Whether every parameter has a single concrete type (no generics),
     /// no unions and no arrays of non-concrete types
     pub fn is_strictly_typed(&self) -> bool {
         self.params.iter().all(|param| param.kind.is_strictly_typed())
-    }
-
-    /// Whether the parameter list mixes annotated and generic parameters
-    pub fn has_mixed_typing(&self) -> bool {
-        let mut found_generic = false;
-        let mut found_typed = false;
-        for param in &self.params {
-            found_generic |= param.kind == Type::Generic;
-            found_typed |= param.kind != Type::Generic;
-        }
-        found_generic && found_typed
     }
 
     /// Warm-up and nameof have no caller bindings to supply constness.

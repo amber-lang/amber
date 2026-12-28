@@ -1,0 +1,6 @@
+// Output
+// Imports must be in the global scope
+
+main {
+    import * from "std/math"
+}

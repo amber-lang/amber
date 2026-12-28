@@ -1,0 +1,4 @@
+// Output
+// Function or variable 'missing' is not defined
+
+import { missing } from "std/math"

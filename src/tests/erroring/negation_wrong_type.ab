@@ -1,0 +1,4 @@
+// Output
+// Cannot perform arithmetic negation on value of type 'Text'
+
+echo(-"x")

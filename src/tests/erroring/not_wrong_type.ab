@@ -1,0 +1,4 @@
+// Output
+// Cannot perform logical negation on value of type 'Int'
+
+echo(not 1)

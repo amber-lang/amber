@@ -372,6 +372,13 @@ main {
 }
 
 #[test]
+fn test_translate_clear() {
+    // The output depends on the terminal, so the script is not executed
+    let code = translate_amber_code("clear()").expect("Couldn't translate Amber code");
+    assert_eq!(code.trim(), "clear");
+}
+
+#[test]
 fn test_find_shell() {
     let bash_cmd = AmberCompiler::find_shell(None);
     assert!(
