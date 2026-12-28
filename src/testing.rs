@@ -85,6 +85,17 @@ pub fn get_tests_to_run(
     Ok(tests)
 }
 
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.metadata().is_ok_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
 /// Runs the compiled test. Each test gets an empty temporary directory, so the files that it
 /// creates are removed and do not affect the other tests that run at the same time.
 pub(crate) fn run_test(mut shell: Command, code: &str, no_temp_dir: bool) -> std::io::Result<Output> {
@@ -98,7 +109,7 @@ pub(crate) fn run_test(mut shell: Command, code: &str, no_temp_dir: bool) -> std
         Some(program.to_path_buf())
     } else {
         std::env::var_os("PATH").and_then(|paths| {
-            std::env::split_paths(&paths).map(|dir| dir.join(program)).find(|path| path.is_file())
+            std::env::split_paths(&paths).map(|dir| dir.join(program)).find(|path| is_executable(path))
         })
     };
     if let Some(program) = program {

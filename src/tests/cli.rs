@@ -800,8 +800,11 @@ fn test_cli_test_runs_in_temp_dir() {
         .success()
         .stdout(predicate::str::contains("2 tests passed"));
 
-    // The same shell by its name, from a relative directory in `PATH`
-    let path = format!("tools:{}", std::env::var("PATH").expect("PATH is not set"));
+    // The same shell by its name, from a relative directory in `PATH`,
+    // that comes after a file of the same name that cannot be run
+    std::fs::create_dir(dir.path().join("other")).expect("Failed to create a directory");
+    std::fs::write(dir.path().join("other/amber-test-shell"), "").expect("Failed to write a file");
+    let path = format!("other:tools:{}", std::env::var("PATH").expect("PATH is not set"));
     std::fs::rename(dir.path().join("tools/shell"), dir.path().join("tools/amber-test-shell"))
         .expect("Failed to rename the shell");
     Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
