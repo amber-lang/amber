@@ -439,6 +439,77 @@ fn test_cli_target_invalid_value() {
 }
 
 #[test]
+fn test_cli_unreadable_script() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    std::fs::write(&file, [0xff, 0xfe]).expect("Failed to write the script");
+    for command in ["run", "build", "check", "docs", "test"] {
+        Command::new(amber_bin())
+            .arg(command)
+            .arg(&file)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("stream did not contain valid UTF-8"));
+    }
+}
+
+#[test]
+fn test_cli_missing_script() {
+    for command in ["run", "docs", "test"] {
+        Command::new(amber_bin())
+            .args([command, "missing_script.ab"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("No such file or directory"));
+    }
+}
+
+#[test]
+fn test_cli_build_into_missing_directory() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    Command::new(amber_bin())
+        .args(["build", "-"])
+        .arg(dir.path().join("missing/script.sh"))
+        .write_stdin("echo(1)")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("No such file or directory"));
+}
+
+#[test]
+fn test_cli_docs_of_invalid_script() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    std::fs::write(&file, "let let = 1").expect("Failed to write the script");
+    Command::new(amber_bin())
+        .arg("docs")
+        .arg(&file)
+        .arg("-")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Identifier 'let' is a reserved keyword"));
+}
+
+#[test]
+fn test_cli_missing_shell() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("tests.ab");
+    std::fs::write(&file, "test \"first\" {\n    echo(1)\n}\n").expect("Failed to write the tests");
+    let amber = || {
+        let mut command = Command::new(amber_bin());
+        command.env_remove("AMBER_TEST_STRATEGY").env("AMBER_SHELL", "/missing/shell");
+        command
+    };
+    amber().args(["eval", "echo(1)"]).assert().failure().stderr(predicate::str::contains("NotFound"));
+    amber()
+        .arg("test")
+        .arg(&file)
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Error executing shell"));
+}
+
+#[test]
 fn test_cli_target_alias_bash_maps_to_bash_shebang() {
     let mut cmd = Command::new(amber_bin());
     cmd.args([
