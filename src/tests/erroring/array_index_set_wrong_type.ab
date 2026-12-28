@@ -1,0 +1,6 @@
+// Output
+// Cannot assign value of type 'Text' to an array of 'Int'
+
+let array = [1, 2]
+
+array[0] = "x"

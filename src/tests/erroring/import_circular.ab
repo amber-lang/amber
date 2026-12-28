@@ -1,0 +1,4 @@
+// Output
+// Circular import detected
+
+import { first } from "./src/tests/erroring/test_files/import_circular_first.ab"

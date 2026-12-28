@@ -1,0 +1,56 @@
+import { math_pow } from "std/math"
+
+// Output
+// 1024
+// 0.5
+// 1
+// 1
+// -8
+// 4
+// 2.25
+// 1.4142135623731
+// 9007199254740992
+// 1e+20
+// -1
+// 1
+// -0.125
+// 1
+// Failed 0 -1
+// Failed -8 0.5
+// Failed 10 1000
+// Failed near the limit
+
+#[allow_absurd_cast]
+fun largest_number(): Num {
+    return trust $ awk 'BEGIN \{ printf "%.0f", 2 ^ 1023 * (2 - 2 ^ -52) }' $ as Num
+}
+
+fun show(base: Num, exponent: Num): Null {
+    const power = math_pow(base, exponent) failed {
+        echo("Failed {base} {exponent}")
+        return null
+    }
+    echo(power)
+}
+
+main {
+    show(2, 10)
+    show(2, -1)
+    show(5, 0)
+    show(0, 0)
+    show(-2, 3)
+    show(-2, 2)
+    show(1.5, 2)
+    show(2, 0.5)
+    show(2, 53)
+    show(10, 20)
+    show(-1, 9007199254740993)
+    show(-1, 9007199254740992)
+    show(-2, -3)
+    show(-1, math_pow(10, 21)?)
+    show(0, -1)
+    show(-8, 0.5)
+    show(10, 1000)
+    // The largest number is finite, but its first 15 digits are rounded up
+    math_pow(largest_number(), 1) failed { echo("Failed near the limit") }
+}
