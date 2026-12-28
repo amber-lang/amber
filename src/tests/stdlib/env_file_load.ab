@@ -5,13 +5,17 @@ import { file_write, temp_dir_create } from "std/fs"
 // test
 // a long line of text
 // 
+// say "hello"
+// "don't stop
 
 main {
     const tmpdir = temp_dir_create("amber-XXXX", true, true)?
     trust cd(tmpdir)
-    trust file_write(".env", "TEST=test\nTEST2='a long line of text'\nTEST3=''")
+    trust file_write(".env", "TEST=test\nTEST2='a long line of text'\nTEST3=''\nTEST4=say \"hello\"\nTEST5=\"don't stop")
     env_file_load()?
     echo(trust env_var_get("TEST"))
     echo(trust env_var_get("TEST2"))
     echo(trust env_var_get("TEST3"))
+    echo(trust env_var_get("TEST4"))
+    echo(trust env_var_get("TEST5"))
 } 

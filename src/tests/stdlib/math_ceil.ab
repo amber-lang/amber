@@ -9,6 +9,8 @@ import * from "std/math"
 // 4
 // 0
 // 2147483648
+// 9007199254740993
+// -9007199254740993
 
 main {
     echo(math_ceil(1.1))
@@ -19,4 +21,6 @@ main {
     echo(math_ceil(4.0))
     echo(math_ceil(-0.5))
     echo(math_ceil(2147483647.5))
+    echo(math_ceil(9007199254740993))
+    echo(math_ceil(-9007199254740993))
 }
