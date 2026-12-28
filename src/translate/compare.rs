@@ -23,15 +23,9 @@ pub enum ComparisonOperator {
 impl ComparisonOperator {
     fn get_bash_lexical_operators(&self) -> (ComparisonOperator, Option<ComparisonOperator>) {
         match self {
-            ComparisonOperator::Gt => (ComparisonOperator::Gt, None),
             ComparisonOperator::Ge => (ComparisonOperator::Gt, Some(ComparisonOperator::Eq)),
-            ComparisonOperator::Lt => (ComparisonOperator::Lt, None),
             ComparisonOperator::Le => (ComparisonOperator::Lt, Some(ComparisonOperator::Eq)),
-            ComparisonOperator::Eq => (ComparisonOperator::Eq, None),
-            ComparisonOperator::Neq => (ComparisonOperator::Neq, None),
-            ComparisonOperator::Or => (ComparisonOperator::Or, None),
-            ComparisonOperator::And => (ComparisonOperator::And, None),
-            ComparisonOperator::Not => (ComparisonOperator::Not, None)
+            operator => (operator.clone(), None),
         }
     }
 
