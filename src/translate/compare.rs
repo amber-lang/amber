@@ -211,6 +211,7 @@ pub fn create_bool_comparison(meta: &mut TranslateMetadata, left: String) -> Str
     match left.as_str() {
         "0" => "(( 0 ))".to_string(),
         "1" => "(( 1 ))".to_string(),
+        number if number.parse() == Ok(0.0) => "(( 0 ))".to_string(),
         _ => ConditionFragment::new(
             raw_fragment!("{left}"),
             ComparisonOperator::Neq,
