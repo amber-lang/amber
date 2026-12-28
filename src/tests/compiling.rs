@@ -371,6 +371,50 @@ main {
     );
 }
 
+/// Returns the hint of the error for a wrong function name
+fn hint_of_unknown_function(code: &str) -> Option<String> {
+    let compiler = AmberCompiler::new(code.to_string(), SourcePath::Stdin, CompilerOptions::default());
+    compiler.compile().expect_err("The function should not exist").comment
+}
+
+#[test]
+fn test_unknown_function_hint() {
+    let hint = Some("Did you mean 'hello_world'?".to_string());
+    assert_eq!(hint_of_unknown_function("fun hello_world() {}\nhello_wrld()"), hint);
+    // The names are also searched from inside of a function
+    assert_eq!(
+        hint_of_unknown_function("fun hello_world() {}\nfun run(): Null { if true { hello_wrld() } }\nrun()"),
+        hint
+    );
+    assert_eq!(hint_of_unknown_function("fun hello_world() {}\nexample()"), None);
+}
+
+#[test]
+fn test_translate_sudo_lines() {
+    for code in [
+        "main { const all = sudo lines(\"data.txt\")? }",
+        "main { for line in sudo lines(\"data.txt\")? { echo(line) } }",
+        "main { for i, line in sudo lines(\"data.txt\")? { echo(line) } }",
+    ] {
+        let result = translate_amber_code_with_target(code, Some(ShellType::BashModern))
+            .expect("Couldn't translate Amber code");
+        assert!(result.contains("${__sudo} cat \"data.txt\""), "{code} generated {result}");
+    }
+}
+
+#[test]
+fn test_translate_lock_checks_subshell_of_target() {
+    for (target, subshell) in [
+        (ShellType::BashModern, "$BASH_SUBSHELL"),
+        (ShellType::Zsh, "$ZSH_SUBSHELL"),
+        (ShellType::Ksh, "$((.sh.subshell))"),
+    ] {
+        let result = translate_amber_code_with_target("main { lock()? }", Some(target))
+            .expect("Couldn't translate Amber code");
+        assert!(result.contains(subshell), "{target} generated {result}");
+    }
+}
+
 #[test]
 fn test_find_shell() {
     let bash_cmd = AmberCompiler::find_shell(None);

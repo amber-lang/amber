@@ -1,0 +1,15 @@
+// Output
+// 3
+// 2
+// 1
+
+fun from_end(ref array: [Int], position: Int): Int {
+    return array[-position]
+}
+
+let array = [1, 2, 3]
+const position = 1
+
+echo(array[-position])
+echo(array[-(position + 1)])
+echo(from_end(array, 3))
