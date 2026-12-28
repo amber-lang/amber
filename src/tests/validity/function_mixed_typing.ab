@@ -1,0 +1,54 @@
+// Output
+// Text: a a
+// Int: 7
+// Array: 1 2
+// a-b
+// 3-4
+// 12
+// 1.5 is a number
+// x!
+// x?
+
+import { join } from "std/text"
+
+fun describe(value, times: Int = 1): Null {
+    if {
+        value is Text {
+            let result = value
+            for _ in 1..times {
+                result = "{result} {value}"
+            }
+            echo("Text: {result}")
+        }
+        value is Int: echo("Int: {value}")
+        else: echo("Array: {value}")
+    }
+}
+
+fun joined(separator: Text, first, second): Text {
+    return "{first}{separator}{second}"
+}
+
+fun append(ref target, value: Int): Null {
+    target += value
+}
+
+fun number(value: Int | Num, label) {
+    echo("{value} {label}")
+}
+
+fun suffix(value, mark: Text = "!") {
+    echo(value + mark)
+}
+
+describe("a", 2)
+describe(7)
+describe([1, 2])
+echo(joined("-", "a", "b"))
+echo(joined("-", 3, 4))
+let total = 5
+append(total, 7)
+echo(total)
+number(1.5, "is a number")
+suffix("x")
+suffix("x", "?")

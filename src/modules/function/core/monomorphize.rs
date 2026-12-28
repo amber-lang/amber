@@ -69,28 +69,7 @@ impl<'a> Monomorphizer<'a> {
         self.check_arity()?;
         self.check_arg_types()?;
 
-        // TODO (performance): Every run deep-copies the function's declaration context
-        // and its whole body (AST), because typechecking mutates both. The body copy
-        // grows with the function size (~55 KB for a 23-statement body) and is paid on
-        // every run, including the warm-up `Persistence::Discard` runs whose result is
-        // thrown away. Both copies are also made before the recursive-call check below,
-        // so recursive calls clone everything just to return early.
-        let mut context = self
-            .meta
-            .fun_cache
-            .get_context(self.signature.id)
-            .expect("Function was never declared")
-            .clone();
-        let mut block = self
-            .meta
-            .fun_cache
-            .get_block(self.signature.id)
-            .expect("Function was never declared")
-            .clone()
-            .with_needs_noop()
-            .with_no_syntax();
-
-        // If this funtion is recursively calling itself,
+        // If this function is recursively calling itself,
         // we don't want to typecheck it again
         if let Some(variant) = self.get_variant_reserved() {
             return Ok(ResolvedCall {
@@ -99,9 +78,34 @@ impl<'a> Monomorphizer<'a> {
             });
         }
 
+        let env = self
+            .meta
+            .fun_cache
+            .get_env(self.signature.id)
+            .expect("Function was never declared")
+            .clone();
+        // TODO (performance): Every run deep-copies the function's body (AST) because
+        // typechecking mutates it, including warm-up `Persistence::Discard` runs whose
+        // result is thrown away.
+        let mut block = self
+            .meta
+            .fun_cache
+            .get_block(self.signature.id)
+            .expect("Function was never declared")
+            .clone()
+            .with_needs_noop()
+            .with_no_syntax();
+        let (path, trace) = self.meta.import_cache.get_file_location(env.file_id);
+        let mut context = Context::for_function(
+            env.file_id,
+            path,
+            trace,
+            env.var_watermark,
+            env.cc_flags,
+        );
+
         // Reserve this variant so that it doesn't get typechecked again if this function is recursive
         let (variant, global_ids) = self.with_reserved_variant(persistence, |this, variant| {
-            this.add_forward_function_declarations(&mut context);
             let global_ids = this.typecheck_body(&mut context, &mut block)?;
             Ok((variant, global_ids))
         })?;
@@ -161,13 +165,11 @@ impl<'a> Monomorphizer<'a> {
 
     /// Check if provided argument types match defined parameter types
     fn check_arg_types(&mut self) -> Result<(), Failure> {
-        if !self.signature.is_fully_typed() {
-            return Ok(());
-        }
         for (index, (param, given)) in
             izip!(self.signature.params.iter(), self.args.iter()).enumerate()
         {
-            if !given.kind.is_allowed_in(&param.kind) {
+            // A generic parameter accepts any type
+            if param.kind != Type::Generic && !given.kind.is_allowed_in(&param.kind) {
                 let message = argument_type_mismatch(self.signature, index, param, &given.kind);
                 return error!(self.meta, self.fun_call_tok.clone(), message);
             }
@@ -217,27 +219,6 @@ impl<'a> Monomorphizer<'a> {
         self.meta
             .fun_variants_in_typecheck
             .remove(&(self.signature.id, self.args.to_vec()));
-    }
-
-    /// Add all declared functions after the original function was declared,
-    /// to bring them into the function context. This allows to call functions
-    /// that were defined AFTER the declaration of the called function.
-    fn add_forward_function_declarations(&mut self, context: &mut Context) {
-        let funcall_global_scope = self
-            .meta
-            .context
-            .scopes
-            .first()
-            .expect("Call site context must have a global scope");
-        let fundecl_global_scope = context
-            .scopes
-            .first_mut()
-            .expect("Function declaration context must have a global scope");
-        for (name, decl) in &funcall_global_scope.funs {
-            if !fundecl_global_scope.funs.contains_key(name) {
-                fundecl_global_scope.funs.insert(name.clone(), decl.clone());
-            }
-        }
     }
 
     /// Typecheck the body inside the function's own context, with the arguments

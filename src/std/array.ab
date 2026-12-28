@@ -198,28 +198,13 @@ pub fun sorted(array: [], desc: Bool = false, version_sort: Bool = false): [] {
         flags += ["-r"]
 
     let result = []
-    if {
-        shellname() == "bash" {
-            trust $
-                LC_ALL=C IFS="\n" read -rd '' -a {nameof(result)} < <(printf "%s\n" "\$\{{nameof(array)}[@]}" | LC_ALL=C sort "\$\{{nameof(flags)}[@]}")
-            $
-        }
-        shellname() == "zsh" {
-            trust $
-                LC_ALL=C IFS="\n" read -rd '' -A {nameof(result)} < <(printf "%s\n" "\$\{{nameof(array)}[@]}" | LC_ALL=C sort "\$\{{nameof(flags)}[@]}")
-                {nameof(result)}[-1]=()
-            $
-        }
-        shellname() == "ksh" {
-            // ksh's `read -d ''` does not split the input into the array on
-            // IFS, so read the sorted lines one at a time. Empty lines are
-            // skipped, as bash's `read -a` drops them too.
-            let line = ""
-            trust $
-                while IFS= read -r {nameof(line)}; do [ -n "\$\{{nameof(line)}}" ] && {nameof(result)}+=("\$\{{nameof(line)}}"); done < <(printf "%s\n" "\$\{{nameof(array)}[@]}" | LC_ALL=C sort "\$\{{nameof(flags)}[@]}")
-            $
-        }
-    }
+    // NUL separates records without splitting multiline values or losing empty ones.
+    let item = ""
+    trust $
+        while IFS= read -r -d '' {nameof(item)}; do
+            {nameof(result)}+=("\$\{{nameof(item)}}")
+        done < <(printf '%s\\0' "\$\{{nameof(array)}[@]}" | LC_ALL=C sort -z "\$\{{nameof(flags)}[@]}")
+    $
     return result
 }
 
