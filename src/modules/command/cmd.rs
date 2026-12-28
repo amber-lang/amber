@@ -97,6 +97,17 @@ impl Command {
             return body;
         }
 
+        // Shell brace groups require at least one command.
+        let body = if self
+            .parts
+            .iter()
+            .all(|part| matches!(part, TextPart::String(text) if text.trim().is_empty()))
+        {
+            raw_fragment!(":")
+        } else {
+            body
+        };
+
         // Redirect the whole list, letting explicit redirects inside it take precedence.
         // A newline terminates the list even after a comment, semicolon or background job.
         let group =
