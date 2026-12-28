@@ -1,0 +1,4 @@
+// Output
+// Expected '=' after variable name 'a'
+
+let a 1
