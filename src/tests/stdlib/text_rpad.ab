@@ -3,8 +3,12 @@ import * from "std/text"
 // Output
 // abb 
 // aaa
+// 42&&&
+// 42//
 
 main {
     echo(rpad("a", "b", 3))
     echo(rpad("aaa", "b", 3))
+    echo(rpad("42", "&", 5))
+    echo(rpad("42", "/", 4))
 }

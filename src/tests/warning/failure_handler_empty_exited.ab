@@ -1,0 +1,5 @@
+// Output
+// Unused variable 'code'
+// Empty exited block
+
+$ true $ exited(code) { }

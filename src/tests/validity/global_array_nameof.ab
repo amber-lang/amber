@@ -1,0 +1,12 @@
+// Output
+// hello
+
+let output = []
+fun fill(value: Int): Int {
+    output = [value]
+    return value
+}
+
+const function_name = nameof(fill)
+output = ["hello"]
+echo(output)

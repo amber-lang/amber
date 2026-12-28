@@ -1,0 +1,7 @@
+// Output
+// Calling a builtin without parentheses is deprecated
+
+main {
+    exit(0)
+    trust lock "/tmp/amber-test-deprecated-lock"
+}

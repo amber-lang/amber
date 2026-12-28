@@ -29,63 +29,102 @@ use crate::modules::variable::{
 };
 use crate::parse_statement;
 use crate::translate::module::TranslateModule;
+use crate::utils::cc_flags::{get_ccflag_by_name, CCFlags};
+use crate::utils::context::Context;
 use crate::utils::metadata::{ParserMetadata, TranslateMetadata};
 use amber_meta::StatementDispatch;
 use heraclitus_compiler::prelude::*;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, StatementDispatch)]
 pub enum StmtType {
     #[dispatch(translate_discard)]
-    Expr(Expr),
+    Expr(Box<Expr>),
     VariableInit(VariableInit),
     #[dispatch(translate_handler)]
     VariableInitDestruct(VariableInitDestruct),
     VariableSet(VariableSet),
     VariableSetDestruct(VariableSetDestruct),
     IfCondition(IfCondition),
-    IfChain(IfChain),
+    IfChain(Box<IfChain>),
     ShorthandAdd(ShorthandAdd),
     ShorthandSub(ShorthandSub),
     ShorthandMul(ShorthandMul),
     ShorthandDiv(ShorthandDiv),
     ShorthandModulo(ShorthandModulo),
     InfiniteLoop(InfiniteLoop),
-    IterLoop(IterLoop),
-    WhileLoop(WhileLoop),
+    IterLoop(Box<IterLoop>),
+    WhileLoop(Box<WhileLoop>),
     Break(Break),
     Continue(Continue),
-    FunctionDeclaration(FunctionDeclaration),
+    FunctionDeclaration(Box<FunctionDeclaration>),
     #[dispatch(translate_handler)]
-    Return(Return),
-    Fail(Fail),
-    Import(Import),
-    Main(Main),
+    Return(Box<Return>),
+    Fail(Box<Fail>),
+    Import(Box<Import>),
+    Main(Box<Main>),
     Test(Test),
-    Cd(Cd),
+    Cd(Box<Cd>),
     Echo(Echo),
     Mv(Mv),
-    Touch(Touch),
-    Exit(Exit),
+    Touch(Box<Touch>),
+    Exit(Box<Exit>),
     Command(Command),
     CommandModifier(CommandModifier),
     Comment(Comment),
     CommentDoc(CommentDoc),
-    Sleep(Sleep),
+    Sleep(Box<Sleep>),
     Lock(Box<Lock>),
     Rm(Rm),
     Clear(Clear),
-    Await(Await),
+    Await(Box<Await>),
     Cp(Cp),
-    Disown(Disown),
+    Disown(Box<Disown>),
 }
 
 #[derive(Debug, Clone)]
 pub struct Statement {
     pub value: Option<StmtType>,
-    handler: Option<FailureHandler>,
+    handler: Option<Box<FailureHandler>>,
+    /// Compiler flags written before the statement. Boxed, because most statements have none
+    #[allow(clippy::box_collection)]
+    flags: Option<Box<HashSet<CCFlags>>>,
 }
 
 impl Statement {
+    /// Parses the compiler flags that may precede the value
+    fn parse_flags(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        let start_token = meta.get_current_token();
+        let mut flags = HashSet::new();
+        while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
+            flags.insert(get_ccflag_by_name(&flag[2..flag.len() - 1]));
+        }
+        if flags.is_empty() {
+            return Ok(());
+        }
+        match meta.get_current_token().as_ref().map(|tok| tok.word.as_str()) {
+            None | Some("}") => return error!(meta, start_token, "Compiler flags must be followed by a statement"),
+            // A comment is a statement too, and would take the flags of the one below it
+            Some(word) if word.starts_with("//") => return error!(meta, start_token, "Compiler flags must be placed below the comments of a statement"),
+            _ => {}
+        }
+        self.flags = Some(Box::new(flags));
+        Ok(())
+    }
+
+    /// Runs the callback with the flags of this statement added to the ones that are already set
+    fn with_flags(
+        &mut self,
+        meta: &mut ParserMetadata,
+        mut callback: impl FnMut(&mut Self, &mut ParserMetadata) -> SyntaxResult,
+    ) -> SyntaxResult {
+        let Some(flags) = &self.flags else {
+            return callback(self, meta);
+        };
+        let flags = meta.context.cc_flags.union(flags).copied().collect();
+        meta.with_context_fn(Context::set_cc_flags, flags, |meta| callback(self, meta))
+    }
+
     /// Parses the handler block that may follow the value
     fn parse_handler(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         let tok = meta.get_current_token();
@@ -100,7 +139,7 @@ impl Statement {
         }
         let mut handler = FailureHandler::new();
         syntax(meta, &mut handler)?;
-        self.handler = Some(handler);
+        self.handler = Some(Box::new(handler));
         Ok(())
     }
 
@@ -116,12 +155,15 @@ impl SyntaxModule<ParserMetadata> for Statement {
     syntax_name!("Statement");
 
     fn new() -> Self {
-        Statement { value: None, handler: None }
+        Statement { value: None, handler: None, flags: None }
     }
 
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        self.parse_value(meta)?;
-        self.parse_handler(meta)
+        self.parse_flags(meta)?;
+        self.with_flags(meta, |this, meta| {
+            this.parse_value(meta)?;
+            this.parse_handler(meta)
+        })
     }
 }
 
@@ -195,11 +237,13 @@ impl Statement {
 
 impl TypeCheckModule for Statement {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        self.value.as_mut().unwrap().typecheck(meta)?;
-        if let Some(handler) = &mut self.handler {
-            handler.typecheck(meta)?;
-        }
-        Ok(())
+        self.with_flags(meta, |this, meta| {
+            this.value.as_mut().unwrap().typecheck(meta)?;
+            if let Some(handler) = &mut this.handler {
+                handler.typecheck(meta)?;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -250,7 +294,7 @@ impl Statement {
 
     fn active_handler(&self, value: &StmtType) -> Option<&FailureHandler> {
         self.handler
-            .as_ref()
+            .as_deref()
             .filter(|_| FailureHandler::stmt_can_fail(value) == Some(true))
     }
 
@@ -277,5 +321,25 @@ impl Statement {
 
     pub fn terminates_control_flow(&self) -> bool {
         !self.flow().contains(Flow::NEXT)
+    }
+}
+
+// Size bounds below are calibrated for 64-bit pointer/usize layouts.
+#[cfg(all(test, target_pointer_width = "64"))]
+mod tests {
+    use super::{Statement, StmtType};
+    use crate::modules::command::modifier::CommandModifier;
+    use crate::modules::expression::expr::{Expr, ExprType};
+    use crate::modules::function::core::signature::FunctionParam;
+    use std::mem::size_of;
+
+    #[test]
+    fn ast_struct_sizes_stay_bounded() {
+        assert!(size_of::<CommandModifier>() <= 32, "CommandModifier = {}", size_of::<CommandModifier>());
+        assert!(size_of::<FunctionParam>() <= 128, "FunctionParam = {}", size_of::<FunctionParam>());
+        assert!(size_of::<ExprType>() <= 80, "ExprType = {}", size_of::<ExprType>());
+        assert!(size_of::<Expr>() <= 192, "Expr = {}", size_of::<Expr>());
+        assert!(size_of::<StmtType>() <= 176, "StmtType = {}", size_of::<StmtType>());
+        assert!(size_of::<Statement>() <= 192, "Statement = {}", size_of::<Statement>());
     }
 }

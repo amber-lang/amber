@@ -1,0 +1,4 @@
+// Output
+// Expected ',' or '}' after import
+
+import { math_abs math_floor } from "std/math"

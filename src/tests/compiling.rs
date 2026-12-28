@@ -404,6 +404,13 @@ main {
 }
 
 #[test]
+fn test_translate_clear() {
+    // The output depends on the terminal, so the script is not executed
+    let code = translate_amber_code("clear()").expect("Couldn't translate Amber code");
+    assert_eq!(code.trim(), "clear");
+}
+
+#[test]
 fn test_find_shell() {
     let bash_cmd = AmberCompiler::find_shell(None);
     assert!(
@@ -812,4 +819,24 @@ fn recursive_refs_reuse_the_variant_with_matching_constness() {
         assert!(body.contains(&format!("swap__0_v{callee} ")), "{output}");
     }
     assert_eq!(output.matches("() {").count(), 2);
+}
+
+#[test]
+fn test_translate_silent_lines_loop() {
+    let code = r#"
+main {
+    silent {
+        for line in lines("data.txt")? {
+            echo(line)
+        }
+    }
+}
+"#;
+    let result = translate_compiler_output_with_target(code, Some(ShellType::BashModern))
+        .expect("Couldn't translate Amber code");
+
+    assert!(
+        result.contains(r#"cat "data.txt" 2>/dev/null >"#),
+        "Redirect should be separated from the file path"
+    );
 }

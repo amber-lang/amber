@@ -1,0 +1,8 @@
+// Output
+// Expected value of type 'Text' but got 'Int'
+
+main {
+    for line in lines(1)? {
+        echo(line)
+    }
+}

@@ -3,8 +3,14 @@ import * from "std/text"
 // Output
 // bba 
 // aaa
+// &&&42
+// \\42
+// -=-=42
 
 main {
     echo(lpad("a", "b", 3))
     echo(lpad("aaa", "b", 3))
+    echo(lpad("42", "&", 5))
+    echo(lpad("42", "\\", 4))
+    echo(lpad("42", "-=", 4))
 }

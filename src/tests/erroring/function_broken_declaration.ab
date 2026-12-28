@@ -1,0 +1,6 @@
+// Output
+// Failed to parse function declaration 'hello'
+
+fun hello( {
+    echo("Hello")
+}
