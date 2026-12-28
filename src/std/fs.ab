@@ -30,7 +30,9 @@ pub fun file_exists(path: Text): Bool {
 ///
 /// ### Usage
 /// ```ab
-/// let content = file_read("data.txt")
+/// main {
+///     const content = file_read("data.txt")?
+/// }
 /// ```
 pub fun file_read(path: Text): Text? {
     return $ < "{path}" $?
@@ -41,7 +43,9 @@ pub fun file_read(path: Text): Text? {
 ///
 /// ### Usage
 /// ```ab
-/// file_write("output.txt", "Hello, World!")
+/// main {
+///     file_write("output.txt", "Hello, World!")?
+/// }
 /// ```
 pub fun file_write(path: Text, content: Text): Text? {
     $ printf '%s\n' "{content}" > "{path}" $?
@@ -54,7 +58,9 @@ pub fun file_write(path: Text, content: Text): Text? {
 ///
 /// ### Usage
 /// ```ab
-/// file_append("log.txt", "New log entry")
+/// main {
+///     file_append("log.txt", "New log entry")?
+/// }
 /// ```
 pub fun file_append(path: Text, content: Text): Text? {
     $ printf '%s\n' "{content}" >> "{path}" $?
@@ -67,7 +73,9 @@ pub fun file_append(path: Text, content: Text): Text? {
 ///
 /// ### Usage
 /// ```ab
-/// symlink_create("/usr/bin/python3", "/usr/local/bin/python")
+/// main {
+///     symlink_create("/usr/bin/python3", "/usr/local/bin/python")?
+/// }
 /// ```
 pub fun symlink_create(origin: Text, destination: Text): Null? {
     if file_exists(origin) {
@@ -83,7 +91,9 @@ pub fun symlink_create(origin: Text, destination: Text): Null? {
 ///
 /// ### Usage
 /// ```ab
-/// dir_create("/tmp/my/nested/directory")
+/// main {
+///     dir_create("/tmp/my/nested/directory")?
+/// }
 /// ```
 pub fun dir_create(path: Text): Null? {
     if not dir_exists(path) {
@@ -100,6 +110,7 @@ fun is_mac_os_mktemp(): Bool {
     return false
 }
 
+let temp_dirs_subshell = ""
 let temp_dirs_delete = [Text]
 let temp_dirs_force_delete = [Text]
 
@@ -109,17 +120,56 @@ fun temp_dirs_cleanup(): Null {
     for dir in temp_dirs_force_delete {
         trust $ rm -rf "{dir}" $
     }
+    // Keep locks through recursive deletion, then allow rmdir on a directory
+    // whose only remaining entry was a lock owned by this shell.
+    trust $ if [ "\$\{__amber_lock_scope:-}" = "{temp_dirs_subshell}" ]; then __amber_cleanup_locks; fi $
     for dir in temp_dirs_delete {
         trust $ rmdir "{dir}" $
     }
 }
 
+// ksh runs EXIT in the caller's scope on function return. Emit the next
+// trap until the level repeats, which means the shell itself is exiting.
+fun temp_dirs_on_exit(previous: Text): Null {
+    const level = ""
+    trust $ {nameof(level)}=\$((.sh.level)) $
+    if level == previous {
+        temp_dirs_cleanup()
+    } else {
+        echo("trap \"$({nameof(temp_dirs_on_exit)} {level})\" EXIT")
+    }
+}
+
+fun temp_dirs_cleanup_handler(): Text {
+    const subshell = ""
+    if {
+        shellname() == "ksh": trust $ {nameof(subshell)}=\$((.sh.subshell)) $
+        shellname() == "zsh": trust $ {nameof(subshell)}=\$ZSH_SUBSHELL $
+        else: trust $ {nameof(subshell)}=\$BASH_SUBSHELL $
+    }
+    // Discard the parent's registrations when entering a subshell.
+    if subshell != temp_dirs_subshell {
+        temp_dirs_delete = []
+        temp_dirs_force_delete = []
+        temp_dirs_subshell = subshell
+    }
+    if shellname() == "ksh" {
+        return "trap \"$({nameof(temp_dirs_on_exit)} 0)\" EXIT"
+    }
+    return nameof(temp_dirs_cleanup)
+}
+
 /// Create a temporary directory and return the path.
+/// Auto deletion runs on shell exit and cannot run after SIGKILL.
+/// Keep shared lock files outside force-deleted directories, since recursive
+/// deletion removes every entry, including files created by another process.
 /// Please note this does not respect _CS_DARWIN_USER_TEMP_DIR environment variable.
 ///
 /// ### Usage
 /// ```ab
-/// let temp = temp_dir_create("myapp.XXXXXX", true, false)
+/// main {
+///     const temp = temp_dir_create("myapp.XXXXXX", true, false)?
+/// }
 /// ```
 pub fun temp_dir_create(
     template: Text = "tmp.XXXXXXXXXX",
@@ -143,13 +193,16 @@ pub fun temp_dir_create(
         echo("Failed to make a temporary directory")
         fail(1)
     }
-    if auto_delete and shellname() != "ksh"  {
+    if auto_delete {
+        const handler = temp_dirs_cleanup_handler()
         if force_delete {
             temp_dirs_force_delete += [filename]
         } else {
             temp_dirs_delete += [filename]
         }
-        $ trap '{nameof(temp_dirs_cleanup)}' EXIT $ failed {
+        // A later lock in the same shell reinstalls this handler at script scope.
+        trust $ __amber_cleanup_dirs() \{ {nameof(temp_dirs_cleanup)}; } $
+        $ trap "{handler}" EXIT && __amber_temp_scope="{temp_dirs_subshell}" $ failed {
             echo("Setting auto deletion fails. You must delete temporary dir {filename}.")
         }
     }
@@ -162,7 +215,9 @@ pub fun temp_dir_create(
 ///
 /// ### Usage
 /// ```ab
-/// file_chmod("script.sh", "755")
+/// main {
+///     file_chmod("script.sh", "755")?
+/// }
 /// ```
 pub fun file_chmod(path: Text, mode: Text): Null? {
     if file_exists(path) {
@@ -180,7 +235,9 @@ pub fun file_chmod(path: Text, mode: Text): Null? {
 ///
 /// ### Usage
 /// ```ab
-/// file_chown("/var/www/html", "www-data")
+/// main {
+///     file_chown("/var/www/html", "www-data")?
+/// }
 /// ```
 pub fun file_chown(path: Text, user: Text): Null? {
     if file_exists(path) or dir_exists(path) {
@@ -230,7 +287,9 @@ pub fun file_glob(path: Text): [Text] {
 ///
 /// ### Usage
 /// ```ab
-/// file_extract("archive.tar.gz", "/tmp/extracted")
+/// main {
+///     file_extract("archive.tar.gz", "/tmp/extracted")?
+/// }
 /// ```
 pub fun file_extract(path: Text, target: Text): Null? {
     if file_exists(path) {
@@ -263,8 +322,10 @@ pub fun file_extract(path: Text, target: Text): Null? {
 /// Note: Not all supported methods support multiple files/directories
 /// ### Usage
 /// ```ab
-/// file_compress(["main.ab", "src"], "amber.tar.gz")?
-/// file_compress(["amber"], "amber.gz")?
+/// main {
+///     file_compress(["main.ab", "src"], "amber.tar.gz")?
+///     file_compress(["amber"], "amber.gz")?
+/// }
 /// ```
 pub fun file_compress(files: [Text], target: Text): Null? {
     // Reject paths starting with '-' to prevent option injection

@@ -8,7 +8,9 @@ import * from "std/text"
 ///
 /// ### Usage
 /// ```ab
-/// file_download("https://example.com/file.zip", "/tmp/file.zip")
+/// main {
+///     file_download("https://example.com/file.zip", "/tmp/file.zip")?
+/// }
 /// ```
 pub fun file_download(url: Text, path: Text): Null? {
     if {
@@ -16,10 +18,12 @@ pub fun file_download(url: Text, path: Text): Null? {
             silent trust $ curl -L -o "{path}" "{url}" $
         }
         is_command("wget") {
-            silent trust $ wget "{url}" -P "{path}" $
+            silent trust $ wget -O "{path}" "{url}" $
         }
         is_command("aria2c") {
-            silent trust $ aria2c "{url}" -d "{path}" $
+            // A path ending in `/` names a folder, and splitting it below would turn it into a file
+            if ends_with(path, "/"): fail 1
+            silent trust $ aria2c --allow-overwrite=true -d "\$(dirname -- "{path}")" -o "\$(basename -- "{path}")" "{url}" $
         }
         else {
             fail 1

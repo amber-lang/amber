@@ -2,15 +2,30 @@ import { temp_dir_create, dir_exists } from "std/fs"
 import { split_lines } from "std/text"
 
 fun make_dirs(): Null {
-    echo(trust temp_dir_create("amber-auto-delete-XXXX", true, true))
-    echo(trust temp_dir_create("amber-auto-delete-XXXX", true))
-    echo(trust temp_dir_create("amber-auto-delete-XXXX", true, true))
+    const first = trust temp_dir_create("amber-auto-delete-XXXX", true, true)
+    const second = trust temp_dir_create("amber-auto-delete-XXXX", true)
+    const third = trust temp_dir_create("amber-auto-delete-XXXX", true, true)
+    for dir in [first, second, third] {
+        if not dir_exists(dir): echo("Removed too early: {dir}")
+        echo(dir)
+    }
+}
+
+fun make_parent_dir(): Text {
+    if shellname() == "ksh" {
+        return trust temp_dir_create("amber-parent-XXXX", true, true)
+    }
+    return ""
 }
 
 main {
+    const parent_dir = make_parent_dir()
     // Create the directories in a subshell: its EXIT trap has already run
     // by the time the outer script checks whether they still exist.
     const created = split_lines(trust $ : && ( {nameof(make_dirs)} ) $)
+    if parent_dir != "" and not dir_exists(parent_dir) {
+        echo("Subshell removed the parent directory")
+    }
     let leftover = 0
     for dir in created {
         if dir_exists(dir) {
