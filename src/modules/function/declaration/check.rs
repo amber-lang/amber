@@ -5,7 +5,7 @@ use crate::modules::handle_symbol_scope_declaration;
 use crate::modules::typecheck::TypeCheckModule;
 use crate::modules::types::Typed;
 use crate::modules::variable::handle_identifier_name;
-use crate::utils::context::Context;
+use crate::utils::context::FunctionEnv;
 use crate::utils::ParserMetadata;
 use heraclitus_compiler::prelude::*;
 use std::collections::HashSet;
@@ -109,20 +109,13 @@ pub fn register_function(
     meta: &mut ParserMetadata,
     tok: &Option<Token>,
     fun: FunctionSignature,
-    ctx: Context,
+    env: FunctionEnv,
     block: Block,
 ) -> Result<(), Failure> {
     let name = fun.name.declared.clone();
     handle_identifier_name(meta, &name, tok)?;
-    // Either all arguments are generic or typed
-    if fun.has_mixed_typing() {
-        return error!(meta, tok.clone() => {
-            message: format!("Function '{}' has a mix of generic and typed arguments", name),
-            comment: "Please decide whether to use generics or types for all arguments"
-        });
-    }
     // Try to add the function to the memory
-    if meta.declare_function(fun, ctx, block) {
+    if meta.declare_function(fun, env, block) {
         Ok(())
     } else {
         // If the function already exists, show an error
