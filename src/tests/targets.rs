@@ -22,7 +22,7 @@ fn find_installed_shell(target: ShellType) -> Option<Command> {
 fn test_scripts_on_target(target: ShellType) {
     let prefixes = [
         "array_",
-        "builtin_ls",
+        "ls",
         "function_ref_",
         "lines_",
         "nameof_",
