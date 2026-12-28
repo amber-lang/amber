@@ -1,0 +1,19 @@
+---
+source: src/tests/optimizing.rs
+expression: output
+---
+# append(suffix: Text)
+append__0_v0() {
+    local suffix_2="${1}"
+    local value_3="a"
+    : "${value_3}"
+    value_3+="${suffix_2}"
+}
+
+append__0_v0 "b"
+result_6="live"
+printf '%s\n' "${result_6}"
+a_8=42
+echo "${a_8}"
+c_10="live"
+printf '%s\n' "${c_10}"
