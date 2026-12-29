@@ -464,14 +464,20 @@ impl AmberCompiler {
                 .parent()
                 .expect("Parent dir must exist in docs generation")
                 .to_owned(),
-            None => std::env::current_dir().expect("Couldn't get the current directory"),
+            None => std::env::current_dir()
+                .and_then(fs::canonicalize)
+                .expect("Couldn't get the current directory"),
         };
         let ast_forest = self.get_sorted_ast_forest(block, &meta);
+        // The script from the standard input must not replace the documentation of an imported `stdin.ab`
+        let stdin_path = base_dir.join("stdin.ab");
+        let is_imported = |(path, _): &(SourcePath, Block)| matches!(path, SourcePath::File { canonical, .. } if *canonical == stdin_path);
+        let stdin_path = if ast_forest.iter().any(is_imported) { base_dir.join("stdin_script.ab") } else { stdin_path.clone() };
         let mut paths = vec![];
         for (path, block) in ast_forest {
             let dep_path = match path {
                 SourcePath::File { canonical, .. } => canonical,
-                SourcePath::Stdin => base_dir.join("stdin.ab"),
+                SourcePath::Stdin => stdin_path.clone(),
                 SourcePath::StdLib(_) => continue,
             };
             if !dep_path.starts_with(&base_dir) {
