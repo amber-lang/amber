@@ -1,0 +1,10 @@
+// Output
+// Multiple unnamed tests are not allowed in the same file
+
+test {
+    echo(1)
+}
+
+test {
+    echo(2)
+}

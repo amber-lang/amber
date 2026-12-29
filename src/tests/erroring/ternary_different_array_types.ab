@@ -1,0 +1,4 @@
+// Output
+// Ternary operation can only evaluate to value of one type.
+
+const items = len([1]) > 1 then [1] else ["a"]

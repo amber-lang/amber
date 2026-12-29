@@ -1,0 +1,4 @@
+// Output
+// Unclosed string literal
+
+let a = "text

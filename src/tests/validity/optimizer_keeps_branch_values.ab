@@ -1,0 +1,94 @@
+// Output
+// if else: dev-host
+// if chain: dev-host
+// separate ifs: dev-host
+// nested ifs: dev-host
+// function: dev-host
+// failed block: dev-host
+// array: 2
+
+fun pick(is_dev: Bool): Text {
+    const dev = "dev-host"
+    const prod = "prod-host"
+    let host = ""
+    if is_dev {
+        host = dev
+    } else {
+        host = prod
+    }
+    return host
+}
+
+fun is_dev(mode: Text): Bool {
+    return mode == "dev"
+}
+
+main {
+    const mode = trust $ echo "dev" $
+
+    const dev_1 = "dev-host"
+    const prod_1 = "prod-host"
+    let host_1 = ""
+    if is_dev(mode) {
+        host_1 = dev_1
+    } else {
+        host_1 = prod_1
+    }
+    echo("if else: {host_1}")
+
+    const dev_2 = "dev-host"
+    const prod_2 = "prod-host"
+    const other_2 = "other-host"
+    let host_2 = ""
+    if {
+        mode == "dev": host_2 = dev_2
+        mode == "prod": host_2 = prod_2
+        else: host_2 = other_2
+    }
+    echo("if chain: {host_2}")
+
+    const dev_3 = "dev-host"
+    let host_3 = ""
+    if mode == "dev" {
+        host_3 = dev_3
+    }
+    if mode == "prod" {
+        host_3 = "prod-host"
+    }
+    echo("separate ifs: {host_3}")
+
+    const dev_4 = "dev-host"
+    let host_4 = ""
+    if mode != "prod" {
+        if mode == "dev" {
+            host_4 = dev_4
+        } else {
+            host_4 = "test-host"
+        }
+    } else {
+        host_4 = "prod-host"
+    }
+    echo("nested ifs: {host_4}")
+
+    echo("function: {pick(true)}")
+
+    const dev_5 = "dev-host"
+    let host_5 = ""
+    $ false $ failed {
+        host_5 = dev_5
+    }
+    $ true $ failed {
+        host_5 = "prod-host"
+    }
+    echo("failed block: {host_5}")
+
+    const dev_6 = ["a", "b"]
+    const prod_6 = ["c"]
+    let hosts_6 = [""]
+    if mode == "dev" {
+        hosts_6 = dev_6
+    } else {
+        hosts_6 = prod_6
+    }
+    echo("array: {len(hosts_6)}")
+}
