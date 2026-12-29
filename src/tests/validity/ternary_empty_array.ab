@@ -1,0 +1,18 @@
+// Output
+// 0
+// x
+// y
+// 0
+
+fun first(empty: Bool): [Text] {
+    return empty then [] else ["x"]
+}
+
+fun second(empty: Bool): [Text] {
+    return empty then ["y"] else []
+}
+
+echo(len(first(true)))
+echo(first(false))
+echo(second(true))
+echo(len(second(false)))

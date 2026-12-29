@@ -1,0 +1,8 @@
+// Output
+// 1
+
+import { split } from "std/text"
+
+const parts = split("a\tb", "	")
+
+echo(parts[1] == "b")

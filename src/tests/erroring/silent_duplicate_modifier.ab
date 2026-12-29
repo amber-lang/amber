@@ -1,0 +1,4 @@
+// Output
+// You already declared `silent` modifier before
+
+silent silent trust $ true $

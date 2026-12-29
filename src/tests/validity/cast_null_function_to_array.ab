@@ -1,0 +1,10 @@
+// Output
+// 0
+
+fun nothing(): Null {}
+
+#[allow_absurd_cast]
+main {
+    const items = nothing() as [Int]
+    echo(len(items))
+}

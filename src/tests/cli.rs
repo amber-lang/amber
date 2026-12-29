@@ -439,6 +439,149 @@ fn test_cli_target_invalid_value() {
 }
 
 #[test]
+fn test_cli_unreadable_script() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    std::fs::write(&file, [0xff, 0xfe]).expect("Failed to write the script");
+    for command in ["run", "build", "check", "docs", "test"] {
+        Command::new(amber_bin())
+            .arg(command)
+            .arg(&file)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("stream did not contain valid UTF-8"));
+    }
+}
+
+#[test]
+fn test_cli_missing_script() {
+    for command in ["run", "docs", "test"] {
+        Command::new(amber_bin())
+            .args([command, "missing_script.ab"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("No such file or directory"));
+    }
+}
+
+#[test]
+fn test_cli_build_into_missing_directory() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    Command::new(amber_bin())
+        .args(["build", "-"])
+        .arg(dir.path().join("missing/script.sh"))
+        .write_stdin("echo(1)")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("No such file or directory"));
+}
+
+#[test]
+fn test_cli_docs_of_invalid_script() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    std::fs::write(&file, "let let = 1").expect("Failed to write the script");
+    Command::new(amber_bin())
+        .arg("docs")
+        .arg(&file)
+        .arg("-")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Identifier 'let' is a reserved keyword"));
+}
+
+/// Creates a directory with an executable that replaces a program
+#[cfg(unix)]
+fn fake_program(name: &str, script: &str) -> TempDir {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let path = dir.path().join(name);
+    std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("Failed to write the program");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("Failed to make the program executable");
+    dir
+}
+
+#[cfg(unix)]
+fn path_with(dir: &TempDir) -> String {
+    format!("{}:{}", dir.path().display(), std::env::var("PATH").unwrap_or_default())
+}
+
+#[cfg(unix)]
+#[test]
+fn test_cli_failed_postprocessor() {
+    let program = fake_program("bshchk", "cat > /dev/null\necho 'broken program' >&2\nexit 1");
+    Command::new(amber_bin())
+        .env("PATH", path_with(&program))
+        .args(["build", "src/tests/validity/hello_world.ab", "-"])
+        .assert()
+        .failure()
+        .stderr(
+            predicate::str::contains("Postprocessor 'bshchk' failed")
+                .and(predicate::str::contains("broken program")),
+        );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_cli_docker_strategy() {
+    let program = fake_program("docker", "printf '%s ' \"$1\" \"$2\" \"$3\" \"$4\" \"$5\"");
+    // `docker exec` gets `-i` once, so scripts can read the input
+    for args in ["exec box bash", "exec -i box bash"] {
+        Command::new(amber_bin())
+            .env("PATH", path_with(&program))
+            .env("AMBER_TEST_STRATEGY", "docker")
+            .env("AMBER_TEST_ARGS", args)
+            .args(["eval", "echo(1)"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("exec -i box bash -c"));
+    }
+}
+
+#[test]
+fn test_cli_no_shell_in_path() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("tests.ab");
+    std::fs::write(&file, "test \"first\" {\n    echo(1)\n}\n").expect("Failed to write the tests");
+    let amber = || {
+        let mut command = Command::new(amber_bin());
+        command.env_remove("AMBER_TEST_STRATEGY").env_remove("AMBER_SHELL").env("PATH", dir.path());
+        command
+    };
+    amber()
+        .args(["eval", "echo(1)"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Failed to find shell"));
+    amber()
+        .arg("test")
+        .arg(&file)
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Failed to find shell command"));
+}
+
+#[test]
+fn test_cli_missing_shell() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("tests.ab");
+    std::fs::write(&file, "test \"first\" {\n    echo(1)\n}\n").expect("Failed to write the tests");
+    let amber = || {
+        let mut command = Command::new(amber_bin());
+        command.env_remove("AMBER_TEST_STRATEGY").env("AMBER_SHELL", "/missing/shell");
+        command
+    };
+    amber().args(["eval", "echo(1)"]).assert().failure().stderr(predicate::str::contains("NotFound"));
+    amber()
+        .arg("test")
+        .arg(&file)
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Error executing shell"));
+}
+
+#[test]
 fn test_cli_target_alias_bash_maps_to_bash_shebang() {
     let mut cmd = Command::new(amber_bin());
     cmd.args([
@@ -582,6 +725,38 @@ fn test_cli_build_invalid_input() {
 }
 
 #[test]
+fn test_cli_build_minified() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    std::fs::write(&file, "// A note\necho(1)\n").expect("Failed to write the script");
+    let build = |args: &[&str]| Command::new(amber_bin()).arg("build").args(args).arg(&file).arg("-").assert().success();
+    build(&[]).stdout(predicate::str::contains("# A note"));
+    build(&["--minify"]).stdout(predicate::str::contains("# A note").not());
+}
+
+#[test]
+fn test_cli_build_stdin_not_text() {
+    Command::new(amber_bin())
+        .args(["build", "-", "-"])
+        .write_stdin(vec![0xff])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("valid UTF-8"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn test_cli_import_from_home_folder_with_unsupported_name() {
+    use std::os::unix::ffi::OsStrExt;
+    Command::new(amber_bin())
+        .env("HOME", std::ffi::OsStr::from_bytes(b"/tmp/\xff"))
+        .args(["eval", "import * from \"~/script.ab\""])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Path is not valid UTF-8"));
+}
+
+#[test]
 fn test_cli_build_stdin() {
     let amber_code = r#"
         main {
@@ -599,6 +774,165 @@ fn test_cli_build_stdin() {
 }
 
 #[test]
+fn test_cli_check() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    // The code is only checked, not executed
+    std::fs::write(&file, "echo(\"Hello\")\n").expect("Failed to write the script");
+    Command::new(amber_bin()).arg("check").arg(&file).assert().success().stdout("");
+
+    std::fs::write(&file, "echo(missing)\n").expect("Failed to write the script");
+    Command::new(amber_bin())
+        .arg("check")
+        .arg(&file)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Variable 'missing' does not exist"));
+}
+
+#[test]
+fn test_cli_check_missing_file() {
+    Command::new(amber_bin())
+        .args(["check", "missing_script.ab"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("No such file or directory"));
+}
+
+#[test]
+fn test_cli_docs() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("library.ab");
+    std::fs::write(&file, "/// Says hello\npub fun hello(): Null {\n    echo(\"Hello\")\n}\n")
+        .expect("Failed to write the library");
+    Command::new(amber_bin())
+        .arg("docs")
+        .arg(&file)
+        .arg("-")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Says hello").and(predicate::str::contains("fun hello()")));
+}
+
+#[test]
+fn test_cli_docs_of_several_files() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let library = dir.path().join("library");
+    std::fs::create_dir(&library).expect("Failed to create a directory");
+    std::fs::write(dir.path().join("outside.ab"), "/// Out of the directory\npub fun outside(): Null {}\n")
+        .expect("Failed to write a script");
+    std::fs::write(library.join("other.ab"), "/// Next to the script\npub fun other(): Null {}\n")
+        .expect("Failed to write a script");
+    let main = library.join("main.ab");
+    std::fs::write(
+        &main,
+        "// A comment\nimport { math_abs } from \"std/math\"\nimport { outside } from \"../outside.ab\"\n\
+         import { other } from \"./other.ab\"\n/// The main function\npub fun start(): Null {}\n\
+         const a = 1\necho(a + 1)\nlen([a])\n",
+    )
+    .expect("Failed to write a script");
+
+    Command::new(amber_bin()).arg("docs").arg(&main).assert().success();
+    let docs = library.join("docs");
+    let text = std::fs::read_to_string(docs.join("main.md")).expect("Failed to read the docs");
+    assert!(text.contains("The main function"), "{text}");
+    let text = std::fs::read_to_string(docs.join("other.md")).expect("Failed to read the docs");
+    assert!(text.contains("Next to the script"), "{text}");
+    // Neither the standard library nor the files outside of the directory
+    let count = std::fs::read_dir(&docs).expect("Failed to list the docs").count();
+    assert_eq!(count, 2);
+
+    // A file is in the place of the output directory
+    Command::new(amber_bin())
+        .arg("docs")
+        .arg(&main)
+        .arg("other.ab")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Couldn't create directory"));
+}
+
+#[test]
+fn test_cli_completion() {
+    Command::new(amber_bin())
+        .arg("completion")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("complete -F _amber").and(predicate::str::contains("grammar-ebnf")));
+}
+
+#[test]
+fn test_cli_grammar_ebnf() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(dir.path())
+        .arg("grammar-ebnf")
+        .assert()
+        .success();
+    let grammar = std::fs::read_to_string(dir.path().join("grammar.ebnf"))
+        .expect("Failed to read the grammar");
+    assert_eq!(grammar, crate::utils::grammar_ebnf::generate_grammar_ebnf());
+}
+
+#[test]
+fn test_cli_test() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("tests.ab");
+    std::fs::write(&file, "test \"passes\" {\n    echo(\"Hello\")\n}\n").expect("Failed to write the tests");
+    let test = || {
+        let mut command = Command::new(amber_bin());
+        command.arg("test").arg(&file).assert()
+    };
+    test().success().stdout(predicate::str::contains("1 tests passed"));
+
+    std::fs::write(&file, "test \"fails\" {\n    fail 3\n}\n").expect("Failed to write the tests");
+    test().failure();
+}
+
+#[test]
+fn test_cli_test_of_invalid_files() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("tests.ab");
+    std::fs::write(&file, "test \"first\" {\n    missing()\n}\n").expect("Failed to write the tests");
+    Command::new(amber_bin())
+        .arg("test")
+        .arg(&file)
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Function 'missing' does not exist"));
+
+    std::fs::write(&file, b"\xff").expect("Failed to write the tests");
+    Command::new(amber_bin())
+        .arg("test")
+        .arg(dir.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Failed to read file"));
+}
+
+#[cfg(unix)]
+#[test]
+fn test_cli_test_directory_that_contains_itself() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("again")).expect("Failed to create a link");
+    Command::new(amber_bin())
+        .arg("test")
+        .arg(dir.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("File system loop found"));
+}
+
+#[test]
+fn test_cli_unknown_dashed_input() {
+    Command::new(amber_bin())
+        .args(["--", "-missing"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Unknown command or invalid option: -missing"));
+}
+
+#[test]
 fn test_cli_eval() {
     let mut cmd = Command::new(amber_bin());
     cmd.args([
@@ -608,6 +942,54 @@ fn test_cli_eval() {
     .assert()
     .success()
     .stdout(predicate::str::starts_with("Hello world"));
+}
+
+/// Builds a script with the environment variable and prints the result to the standard output
+fn build_with_env(name: &str, value: &str) -> assert_cmd::assert::Assert {
+    Command::new(amber_bin())
+        .env(name, value)
+        .args(["build", "-", "-"])
+        .write_stdin("const unused = 1\necho(\"Hello\")\n")
+        .assert()
+}
+
+#[test]
+fn test_cli_header_and_footer_variables() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("template.sh");
+    std::fs::write(&file, "# Made for {{ shell }}\n").expect("Failed to write the template");
+    let path = file.to_string_lossy();
+    build_with_env("AMBER_HEADER", &path).success().stdout(predicate::str::starts_with("# Made for "));
+    build_with_env("AMBER_FOOTER", &path).success().stdout(predicate::str::contains("# Made for "));
+}
+
+#[test]
+fn test_cli_missing_header_and_footer() {
+    for (name, kind) in [("AMBER_HEADER", "header"), ("AMBER_FOOTER", "footer")] {
+        build_with_env(name, "missing_template.sh")
+            .failure()
+            .stderr(predicate::str::contains(format!(
+                "Couldn't read the dynamic {kind} file from path 'missing_template.sh'"
+            )));
+    }
+}
+
+#[test]
+fn test_cli_no_optimize_variable() {
+    build_with_env("AMBER_NO_OPTIMIZE", "0").success().stdout(predicate::str::contains("unused").not());
+    build_with_env("AMBER_NO_OPTIMIZE", "1").success().stdout(predicate::str::contains("unused"));
+}
+
+#[test]
+fn test_cli_debug_time_variable() {
+    build_with_env("AMBER_DEBUG_TIME", "true")
+        .success()
+        .stdout(predicate::str::contains("Translate").and(predicate::str::contains("ms\t")));
+}
+
+#[test]
+fn test_cli_debug_parser_variable() {
+    build_with_env("AMBER_DEBUG_PARSER", "1").success().stdout(predicate::str::contains("Block"));
 }
 
 #[test]
@@ -749,4 +1131,42 @@ fn test_cli_import_from_home_folder() {
         .failure()
         .stderr(predicate::str::contains("Could not resolve path"))
         .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
+}
+
+#[test]
+fn test_cli_debug_prints_commands() {
+    let script = NamedTempFile::with_suffix(".ab").expect("Failed to create a script");
+    std::fs::write(script.path(), "main(args) {\n    echo(\"Hello {args[1]}\")\n}\n")
+        .expect("Failed to write the script");
+    let path = script.path().to_str().unwrap();
+
+    for args in [vec!["run", "--debug", path, "Ada"], vec!["--debug", "run", path, "Ada"], vec!["--debug", path, "Ada"]] {
+        Command::new(amber_bin())
+            .args(args)
+            .assert()
+            .success()
+            .stdout("Hello Ada\n")
+            .stderr(predicate::str::contains("'Hello Ada'"));
+    }
+    Command::new(amber_bin())
+        .args(["run", path, "Ada"])
+        .assert()
+        .success()
+        .stderr("");
+
+    let build = |debug: &[&str]| {
+        let output = Command::new(amber_bin())
+            .args(["build", path, "-"])
+            .args(debug)
+            .output()
+            .expect("Failed to build the script");
+        String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
+    };
+    assert!(build(&["--debug"]).contains("\nset -x\n"));
+    assert!(!build(&[]).contains("set -x"));
+    Command::new(amber_bin())
+        .args(["--debug", "build", path, "-"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\nset -x\n"));
 }

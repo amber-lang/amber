@@ -1,0 +1,16 @@
+// Output
+// int
+// other
+// other
+
+fun check(a: Int | Text, b: Int | Text) {
+    if a is Int and b is Text {
+        echo("int")
+    } else {
+        echo("other")
+    }
+}
+
+check(1, "a")
+check("a", "a")
+check(1, 1)
