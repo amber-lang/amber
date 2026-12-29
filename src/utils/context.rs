@@ -6,7 +6,7 @@ use crate::modules::SymbolName;
 use crate::utils::ParserMetadata;
 use amber_meta::ContextHelper;
 use heraclitus_compiler::prelude::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 // Rule set for variable warnings
 // Unused variable warning is enabled by default
@@ -248,7 +248,7 @@ pub struct FunctionEnv {
     /// Only global variables with `decl_order < var_watermark` are visible inside the body
     pub var_watermark: usize,
     /// Compiler flags attached to the function declaration (`#[...]`)
-    pub cc_flags: HashSet<CCFlags>,
+    pub cc_flags: CCFlags,
 }
 
 #[derive(Clone, Debug, ContextHelper)]
@@ -289,7 +289,7 @@ pub struct Context {
     pub fun_ret_type: Option<Type>,
     /// List of compiler flags
     #[context]
-    pub cc_flags: HashSet<CCFlags>,
+    pub cc_flags: CCFlags,
 }
 
 // FIXME: Move the scope related structures to the separate file
@@ -312,7 +312,7 @@ impl Context {
             pub_funs: BTreeMap::new(),
             pub_vars: BTreeMap::new(),
             fun_ret_type: None,
-            cc_flags: HashSet::new(),
+            cc_flags: CCFlags::empty(),
         }
     }
 
@@ -326,7 +326,7 @@ impl Context {
         path: SourcePath,
         trace: Vec<PositionInfo>,
         var_watermark: usize,
-        cc_flags: HashSet<CCFlags>,
+        cc_flags: CCFlags,
     ) -> Self {
         Self {
             index: 0,

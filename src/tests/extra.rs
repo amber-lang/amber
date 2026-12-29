@@ -76,6 +76,12 @@ fn download() {
         "aria2c [--allow-overwrite=true] [-d] [out] [-o] [file name.txt] [http://localhost/a.txt]",
         "aria2c [--allow-overwrite=true] [-d] [.] [-o] [-file.txt] [http://localhost/a.txt]",
         "aria2c refused out/",
+        "curl failed with 22",
+        "curl ok",
+        "wget failed with 22",
+        "wget ok",
+        "aria2c failed with 22",
+        "aria2c ok",
         "ok",
     ]
     .join("\n");

@@ -1,0 +1,6 @@
+// Output
+// 'Boolean' is not a valid data type. Did you mean 'Bool'?
+
+fun show(value: Boolean) {
+    echo(value)
+}

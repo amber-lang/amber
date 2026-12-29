@@ -1,3 +1,10 @@
+// Output
+// Succeeded
+// 2592000
+// 31536000
+// -2592000
+// -31536000
+
 import * from "std/date"
 
 main {
@@ -5,4 +12,10 @@ main {
     if date_add(date, 17, "days")? == date_from_posix("2009-02-24 09:46:40")? {
         echo("Succeeded")
     }
+
+    // A month has 30 days and a year has 365 days
+    echo(date_add(date, 1, "months")? - date)
+    echo(date_add(date, 1, "years")? - date)
+    echo(date_sub(date, 1, "months")? - date)
+    echo(date_sub(date, 1, "years")? - date)
 }

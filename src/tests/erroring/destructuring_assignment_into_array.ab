@@ -1,0 +1,7 @@
+// Output
+// Cannot assign value of type 'Int' to a variable of type '[Int]'
+
+let a = [1, 2]
+let b = 3
+
+[a, b] = [5, 6]

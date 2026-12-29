@@ -1,0 +1,7 @@
+main {
+    silent $$?
+    suppress $$?
+    silent $   $?
+    suppress $   $?
+    echo("Succeeded")
+}

@@ -2,8 +2,20 @@ import * from "std/text"
 
 // Output
 // banana
+// 3: a|b|
+// 3: a||b
+// 2: |
+
+fun show(parts: [Text]) {
+    echo("{len(parts)}: {join(parts, "|")}")
+}
 
 main {
     const array = split("apple,banana,cherry", ",")
     echo(array[1])
+
+    // Empty fields are kept, also at the end
+    show(split("a,b,", ","))
+    show(split("a,,b", ","))
+    show(split(",", ","))
 }
