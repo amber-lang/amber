@@ -1,0 +1,6 @@
+// Output
+// 'String' is not a valid data type. Did you mean 'Text'?
+
+fun show(value: [String]) {
+    echo(value)
+}

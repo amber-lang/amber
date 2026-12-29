@@ -1,0 +1,6 @@
+// Output
+// Unknown compiler flag '#[bad_flag]'
+
+/// Example
+#[bad_flag]
+fun example() {}

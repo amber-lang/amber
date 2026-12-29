@@ -252,16 +252,13 @@ impl AmberCompiler {
                 }
                 Ok(tokens)
             }
-            Err((err_type, pos)) => {
-                let error_message = match err_type {
-                    LexerErrorType::Singleline => {
-                        format!("Singleline {} not closed", pos.data.as_ref().unwrap())
-                    }
-                    LexerErrorType::Unclosed => {
-                        format!("Unclosed {}", pos.data.as_ref().unwrap())
-                    }
-                };
+            Err((err_type, mut pos)) => {
+                // None of the syntax rules is limited to a single line
+                let (LexerErrorType::Singleline | LexerErrorType::Unclosed) = err_type;
+                let error_message = format!("Unclosed {}", pos.data.as_ref().unwrap());
                 let meta = ParserMetadata::new(vec![], self.path.clone(), &self.cc.code);
+                // The lexer does not know which file it reads
+                pos.path = meta.get_path().map(String::from);
                 Err(Message::new_err_at_position(&meta, pos).message(error_message))
             }
         }
@@ -603,11 +600,11 @@ impl AmberCompiler {
         self.options.no_proc = vec!["*".into()];
         self.compile().map_or_else(Err, |(warnings, code)| {
             if let Some(mut command) = Self::find_shell(self.options.target) {
-                let child = command
-                    .arg("-c")
-                    .arg::<&str>(code.as_ref())
-                    .output()
-                    .unwrap();
+                let child = crate::tests::output_with_timeout(
+                    command.arg("-c").arg::<&str>(code.as_ref()),
+                    crate::tests::SCRIPT_TIMEOUT,
+                )
+                .ok_or_else(|| Message::new_err_msg("The script runs for too long"))?;
                 let output = String::from_utf8_lossy(&child.stdout).to_string();
                 let err_output = String::from_utf8_lossy(&child.stderr).to_string();
                 let warning_log = {
@@ -644,4 +641,51 @@ fn take_sorted_messages(meta: &mut ParserMetadata) -> Vec<Message> {
         }
     });
     messages.into_iter().map(|(_, message)| message).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stdlib_module_name_of_every_kind_of_source() {
+        assert_eq!(SourcePath::StdLib("std/math".to_string()).stdlib_module_name(), Some("math"));
+        assert_eq!(SourcePath::Stdin.stdlib_module_name(), None);
+        let script = SourcePath::file("src/tests/validity/hello_world.ab").expect("Failed to find the script");
+        assert_eq!(script.stdlib_module_name(), None);
+    }
+
+    #[test]
+    fn shebang_is_a_comment() {
+        let compiler = AmberCompiler::new(
+            "#!/usr/bin/env amber\necho(1)".to_string(),
+            SourcePath::Stdin,
+            CompilerOptions::default(),
+        );
+        let (messages, _) = compiler.compile().expect("Failed to compile");
+        assert!(messages.is_empty());
+    }
+
+    #[test]
+    fn messages_are_sorted_by_position() {
+        let mut meta = ParserMetadata::new(vec![], SourcePath::Stdin, "a\nb");
+        let at = |position: Position| {
+            let mut info = PositionInfo::at_pos(None, (1, 1), 0, 1);
+            info.position = position;
+            vec![info]
+        };
+        let traces = [
+            ("no trace", vec![]),
+            ("end", at(Position::EOF)),
+            ("second row", at(Position::Pos(2, 1))),
+            ("first row", at(Position::Pos(1, 5))),
+        ];
+        for (text, trace) in traces {
+            let mut message = Message::new_warn_msg(text);
+            message.trace = trace;
+            meta.messages.push((0, message));
+        }
+        let texts = take_sorted_messages(&mut meta).into_iter().filter_map(|message| message.message);
+        assert_eq!(texts.collect::<Vec<_>>(), ["first row", "second row", "end", "no trace"]);
+    }
 }

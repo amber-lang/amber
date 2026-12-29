@@ -26,7 +26,6 @@ impl SyntaxModule<ParserMetadata> for CommentDoc {
                     let mut code_block_column_position: Option<usize> = None;
                     while let Some(token) = meta.get_current_token() {
                         let is_token_underneath = token.pos.0 == col + 1;
-                        let last_char = self.value.chars().last().unwrap_or('\n');
                         // If the token is a newline, we add a newline to the comment
                         if token.word.starts_with('\n') {
                             self.value.push('\n');
@@ -41,15 +40,7 @@ impl SyntaxModule<ParserMetadata> for CommentDoc {
                             let line = &token.word[3..];
                             let trimmed_line = &line.trim();
 
-                            if trimmed_line.is_empty() {
-                                // If the comment signifies a paragraph break, we add two newlines
-                                if last_char != '\n' {
-                                    self.value.push_str("\n\n");
-                                }
-                            } else {
-                                if last_char != '\n' {
-                                    self.value.push(' ');
-                                }
+                            if !trimmed_line.is_empty() {
                                 if trimmed_line.starts_with("```") {
                                     if code_block_column_position.is_some() {
                                         code_block_column_position = None;
