@@ -87,8 +87,8 @@ pub fun date_now(): Int {
 /// - minutes
 /// - seconds
 ///
-/// Months and years have a fixed length, so the day of the month can change:
-/// one month after January 31st is March 2nd, or March 1st in a leap year.
+/// Months and years have a fixed length, so the day of the month can change.
+/// In UTC, one month after January 31st is March 2nd, or March 1st in a leap year.
 ///
 /// ### Usage
 /// ```ab
@@ -120,8 +120,8 @@ pub fun date_add(date: Int, amount: Int, unit: Text): Int? {
 /// - minutes
 /// - seconds
 ///
-/// Months and years have a fixed length, so the day of the month can change:
-/// one month before March 31st is March 1st.
+/// Months and years have a fixed length, so the day of the month can change.
+/// In UTC, one month before March 31st is March 1st.
 ///
 /// ### Usage
 /// ```ab
