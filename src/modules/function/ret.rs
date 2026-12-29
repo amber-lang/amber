@@ -3,7 +3,7 @@ use crate::modules::condition::failure_handler::FailureHandler;
 use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
-use crate::translate::fragments::return_variable_name;
+use crate::translate::symbol_mangler::SymbolMangler;
 use amber_meta::AutoKeyword;
 use heraclitus_compiler::prelude::*;
 
@@ -76,7 +76,7 @@ impl Return {
             .fun_frag_sig
             .as_ref()
             .expect("Function name and return type not set");
-        let fun_name = return_variable_name(&fun.name, fun.declaration_id, fun.variant_id);
+        let fun_name = SymbolMangler::return_name(&fun.name, fun.declaration_id, fun.variant_id);
         let mut result = self.expr.translate(meta);
         if let Some(handler) = handler {
             // The handler may call this function and overwrite the return

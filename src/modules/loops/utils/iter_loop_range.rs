@@ -2,7 +2,7 @@ use crate::modules::expression::binop::range::Range;
 use crate::modules::loops::iter_loop::IterLoop;
 use crate::modules::prelude::*;
 use crate::modules::types::Type;
-use crate::translate::fragments::get_variable_name;
+use crate::translate::symbol_mangler::SymbolMangler;
 use crate::{fragments, raw_fragment};
 
 /// Trait to handle range loop translations.
@@ -71,7 +71,7 @@ impl IterLoopRange for IterLoop {
     fn translate_range_loop_index_fragments(&self) -> (FragmentKind, FragmentKind) {
         match (self.iter_index.as_ref(), self.iter_index_global_id) {
             (Some(index), Some(global_id)) => {
-                let idx_var = get_variable_name(index, Some(global_id));
+                let idx_var = SymbolMangler::variable_name(index, Some(global_id));
                 // extra spacing before comma prevents ksh from returning a error due to how it parses arithmetic
                 (
                     raw_fragment!(" , {idx_var}=0"),
@@ -92,7 +92,7 @@ impl IterLoopRange for IterLoop {
         let id = self.iter_global_id.unwrap();
         let iter_name = raw_fragment!(
             "{}",
-            get_variable_name(&self.iter_name, self.iter_global_id)
+            SymbolMangler::variable_name(&self.iter_name, self.iter_global_id)
         );
 
         // Calculate direction
@@ -159,7 +159,7 @@ impl IterLoopRange for IterLoop {
 
         let iter_name = raw_fragment!(
             "{}",
-            get_variable_name(&self.iter_name, self.iter_global_id)
+            SymbolMangler::variable_name(&self.iter_name, self.iter_global_id)
         );
         let (index_init, index_update) = self.translate_range_loop_index_fragments();
 

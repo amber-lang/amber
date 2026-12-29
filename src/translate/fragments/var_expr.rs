@@ -1,5 +1,5 @@
 use super::fragment::{FragmentKind, FragmentRenderable};
-use super::get_variable_name;
+use crate::translate::symbol_mangler::SymbolMangler;
 use super::var_stmt::VarStmtFragment;
 use crate::modules::expression::expr::{Expr, ExprType};
 use crate::modules::prelude::RawFragment;
@@ -194,7 +194,7 @@ impl VarExprFragment {
     }
 
     pub fn get_name(&self) -> String {
-        get_variable_name(&self.name, self.global_id)
+        SymbolMangler::variable_name(&self.name, self.global_id)
     }
 
     pub fn get_index_typename(&self) -> String {

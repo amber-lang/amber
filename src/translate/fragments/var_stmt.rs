@@ -3,7 +3,7 @@ use crate::modules::prelude::*;
 use crate::modules::types::Type;
 use crate::utils::ShellType;
 
-use super::get_variable_name;
+use crate::translate::symbol_mangler::SymbolMangler;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VarStmtFragment {
@@ -101,7 +101,7 @@ impl VarStmtFragment {
     }
 
     pub fn get_name(&self) -> String {
-        get_variable_name(&self.name, self.global_id)
+        SymbolMangler::variable_name(&self.name, self.global_id)
     }
 
     pub fn render_variable_name(&self, meta: &mut TranslateMetadata) -> String {

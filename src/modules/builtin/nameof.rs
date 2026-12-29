@@ -7,7 +7,7 @@ use crate::modules::{SymbolName, prelude::*};
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
 use crate::raw_fragment;
-use crate::translate::fragments::get_function_name;
+use crate::translate::symbol_mangler::SymbolMangler;
 use crate::translate::module::TranslateModule;
 use crate::utils::{ParserMetadata, TranslateMetadata};
 use heraclitus_compiler::prelude::*;
@@ -134,7 +134,7 @@ impl TypeCheckModule for Nameof {
 impl TranslateModule for Nameof {
     fn translate(&self, _meta: &mut TranslateMetadata) -> FragmentKind {
         if let Some((id, variant)) = self.function_variant {
-            let fun_name = get_function_name(&self.name.declared, id, variant);
+            let fun_name = SymbolMangler::function_name(&self.name.declared, id, variant);
             raw_fragment!("{fun_name}")
         } else {
             VarExprFragment::new(&self.name.declared, Type::Text)

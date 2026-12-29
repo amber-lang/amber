@@ -1,7 +1,7 @@
 use crate::modules::expression::literal::status::STATUS_VARIABLE;
 use crate::modules::prelude::*;
 use crate::modules::types::Type;
-use crate::translate::fragments::return_variable_name;
+use crate::translate::symbol_mangler::SymbolMangler;
 use crate::utils::metadata::ParserMetadata;
 use crate::{fragments, raw_fragment};
 use heraclitus_compiler::prelude::*;
@@ -95,7 +95,7 @@ impl FailurePropagation {
         // Set default return value if failure happened in a function
         let clear_return_var = if is_main { FragmentKind::Empty } else {
             let fun_meta = meta.fun_frag_sig.as_ref().expect("Function name and return type not set");
-            let var_name = return_variable_name(
+            let var_name = SymbolMangler::return_name(
                 &fun_meta.name,
                 fun_meta.declaration_id,
                 fun_meta.variant_id,

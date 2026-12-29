@@ -8,7 +8,7 @@ use crate::modules::prelude::*;
 use crate::modules::prelude::{FragmentKind, RawFragment};
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
-use crate::translate::fragments::get_variable_name;
+use crate::translate::symbol_mangler::SymbolMangler;
 use crate::translate::fragments::var_expr::VarIndexValue;
 use crate::translate::module::TranslateModule;
 use crate::utils::context::{Context, VariableDecl, VariableDeclWarn};
@@ -138,7 +138,7 @@ impl TranslateModule for IterLoop {
                 (Some(index), FragmentKind::VarExpr(array))
                     if matches!(self.iter_expr.value, Some(ExprType::VariableGet(_))) =>
                 {
-                    let index = get_variable_name(index, self.iter_index_global_id);
+                    let index = SymbolMangler::variable_name(index, self.iter_index_global_id);
                     return self.translate_indexed_array(meta, array, &index, &iter_name_str);
                 }
                 (_, values) => fragments!("for ", iter_name, " in ", values, "; do"),
@@ -162,7 +162,7 @@ impl TranslateModule for IterLoop {
         match (self.iter_index.as_ref(), self.iter_index_global_id) {
             (Some(index), global_id) => {
                 let indent = TranslateMetadata::single_indent();
-                let index = get_variable_name(index, global_id);
+                let index = SymbolMangler::variable_name(index, global_id);
                 // Start at -1 and advance before the body, so `continue` cannot skip it
                 BlockFragment::new(
                     vec![
