@@ -3,10 +3,15 @@
 // 1enil
 // [
 // a]
+// []
 
 import { reversed } from "std/text"
 
 main {
     echo(reversed("line1\nline2"))
     echo("[{reversed("a\n")}]")
+
+    // Nothing is left of the text if a tool fails
+    trust $ awk() \{ cat > /dev/null; return 1; } $
+    echo("[{reversed("abc")}]")
 }

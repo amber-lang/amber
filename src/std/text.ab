@@ -392,7 +392,7 @@ pub fun match_regex_any(text: Text, terms: [Text]): Bool {
 /// ```
 pub fun reversed(text: Text): Text {
     // The dot keeps newlines at the end, which a command would lose
-    const result = trust $ rev <<< "{text}" | awk '\{ lines[NR] = \$0 } END \{ for (i = NR; i > 0; i--) print lines[i] }'; printf . $
+    const result = trust $ rev <<< "{text}" | awk '\{ lines[NR] = \$0 } END \{ for (i = NR; i > 0; i--) print lines[i] }' && printf . $
     trust $ {nameof(result)}="\$\{{nameof(result)}%??}" $
     return result
 }
