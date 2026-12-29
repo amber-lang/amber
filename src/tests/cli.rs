@@ -599,6 +599,93 @@ fn test_cli_build_stdin() {
 }
 
 #[test]
+fn test_cli_check() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    // The code is only checked, not executed
+    std::fs::write(&file, "echo(\"Hello\")\n").expect("Failed to write the script");
+    Command::new(amber_bin()).arg("check").arg(&file).assert().success().stdout("");
+
+    std::fs::write(&file, "echo(missing)\n").expect("Failed to write the script");
+    Command::new(amber_bin())
+        .arg("check")
+        .arg(&file)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Variable 'missing' does not exist"));
+}
+
+#[test]
+fn test_cli_check_missing_file() {
+    Command::new(amber_bin())
+        .args(["check", "missing_script.ab"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("No such file or directory"));
+}
+
+#[test]
+fn test_cli_docs() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("library.ab");
+    std::fs::write(&file, "/// Says hello\npub fun hello(): Null {\n    echo(\"Hello\")\n}\n")
+        .expect("Failed to write the library");
+    Command::new(amber_bin())
+        .arg("docs")
+        .arg(&file)
+        .arg("-")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Says hello").and(predicate::str::contains("fun hello()")));
+}
+
+#[test]
+fn test_cli_completion() {
+    Command::new(amber_bin())
+        .arg("completion")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("complete -F _amber").and(predicate::str::contains("grammar-ebnf")));
+}
+
+#[test]
+fn test_cli_grammar_ebnf() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(dir.path())
+        .arg("grammar-ebnf")
+        .assert()
+        .success();
+    let grammar = std::fs::read_to_string(dir.path().join("grammar.ebnf"))
+        .expect("Failed to read the grammar");
+    assert_eq!(grammar, crate::utils::grammar_ebnf::generate_grammar_ebnf());
+}
+
+#[test]
+fn test_cli_test() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("tests.ab");
+    std::fs::write(&file, "test \"passes\" {\n    echo(\"Hello\")\n}\n").expect("Failed to write the tests");
+    let test = || {
+        let mut command = Command::new(amber_bin());
+        command.arg("test").arg(&file).assert()
+    };
+    test().success().stdout(predicate::str::contains("1 tests passed"));
+
+    std::fs::write(&file, "test \"fails\" {\n    fail 3\n}\n").expect("Failed to write the tests");
+    test().failure();
+}
+
+#[test]
+fn test_cli_unknown_dashed_input() {
+    Command::new(amber_bin())
+        .args(["--", "-missing"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Unknown command or invalid option: -missing"));
+}
+
+#[test]
 fn test_cli_eval() {
     let mut cmd = Command::new(amber_bin());
     cmd.args([
@@ -749,4 +836,42 @@ fn test_cli_import_from_home_folder() {
         .failure()
         .stderr(predicate::str::contains("Could not resolve path"))
         .stderr(predicate::str::contains("The HOME environment variable must be an absolute path"));
+}
+
+#[test]
+fn test_cli_debug_prints_commands() {
+    let script = NamedTempFile::with_suffix(".ab").expect("Failed to create a script");
+    std::fs::write(script.path(), "main(args) {\n    echo(\"Hello {args[1]}\")\n}\n")
+        .expect("Failed to write the script");
+    let path = script.path().to_str().unwrap();
+
+    for args in [vec!["run", "--debug", path, "Ada"], vec!["--debug", "run", path, "Ada"], vec!["--debug", path, "Ada"]] {
+        Command::new(amber_bin())
+            .args(args)
+            .assert()
+            .success()
+            .stdout("Hello Ada\n")
+            .stderr(predicate::str::contains("'Hello Ada'"));
+    }
+    Command::new(amber_bin())
+        .args(["run", path, "Ada"])
+        .assert()
+        .success()
+        .stderr("");
+
+    let build = |debug: &[&str]| {
+        let output = Command::new(amber_bin())
+            .args(["build", path, "-"])
+            .args(debug)
+            .output()
+            .expect("Failed to build the script");
+        String::from_utf8(output.stdout).expect("Stdout was not UTF-8")
+    };
+    assert!(build(&["--debug"]).contains("\nset -x\n"));
+    assert!(!build(&[]).contains("set -x"));
+    Command::new(amber_bin())
+        .args(["--debug", "build", path, "-"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\nset -x\n"));
 }

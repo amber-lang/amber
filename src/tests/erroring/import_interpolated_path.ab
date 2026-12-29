@@ -1,0 +1,6 @@
+// Output
+// Import string cannot interpolate expressions
+
+const name = "math"
+
+import * from "std/{name}"
