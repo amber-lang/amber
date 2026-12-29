@@ -88,12 +88,24 @@ impl TranslateModule for Range {
 
         let item = format!("range_item_{id}");
         let count = |comparison: &str, step: &str| {
-            let comparison = if self.neq { comparison.to_string() } else { format!("{comparison}=") };
+            let condition = if self.neq {
+                fragments!(raw_fragment!("{item}{comparison}"), to.clone())
+            } else {
+                // The number after the last one can be out of range, and the shell wraps it around
+                let reversed = if comparison == "<" { ">" } else { "<" };
+                let wraps = known_bounds.map_or(true, |(_, to)| to == isize::MAX || to == isize::MIN);
+                let guard = if wraps {
+                    fragments!(raw_fragment!(" && {item}{reversed}="), from.clone())
+                } else {
+                    FragmentKind::Empty
+                };
+                fragments!(raw_fragment!("{item}{comparison}="), to.clone(), guard)
+            };
             BlockFragment::new(
                 vec![
                     fragments!(
                         raw_fragment!("for (( {item}="), from.clone(),
-                        raw_fragment!("; {item}{comparison}"), to.clone(),
+                        raw_fragment!("; "), condition,
                         raw_fragment!("; {item}{step} )); do")
                     ),
                     BlockFragment::new(vec![raw_fragment!("{}+=(\"${{{item}}}\")", array.get_name())], true).to_frag(),

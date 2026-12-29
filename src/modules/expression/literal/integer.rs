@@ -41,7 +41,16 @@ impl TypeCheckModule for Integer {
 
 impl TranslateModule for Integer {
     fn translate(&self, _meta: &mut TranslateMetadata) -> FragmentKind {
-        RawFragment::from(self.value.to_string()).to_frag()
+        // The shell would read a number with leading zeros as octal
+        let (sign, digits) = match self.value.strip_prefix('-') {
+            Some(digits) => ("-", digits),
+            None => ("", self.value.as_str()),
+        };
+        let digits = match digits.trim_start_matches('0') {
+            "" => "0",
+            digits => digits,
+        };
+        RawFragment::from(format!("{sign}{digits}")).to_frag()
     }
 }
 

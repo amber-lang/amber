@@ -174,10 +174,11 @@ impl TranslateMetadata {
         result
     }
 
-    /// Returns a variable with the value. A value that is not a variable yet is stored in a new one
+    /// Returns a variable with the value. A value that is not a variable of this kind yet, such as
+    /// a text that was cast to an array, is stored in a new one
     pub fn store_in_variable(&mut self, name: &str, kind: Type, value: FragmentKind) -> VarExprFragment {
         match value {
-            FragmentKind::VarExpr(var) => var,
+            FragmentKind::VarExpr(var) if var.kind.is_array() == kind.is_array() => var,
             value => {
                 let stmt = VarStmtFragment::new(name, kind, value).with_global_id(self.gen_value_id());
                 self.push_ephemeral_variable(stmt)

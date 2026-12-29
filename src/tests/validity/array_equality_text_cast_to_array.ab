@@ -1,0 +1,19 @@
+// Output
+// 1
+// 0
+// 1
+// 1
+// 0
+// 1
+
+#[allow_absurd_cast]
+main {
+    const text = "a b"
+    const empty = ""
+    echo((text as [Text]) == ["a b"])
+    echo((text as [Text]) != ["a b"])
+    echo(("a b" as [Text]) == ["a b"])
+    echo((empty as [Text]) == [""])
+    echo((empty as [Text]) != [""])
+    echo((text as [Text]) != ["a", "b"])
+}

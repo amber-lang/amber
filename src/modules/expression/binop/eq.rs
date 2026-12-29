@@ -102,17 +102,20 @@ impl TranslateModule for Eq {
             return RawFragment::from((if constant_value { "1" } else { "0" }).to_string()).to_frag();
         }
 
-        let left = self.left.translate(meta).with_quotes(false);
-        let right = self.right.translate(meta).with_quotes(false);
+        let left = self.left.translate(meta);
+        let right = self.right.translate(meta);
+        // An array is stored in a variable first, where the quotes keep its elements apart
+        if self.left.get_type().is_array() {
+            let left = meta.store_in_variable("left_array", self.left.get_type(), left);
+            let right = meta.store_in_variable("right_array", self.right.get_type(), right);
+            return translate_array_equality(left, right, false);
+        }
+        let left = left.with_quotes(false);
+        let right = right.with_quotes(false);
 
         match (self.left.get_type(), self.right.get_type()) {
             (Type::Num, _) | (_, Type::Num) => translate_float_computation(meta, ArithOp::Eq, Some(left), Some(right)),
             (Type::Int, _) | (Type::Bool, _)=>  ArithmeticFragment::new(left, ArithOp::Eq, right).to_frag(),
-            (Type::Array(_), _) => {
-                let left = meta.store_in_variable("left_array", self.left.get_type(), left);
-                let right = meta.store_in_variable("right_array", self.right.get_type(), right);
-                translate_array_equality(left, right, false)
-            }
             _ => ConditionFragment::new(left, ComparisonOperator::Eq, right)
                 .to_frag(),
         }
