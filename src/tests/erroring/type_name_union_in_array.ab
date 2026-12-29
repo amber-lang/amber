@@ -1,0 +1,6 @@
+// Output
+// Arrays don't support mixed type values
+
+fun show(value: [Int | Text]) {
+    echo(value)
+}
