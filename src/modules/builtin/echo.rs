@@ -46,6 +46,7 @@ impl TypeCheckModule for Echo {
 impl TranslateModule for Echo {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let value = self.value.translate(meta);
+        let value = crate::translate::array::display(meta, value, &self.value.kind);
         // If the variable is an array, it's always passed as a variable expression
         let value = match value {
             FragmentKind::VarExpr(var) if var.kind.is_array() => {

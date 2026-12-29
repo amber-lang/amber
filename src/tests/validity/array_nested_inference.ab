@@ -1,0 +1,31 @@
+// Output
+// 1
+// 1
+// 1
+// 0
+// 1
+// 1
+// 1
+// 5
+// 1
+// 1
+// 1
+
+fun check(x: [[Int]]): Bool { return x == [] }
+fun empty(): [[Int]] { return [] }
+let a = []
+a += [[1]]
+echo(a[0][0])
+echo(check([]))
+echo(empty() == [])
+echo(len(empty()))
+echo(len(a + []))
+echo([] != a)
+echo(len(a[0][0..1]))
+let b = [1]
+b[3] = 5
+let c = [b]
+echo(c[0][3])
+echo(c[0][0])
+echo(a[0][0..1][0])
+echo((a[0])[0])

@@ -8,6 +8,25 @@ use std::fs;
 use std::process::Stdio;
 use std::time::Duration;
 
+#[test]
+fn array_nested_detaches_only_the_modified_path() {
+    let code = compile_code(
+        r#"
+        let rows = [[1], [2], [3]]
+        let copy = rows
+        copy[1][0] = 4
+        copy[1][0] = 5
+        echo(rows[1][0])
+        echo(copy[1][0])
+        "#,
+    );
+    // Three rows and their parent, then one detached parent and one row.
+    // A scalar read must never go through the whole-row export helper.
+    let code = code.replace("__amber_array_export() {", "__amber_array_export() { exit 1;");
+    let (out, err) = super::eval_bash(format!("{code}\necho \"$__AMBER_NEXT_ID\""));
+    assert_eq!(out, "2\n5\n6", "{err}");
+}
+
 fn http_server() {
     use tiny_http::{Response, Server};
 

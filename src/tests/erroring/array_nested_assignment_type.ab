@@ -1,0 +1,6 @@
+// Output
+// Cannot assign value of type 'Text' to an array of 'Int'
+
+let rows = [[]]
+rows[0][0] = 1
+rows[0][0] = "mixed"

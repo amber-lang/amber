@@ -268,7 +268,7 @@ impl TypeCheckModule for Expr {
 impl TranslateModule for Expr {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         meta.with_expr_ctx(true, |meta| {
-            translate_expression!(
+            let mut value = translate_expression!(
                 meta,
                 self.value.as_ref().unwrap(),
                 [
@@ -312,7 +312,15 @@ impl TranslateModule for Expr {
                     Shellname,
                     Shellversion
                 ]
-            )
+            );
+            // Inference can specialize an empty [] after its literal or
+            // variable was checked. Keep the original name for ref calls.
+            if let FragmentKind::VarExpr(var) = &mut value {
+                if self.kind.is_handle() && var.kind.is_native_array() {
+                    var.kind = self.kind.clone();
+                }
+            }
+            value
         })
     }
 }

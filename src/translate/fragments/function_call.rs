@@ -74,7 +74,7 @@ impl FunctionCallFragment {
             // An indexed array expression is copied into a temporary variable
             // This is because arrays always need to be passed by name
             // so that they don't expand into multiple parameters
-            (false, FragmentKind::VarExpr(var)) if var.kind.is_array() && var.index.is_some() => {
+            (false, FragmentKind::VarExpr(var)) if var.kind.is_native_array() && var.index.is_some() => {
                 let var_expr = push_ephemeral_array_variable(meta, &var, true);
                 if matches!(shell, ShellType::Ksh) {
                     var_expr
@@ -94,13 +94,13 @@ impl FunctionCallFragment {
             }
 
             // The length of an array `len(array)` is a plain value, not an array
-            (false, FragmentKind::VarExpr(var)) if var.kind.is_array() && var.is_length => var
+            (false, FragmentKind::VarExpr(var)) if var.kind.is_native_array() && var.is_length => var
                 .with_render_type(VarRenderType::BashValue)
                 .with_length_getter(true)
                 .to_frag(),
 
             // A whole array is passed by name. Each shell copies it its own way.
-            (false, FragmentKind::VarExpr(var)) if var.kind.is_array() => {
+            (false, FragmentKind::VarExpr(var)) if var.kind.is_native_array() => {
                 if matches!(shell, ShellType::Ksh) {
                     if var.is_ref {
                         // In ksh93, forwarding a ref array parameter into a by-copy

@@ -74,6 +74,12 @@ impl TypeCheckModule for Len {
 
 impl TranslateModule for Len {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        if self.value.kind.is_array() {
+            if let Some(id) = crate::translate::array::handle(meta, &self.value) {
+                crate::translate::array::call(meta, "array_length", vec![id]);
+                return crate::translate::array::capture(meta, "AMBER_VALUE", Type::Int);
+            }
+        }
         let value = self.value.translate(meta);
         let id = meta.gen_value_id();
         let var_stmt =

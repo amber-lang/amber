@@ -83,10 +83,35 @@ impl Type {
         }
 
         if let (Type::Array(const_type), Type::Array(other_type)) = (self, other) {
-            return **const_type == Type::Generic && **other_type != Type::Generic;
+            return const_type.is_allowed_in(other_type);
         }
 
         false
+    }
+
+    /// Resolve empty arrays against their peers without promoting different
+    /// concrete element types (e.g. Int and Num) in a literal.
+    pub fn infer_array_type(&self, other: &Type) -> Option<Type> {
+        match (self, other) {
+            (Type::Array(a), Type::Array(b)) => {
+                let element = match (&**a, &**b) {
+                    (Type::Generic, t) | (t, Type::Generic) => t.clone(),
+                    (a, b) if a == b => a.clone(),
+                    (a, b) => a.infer_array_type(b)?,
+                };
+                Some(Type::array_of(element))
+            }
+            _ => None,
+        }
+    }
+
+    /// Nested arrays use one heap ID at the shell ABI boundary.
+    pub fn is_handle(&self) -> bool {
+        matches!(self, Type::Array(inner) if inner.is_array())
+    }
+
+    pub fn is_native_array(&self) -> bool {
+        self.is_array() && !self.is_handle()
     }
 
     pub fn is_array(&self) -> bool {
@@ -222,10 +247,6 @@ fn try_parse_simple_type(meta: &mut ParserMetadata) -> Result<Type, Failure> {
                         Ok(Type::Array(Box::new(Type::Generic)))
                     } else {
                         match try_parse_type(meta) {
-                            Ok(Type::Array(_)) => error!(
-                                meta,
-                                tok, "Arrays cannot be nested due to the Bash limitations"
-                            ),
                             Ok(Type::Union(_)) => {
                                 error!(meta, tok, "Arrays don't support mixed type values")
                             }

@@ -355,10 +355,25 @@ pub fn translate_array_lexical_comparison(
 }
 
 pub fn translate_array_equality(
+    meta: &mut TranslateMetadata,
     left: VarExprFragment,
     right: VarExprFragment,
     negative: bool,
 ) -> FragmentKind {
+    // The loop below needs both a length and a fresh index. A slice already
+    // has a subscript, and a reference may require a separate dereference.
+    let mut materialize = |var: VarExprFragment| {
+        if var.index.is_none() && !var.is_ref {
+            return var;
+        }
+        let stmt = VarStmtFragment::new(
+            "array_cmp", var.kind.clone(), var.with_quotes(true).to_frag(),
+        )
+        .with_global_id(meta.gen_value_id());
+        meta.push_ephemeral_variable(stmt).with_quotes(false)
+    };
+    let left = materialize(left);
+    let right = materialize(right);
     let left_len = left.clone().with_length_getter(true).to_frag();
     let right_len = right.clone().with_length_getter(true).to_frag();
     let left_index = left

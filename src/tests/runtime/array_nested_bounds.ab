@@ -1,0 +1,5 @@
+// Output
+// Index out of bounds \(at src/tests/runtime/array_nested_bounds.ab:5:14\)
+
+let rows = [[1]]
+echo(rows[0][1])

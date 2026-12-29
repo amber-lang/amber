@@ -1,0 +1,4 @@
+// Output
+// Array elements must have the same type. Expected '[Int]', found '[Text]'
+
+const rows = [[], [1], ["mixed"]]

@@ -116,6 +116,8 @@ pub struct TranslateMetadata {
     /// Whether the sudo preamble is required. Set during translation so
     /// only builtins that actually reach the output pull in their preamble.
     pub sudo_used: bool,
+    /// Whether a nested array operation needs the array helpers.
+    pub array_used: bool,
     /// Whether the shellname preamble is required (see `sudo_used`).
     pub shellname_used: bool,
     /// Whether the shellversion preamble is required (see `sudo_used`).
@@ -144,6 +146,7 @@ impl TranslateMetadata {
             test_mode: options.test_mode,
             test_name: options.test_name.clone(),
             sudo_used: false,
+            array_used: false,
             shellname_used: false,
             shellversion_used: false,
         }

@@ -153,6 +153,9 @@ impl TranslateModule for FunctionCall {
             let args = izip!(&self.args, &self.refs)
                 .map(|(arg, is_ref)| {
                     let fragment = arg.translate(meta);
+                    if !is_ref {
+                        crate::translate::array::share(meta, arg, &fragment);
+                    }
                     FunctionCallFragment::prepare_argument(
                         meta,
                         fragment,

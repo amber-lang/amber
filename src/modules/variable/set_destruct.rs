@@ -13,7 +13,6 @@ pub struct VariableSetDestruct {
     pub expr: Box<Expr>,
     global_ids: Vec<Option<usize>>,
     is_refs: Vec<bool>,
-    var_types: Vec<Type>,
     toks: Vec<Option<Token>>,
 }
 
@@ -26,7 +25,6 @@ impl SyntaxModule<ParserMetadata> for VariableSetDestruct {
             expr: Box::new(Expr::new()),
             global_ids: Vec::new(),
             is_refs: Vec::new(),
-            var_types: Vec::new(),
             toks: Vec::new(),
         }
     }
@@ -82,36 +80,22 @@ impl TypeCheckModule for VariableSetDestruct {
             name.clone_from(&variable.name);
             self.global_ids.push(variable.global_id);
             self.is_refs.push(variable.is_ref);
-            self.var_types.push(variable.kind.clone());
 
             prevent_constant_mutation(meta, tok, &name.used, variable.is_const)?;
             meta.mark_var_modified(&name.used);
 
-            if let Type::Array(kind) = &variable.kind {
-                // Handle type inference for generic arrays or incompatible types
-                if **kind == Type::Generic {
-                    let new_type = Type::array_of(inner_expr_type.clone());
-                    meta.update_var_type(&name.used, new_type);
-                    // We need to update our stored type as well to reflect the change
-                    if let Some(last) = self.var_types.last_mut() {
-                        *last = Type::array_of(inner_expr_type.clone());
-                    }
-                } else if !inner_expr_type.is_allowed_in(kind) {
-                    return error!(
-            meta,
-            tok.clone(),
-            format!("Cannot assign value of type '{inner_expr_type}' to an array of '{kind}'")
-          );
-                }
-            } else if !inner_expr_type.is_allowed_in(&variable.kind) {
+            if !inner_expr_type.is_allowed_in(&variable.kind) {
                 return error!(
                     meta,
                     tok.clone(),
                     format!(
-            "Cannot assign value of type '{inner_expr_type}' to a variable of type '{}'",
-            variable.kind
-          )
+                        "Cannot assign value of type '{inner_expr_type}' to a variable of type '{}'",
+                        variable.kind
+                    )
                 );
+            }
+            if variable.kind.has_generic() && inner_expr_type.is_subset_of(&variable.kind) {
+                meta.update_var_type(&name.used, inner_expr_type.clone());
             }
         }
 
@@ -123,8 +107,14 @@ impl TranslateModule for VariableSetDestruct {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let expr = self.expr.translate(meta);
         let temp_name = format!("array_destruct_{}", meta.gen_value_id());
-        let temp = VarStmtFragment::new(&temp_name, self.expr.get_type(), expr)
-            .with_local(false)
+        let (kind, expr) = if self.expr.kind.is_handle() {
+            let items = crate::translate::array::snapshot(meta, expr, true);
+            (items.kind.clone(), items.to_frag())
+        } else {
+            (self.expr.get_type(), expr)
+        };
+        let temp = VarStmtFragment::new(&temp_name, kind, expr)
+            .with_local(meta.is_fun_ctx())
             .with_optimization_when_unused(false);
         let mut statements = vec![temp.clone().to_frag()];
         for index in 0..self.names.len() {
@@ -132,7 +122,8 @@ impl TranslateModule for VariableSetDestruct {
                 .with_index_by_value(VarIndexValue::Index(raw_fragment!("{index}")))
                 .with_index_pos(self.position_of(index))
                 .to_frag();
-            statements.push(self.assign_variable_fragment(index, element));
+            let stmt = self.assign_variable_fragment(index, element);
+            statements.push(crate::translate::array::assign_element(meta, stmt));
         }
         BlockFragment::new(statements, false).to_frag()
     }
@@ -140,14 +131,13 @@ impl TranslateModule for VariableSetDestruct {
 
 impl VariableSetDestruct {
     /// Assigns a value to the variable at the given index
-    fn assign_variable_fragment(&self, index: usize, value: FragmentKind) -> FragmentKind {
+    fn assign_variable_fragment(&self, index: usize, value: FragmentKind) -> VarStmtFragment {
         let Type::Array(inner_type) = self.expr.get_type() else {
             unreachable!("Type of expression must be an array in set destruct")
         };
         VarStmtFragment::new(&self.names[index].declared, *inner_type, value)
             .with_global_id(self.global_ids[index])
             .with_ref(self.is_refs[index])
-            .to_frag()
     }
 
     /// Position of the variable at the given index, reported when its element is out of bounds

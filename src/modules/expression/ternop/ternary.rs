@@ -113,17 +113,11 @@ impl TypeCheckModule for Ternary {
         if true_type == false_type {
             self.kind = true_type;
         } else {
-            // Handle Array type inference
-            let mut resolved_type = None;
-            if let (Type::Array(t), Type::Array(f)) = (&true_type, &false_type) {
-                if **t == Type::Generic && **f != Type::Generic {
-                    resolved_type = Some(false_type.clone());
-                } else if **t != Type::Generic && **f == Type::Generic {
-                    resolved_type = Some(true_type.clone());
+            if let Some(kind) = true_type.infer_array_type(&false_type) {
+                if kind.is_handle() {
+                    true_expr.kind = kind.clone();
+                    false_expr.kind = kind.clone();
                 }
-            }
-            // Check if after inference types match
-            if let Some(kind) = resolved_type {
                 self.kind = kind;
                 return Ok(());
             }
@@ -157,7 +151,7 @@ impl TranslateModule for Ternary {
             Some(false) => false_expr().translate(meta),
             _ => {
                 let (true_expr, false_expr) = (true_expr(), false_expr());
-                let true_type = true_expr.get_type();
+                let true_type = self.kind.clone();
                 let cond = self.cond.translate(meta).with_condition(true);
                 let id = meta.gen_value_id();
                 let is_local = meta.is_fun_ctx();

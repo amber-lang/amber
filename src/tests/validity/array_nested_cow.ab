@@ -1,0 +1,36 @@
+// Output
+// [[1 2] [3]] [[1 2] [3]]
+// [[9 2] [3]] [[1 2] [3]]
+// [[9 2] [3]] [[9 8] [3]]
+// 2
+// 9
+// 1
+// 3
+// 7
+// 1
+// 1
+
+fun change(x: [[Int]]): [[Int]] {
+    let y = x
+    y[0][0] = 7
+    return y
+}
+
+let pair = [[1, 2], [3]]
+let cube = [pair, pair]
+let copy = cube
+copy[0][0][0] = 9
+echo(cube)
+echo(copy)
+copy[1] = copy[0]
+copy[1][0][1] = 8
+echo(copy)
+let slice = copy[0..1]
+slice[0][0][1] = 5
+echo(copy[0][0][1])
+echo(copy[0][0][0])
+echo(cube[0][0][0])
+echo(copy[1][-1][0])
+echo(change(pair)[0][0])
+echo(pair[0][0])
+echo(pair == [[1, 2], [3]])

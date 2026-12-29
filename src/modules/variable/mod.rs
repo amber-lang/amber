@@ -172,10 +172,7 @@ fn is_camel_case(name: &str) -> bool {
     is_lowercase && is_uppercase
 }
 
-pub fn handle_index_accessor(
-    meta: &mut ParserMetadata,
-    _range: bool,
-) -> Result<Option<Expr>, Failure> {
+pub fn handle_index_accessor(meta: &mut ParserMetadata) -> Result<Option<Expr>, Failure> {
     if token(meta, "[").is_ok() {
         let mut index = Expr::new();
         syntax(meta, &mut index)?;

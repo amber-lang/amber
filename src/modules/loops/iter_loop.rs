@@ -78,16 +78,21 @@ impl TranslateModule for IterLoop {
             }
         }
 
-        let iter_name_str = get_variable_name(&self.iter_name, self.iter_global_id);
+        let iter_name_str = if self.iter_type.is_array() {
+            format!("__AMBER_ROW_{}", meta.gen_value_id())
+        } else {
+            get_variable_name(&self.iter_name, self.iter_global_id)
+        };
         let iter_name = raw_fragment!("{}", iter_name_str);
 
         let fifo_var = format!("__AMBER_FIFO_{}", meta.gen_value_id());
         let pid_var = format!("__AMBER_PID_{}", meta.gen_value_id());
 
-        let for_loop_prefix = match iter_lines.clone() {
+        let stored = crate::translate::array::handle(meta, &self.iter_expr);
+        let for_loop_prefix = match (iter_lines.clone(), stored) {
             // NOTE: The same read-loop pattern also exists in lines.rs (LinesInvocation::translate).
             // If you change this, update that one too.
-            Some(lines) => {
+            (Some(lines), _) => {
                 let path = (*lines.path)
                     .as_ref()
                     .map(|p| p.translate(meta))
@@ -134,7 +139,19 @@ impl TranslateModule for IterLoop {
                 )
                 .to_frag()
             }
-            None => match (&self.iter_index, self.iter_expr.translate(meta)) {
+            (None, Some(id)) => {
+                let items = crate::translate::array::snapshot(
+                    meta,
+                    id,
+                    self.iter_expr.kind.is_handle(),
+                );
+                if let Some(index) = &self.iter_index {
+                    let index = get_variable_name(index, self.iter_index_global_id);
+                    return self.translate_indexed_array(meta, items, &index, &iter_name_str);
+                }
+                fragments!("for ", iter_name, " in ", items.to_frag(), "; do")
+            }
+            (None, None) => match (&self.iter_index, self.iter_expr.translate(meta)) {
                 (Some(index), FragmentKind::VarExpr(array))
                     if matches!(self.iter_expr.value, Some(ExprType::VariableGet(_))) =>
                 {
@@ -169,7 +186,7 @@ impl TranslateModule for IterLoop {
                         RawFragment::from(format!("{index}=-1;")).to_frag(),
                         for_loop_prefix,
                         RawFragment::from(format!("{indent}(( {index}++ )) || true")).to_frag(),
-                        self.block.translate(meta),
+                        self.translate_body(meta, &iter_name_str),
                         for_loop_suffix,
                     ],
                     false,
@@ -177,7 +194,11 @@ impl TranslateModule for IterLoop {
                 .to_frag()
             }
             _ => BlockFragment::new(
-                vec![for_loop_prefix, self.block.translate(meta), for_loop_suffix],
+                vec![
+                    for_loop_prefix,
+                    self.translate_body(meta, &iter_name_str),
+                    for_loop_suffix,
+                ],
                 false,
             )
             .to_frag(),
@@ -225,6 +246,25 @@ impl TypeCheckModule for IterLoop {
 }
 
 impl IterLoop {
+    fn translate_body(&self, meta: &mut TranslateMetadata, item: &str) -> FragmentKind {
+        let mut body = self.block.translate(meta);
+        if self.iter_type.is_array() {
+            let stmt = VarStmtFragment::new(
+                &self.iter_name,
+                self.iter_type.clone(),
+                raw_fragment!("\"${item}\""),
+            )
+            .with_global_id(self.iter_global_id)
+            .with_local(meta.is_fun_ctx());
+            let FragmentKind::Block(block) = &mut body else {
+                unreachable!()
+            };
+            let binding = crate::translate::array::assign_element(meta, stmt);
+            block.statements.insert(0, binding);
+        }
+        body
+    }
+
     fn translate_indexed_array(
         &self,
         meta: &mut TranslateMetadata,
@@ -265,7 +305,7 @@ impl IterLoop {
         statements.extend([
             fragments!(raw_fragment!("for {item} in "), array.to_frag(), "; do"),
             fragments!(raw_fragment!("{indent}{index}="), next_index),
-            self.block.translate(meta),
+            self.translate_body(meta, item),
             fragments!("done"),
         ]);
         BlockFragment::new(statements, false).to_frag()

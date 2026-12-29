@@ -1,0 +1,19 @@
+// Output
+// 4
+// 0
+// 1
+// 1
+// 1
+// 0
+// 1
+
+const special = "λ:世界 `quotes` $HOME * ? [abc] \" \\"
+const multiline = "one\ntwo\n\n"
+const rows = [["", ":", special, multiline], [], [""]]
+echo(len(rows[0]))
+echo(len(rows[0][0]))
+echo(rows[0][1] == ":")
+echo(rows[0][2] == special)
+echo(rows[0][3] == multiline)
+echo(len(rows[1]))
+echo(len(rows[2]))

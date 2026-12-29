@@ -1,6 +1,7 @@
 use crate::utils::ParserMetadata;
 use heraclitus_compiler::prelude::*;
 
+pub mod array;
 pub mod compare;
 pub mod compute;
 pub mod fragments;
