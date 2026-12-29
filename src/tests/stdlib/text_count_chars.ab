@@ -4,9 +4,16 @@ import { count_chars } from "std/text"
 // 5
 // 0
 // 11
+// 5
+// 5
 
 main {
     echo(count_chars("hello"))
     echo(count_chars(""))
     echo(count_chars("hello world"))
+
+    // The result does not depend on the locale
+    echo(count_chars("ciao😀"))
+    trust $ export LC_ALL=C $
+    echo(count_chars("ciao😀"))
 }
