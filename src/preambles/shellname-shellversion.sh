@@ -5,7 +5,9 @@ elif [ -n "$KSH_VERSION" ]; then
     EXEC_SHELL="ksh"
     __exec_shell_version="${.sh.version##*/}"
     IFS='.' read -r -a EXEC_SHELL_VERSION <<< "${__exec_shell_version%% *}"
-else
+elif [ -n "$BASH_VERSION" ]; then
     EXEC_SHELL="bash"
     EXEC_SHELL_VERSION=("${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}" "${BASH_VERSINFO[2]}")
+else
+    EXEC_SHELL="sh"
 fi
