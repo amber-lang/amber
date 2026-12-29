@@ -1,0 +1,3 @@
+pub fun both(): Null {
+    echo("function")
+}

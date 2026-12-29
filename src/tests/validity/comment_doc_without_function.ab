@@ -1,0 +1,9 @@
+// Output
+// start
+// end
+
+echo("start")
+/// Describes nothing
+
+echo("end")
+/// The last line

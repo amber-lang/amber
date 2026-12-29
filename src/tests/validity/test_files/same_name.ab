@@ -1,0 +1,2 @@
+pub import * from "./same_name_variable.ab"
+pub import * from "./same_name_function.ab"
