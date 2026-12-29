@@ -1,0 +1,12 @@
+// Output
+// neither
+
+fun check(value: Int | Text | Bool) {
+    if value is Int and value is Text {
+        echo("both")
+    } else {
+        echo("neither")
+    }
+}
+
+check(1)

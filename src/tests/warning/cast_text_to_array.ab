@@ -1,0 +1,5 @@
+// Output
+// Casting a value of type 'Text' to '[Text]' is not recommended
+// a
+
+echo(("a" as [Text])[0])

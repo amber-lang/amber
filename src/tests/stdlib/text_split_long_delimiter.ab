@@ -1,0 +1,24 @@
+import * from "std/text"
+
+// Output
+// [a][b][c]
+// [name][x = 3]
+// [a][][b][]
+// [a:b]
+// [][*a b][\n]
+
+fun show(parts: [Text]) {
+    let line = ""
+    for part in parts {
+        line += "[{part}]"
+    }
+    echo(line)
+}
+
+main {
+    show(split("a, b, c", ", "))
+    show(split("name => x = 3", " => "))
+    show(split("a::::b::", "::"))
+    show(split("a:b", "::"))
+    show(split("***a b**\\n", "**"))
+}
