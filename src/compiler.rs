@@ -364,7 +364,7 @@ impl AmberCompiler {
             ShellType::Ksh => {
                 preamble.push(RawFragment::new(r#"set -m"#).to_frag());
             }
-            ShellType::Ash => {
+            ShellType::Sh => {
                 // custom array-to-string helper function to be used on direct array invocation
                 // since the variables don't have local scope, we make sure to prevent possible injections/cache    
                 preamble.push(RawFragment::new(include_str!("preambles/ash-array-helper.sh").trim_end()).to_frag());

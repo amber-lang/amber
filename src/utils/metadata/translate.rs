@@ -30,7 +30,7 @@ pub enum ShellType {
     Zsh,
     Ksh,
     #[value(name = "sh", alias = "ash")]
-    Ash
+    Sh
 }
 
 impl fmt::Display for ShellType {
@@ -48,7 +48,7 @@ impl FromStr for ShellType {
             "bash-3.2" => Ok(ShellType::BashLegacy),
             "zsh" => Ok(ShellType::Zsh),
             "ksh" => Ok(ShellType::Ksh),
-            "ash" | "dash" | "sh" => Ok(ShellType::Ash),
+            "ash" | "dash" | "sh" => Ok(ShellType::Sh),
             _ => Err(format!(
                 "invalid shell target '{value}', expected one of: bash, bash-4.3, bash-3.2, zsh, ksh, ash, sh"
             )),
@@ -63,7 +63,7 @@ impl ShellType {
             ShellType::BashLegacy => "bash-3.2",
             ShellType::Zsh => "zsh",
             ShellType::Ksh => "ksh",
-            ShellType::Ash => "sh"
+            ShellType::Sh => "sh"
         }
     }
 
@@ -72,7 +72,7 @@ impl ShellType {
             ShellType::BashModern | ShellType::BashLegacy => "bash",
             ShellType::Zsh => "zsh",
             ShellType::Ksh => "ksh",
-            ShellType::Ash => "sh"
+            ShellType::Sh => "sh"
         }
     }
 
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(
             ShellType::from_str("fish"),
             Err(
-                "invalid shell target 'fish', expected one of: bash, bash-4.3, bash-3.2, zsh, ksh"
+                "invalid shell target 'fish', expected one of: bash, bash-4.3, bash-3.2, zsh, ksh, ash, sh"
                     .to_string()
             )
         );
