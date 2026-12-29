@@ -375,13 +375,16 @@ fn handle_build(
         return Ok(())
     }
 
-    validate_input_existence(&command.input)?;
+    validate_input_existence(&command.input).unwrap_or_else(|message| show_error(message));
 
     if command.input.is_dir() {
-        validate_output_dir(&command.output)?;
+        validate_output_dir(&command.output).unwrap_or_else(|message| show_error(message));
 
         let mut files = Vec::new();
         find_amber_files(&command.input, &mut files)?;
+        if files.is_empty() {
+            show_error(format!("No Amber files found in '{}'", command.input.display()));
+        }
 
         for file in files {
             let output = create_output_dir(&command, &file);
@@ -399,24 +402,32 @@ fn handle_build(
     Ok(())
 }
 
+fn show_error(message: String) -> ! {
+    Message::new_err_msg(message).show();
+    std::process::exit(1);
+}
+
 /// Validates the existence of the provided input file.
-fn validate_input_existence(input: &Path) -> Result<(), Box<dyn Error>> {
+fn validate_input_existence(input: &Path) -> Result<(), String> {
     if !input.exists() {
-        return Err("Input does not exist".into());
+        return Err(format!("Input '{}' does not exist", input.display()));
     }
 
     Ok(())
 }
 
 /// Validates the provided output actually points to a directory.
-fn validate_output_dir(output: &Option<PathBuf>) -> Result<(), Box<dyn Error>> {
-    if let Some(ref output) = output {
-        if !output.is_dir() {
-            return Err("Output is not a directory".into());
+fn validate_output_dir(output: &Option<PathBuf>) -> Result<(), String> {
+    match output {
+        Some(output) if !output.exists() => Err(format!(
+            "Output directory '{}' does not exist (create it first)",
+            output.display()
+        )),
+        Some(output) if !output.is_dir() => {
+            Err(format!("Output '{}' is not a directory", output.display()))
         }
+        _ => Ok(()),
     }
-
-    Ok(())
 }
 
 /// Determines the output path that should be used in directory mode for the given input.

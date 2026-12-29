@@ -350,7 +350,7 @@ main {
         .expect("Couldn't translate Amber code");
 
     assert!(
-        result.contains(r#"echo 1 >/dev/null"#),
+        result.contains("{ echo 1\n} >/dev/null 2>&1"),
         "Output should contain echo command with separated >/dev/null redirect"
     );
 }
@@ -366,7 +366,7 @@ main {
         .expect("Couldn't translate Amber code");
 
     assert!(
-        result.contains(r#"echo 2 2>/dev/null"#),
+        result.contains("{ echo 2\n} 2>/dev/null"),
         "Output should contain echo command with separated 2>/dev/null redirect"
     );
 }
@@ -413,6 +413,38 @@ fn test_translate_lock_checks_subshell_of_target() {
             .expect("Couldn't translate Amber code");
         assert!(result.contains(subshell), "{target} generated {result}");
     }
+}
+
+#[test]
+fn test_translate_with_silent_pipeline() {
+    let code = r#"
+main {
+    silent $echo 1 | cat$?
+}
+"#;
+    let result = translate_compiler_output_with_target(code, Some(ShellType::BashModern))
+        .expect("Couldn't translate Amber code");
+
+    assert!(
+        result.contains("{ echo 1 | cat\n} >/dev/null 2>&1"),
+        "Redirect should cover the whole pipeline"
+    );
+}
+
+#[test]
+fn test_translate_with_suppress_pipeline() {
+    let code = r#"
+main {
+    suppress $echo 2 | cat$?
+}
+"#;
+    let result = translate_compiler_output_with_target(code, Some(ShellType::BashModern))
+        .expect("Couldn't translate Amber code");
+
+    assert!(
+        result.contains("{ echo 2 | cat\n} 2>/dev/null"),
+        "Redirect should cover the whole pipeline"
+    );
 }
 
 #[test]

@@ -271,22 +271,35 @@ use predicates::prelude::*;
 use std::sync::OnceLock;
 use tempfile::{NamedTempFile, TempDir};
 
-fn amber_bin() -> String {
-    static BUILD_AMBER_BIN: OnceLock<()> = OnceLock::new();
+/// Builds the binary next to the binary of the tests and returns its path. The target directory
+/// can be changed, and `cargo llvm-cov` measures only the binaries in its own one.
+fn amber_bin() -> PathBuf {
+    static AMBER_BIN: OnceLock<PathBuf> = OnceLock::new();
 
-    BUILD_AMBER_BIN.get_or_init(|| {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-        let status = std::process::Command::new(cargo)
-            .args(["build", "--quiet", "--bin", "amber"])
-            .status()
-            .expect("Failed to build amber binary for CLI tests");
-        assert!(
-            status.success(),
-            "Failed to build amber binary for CLI tests"
-        );
-    });
-
-    std::env::var("CARGO_BIN_EXE_AMBER").unwrap_or_else(|_| "target/debug/amber".to_string())
+    AMBER_BIN
+        .get_or_init(|| {
+            let test_bin = std::env::current_exe().expect("Failed to locate the binary of the tests");
+            let target_dir = test_bin
+                .ancestors()
+                // Cargo puts it in `deps` or `build` of the directory of the profile
+                .find(|dir| dir.ends_with("deps") || dir.ends_with("build"))
+                .and_then(|dir| dir.parent()?.parent())
+                .expect("Failed to locate the target directory");
+            let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+            let status = std::process::Command::new(cargo)
+                .args(["build", "--quiet", "--bin", "amber", "--target-dir"])
+                .arg(target_dir)
+                .status()
+                .expect("Failed to build amber binary for CLI tests");
+            assert!(
+                status.success(),
+                "Failed to build amber binary for CLI tests"
+            );
+            target_dir
+                .join("debug/amber")
+                .with_extension(std::env::consts::EXE_EXTENSION)
+        })
+        .clone()
 }
 
 #[test]
@@ -762,7 +775,36 @@ fn test_cli_build_dir_invalid_output() {
         .assert()
         .failure()
         .code(1)
-        .stderr(predicate::str::contains("Output is not a directory"));
+        .stderr(predicate::str::contains("ERROR").and(predicate::str::contains(
+            "Output 'src/tests/validity/text.ab' is not a directory",
+        )));
+}
+
+#[test]
+fn test_cli_build_dir_missing_output() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let output = dir.path().join("missing");
+    Command::new(amber_bin())
+        .args(["build", "src/tests/validity/no_output"])
+        .arg(&output)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(format!(
+            "Output directory '{}' does not exist (create it first)",
+            output.display()
+        )));
+}
+
+#[test]
+fn test_cli_build_dir_without_amber_files() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    std::fs::write(dir.path().join("script.amber"), "echo(1)").expect("Failed to write a file");
+    Command::new(amber_bin())
+        .arg("build")
+        .arg(dir.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(format!("No Amber files found in '{}'", dir.path().display())));
 }
 
 #[test]
@@ -773,7 +815,7 @@ fn test_cli_build_invalid_input() {
         .assert()
         .failure()
         .code(1)
-        .stderr(predicate::str::contains("Input does not exist"));
+        .stderr(predicate::str::contains("Input 'DO_NOT_EXIST' does not exist"));
 }
 
 #[test]
@@ -840,6 +882,27 @@ fn test_cli_check() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("Variable 'missing' does not exist"));
+}
+
+#[test]
+fn test_cli_check_unclosed_text_names_the_file() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let imported = dir.path().join("imported.ab");
+    std::fs::write(&imported, "echo(\"a\n").expect("Failed to write a script");
+    let main = dir.path().join("main.ab");
+    std::fs::write(&main, "import * from \"./imported.ab\"\n").expect("Failed to write a script");
+
+    for script in [&imported, &main] {
+        Command::new(amber_bin())
+            .arg("check")
+            .arg(script)
+            .assert()
+            .failure()
+            .stderr(
+                predicate::str::contains("Unclosed string literal")
+                    .and(predicate::str::contains("imported.ab:1:6")),
+            );
+    }
 }
 
 #[test]
