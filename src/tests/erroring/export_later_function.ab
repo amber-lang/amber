@@ -1,0 +1,10 @@
+// Output
+// Function 'helper' does not exist
+
+export fun double(n: Int): Int {
+    return helper(n)
+}
+
+fun helper(n: Int): Int {
+    return n * 2
+}

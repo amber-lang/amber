@@ -1,0 +1,3 @@
+pub export fun imported_value(): Int {
+    return 17
+}

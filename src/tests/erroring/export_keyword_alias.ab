@@ -1,0 +1,4 @@
+// Output
+// Identifier 'export' is a reserved keyword
+
+import { imported_value as export } from "src/tests/validity/test_files/exports.ab"

@@ -1,0 +1,6 @@
+// Output
+// Argument 'items' of an exported function cannot be passed from the shell
+
+export fun first(items: [Text]): Text {
+    return items[0]
+}

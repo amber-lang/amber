@@ -1,0 +1,7 @@
+// Output
+// Cannot infer the return type of an exported function
+
+export fun rec_arr(n: Int) {
+    if n > 0: return rec_arr(n - 1)
+    return ["a", "b"]
+}
