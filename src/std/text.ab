@@ -556,6 +556,8 @@ pub fun zfill(text: Text, length: Int): Text {
 
 /// Counts the number of lines in the given text.
 ///
+/// A newline at the end of the text ends the last line and does not start another one.
+///
 /// ### Usage
 /// ```ab
 /// const count = count_lines("one\ntwo\nthree")
@@ -564,6 +566,8 @@ pub fun zfill(text: Text, length: Int): Text {
 #[allow_absurd_cast]
 pub fun count_lines(text: Text): Int {
     if text == "": return 0
+    // The here-string adds a newline
+    if ends_with(text, "\n"): return trust $ printf "%s" "{text}" | wc -l | tr -d ' ' $ as Int
     return trust $ wc -l <<< "{text}" | tr -d ' ' $ as Int
 }
 
