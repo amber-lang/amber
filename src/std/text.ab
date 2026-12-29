@@ -99,6 +99,16 @@ pub fun replace_regex(source: Text, search: Text, replace_text: Text, extended: 
 /// ```
 pub fun split(text: Text, delimiter: Text): [Text] {
     let result = [Text]
+    // `read` splits at each character of IFS, not at the whole delimiter
+    if len(delimiter) > 1 {
+        loop {
+            let part = ""
+            trust $ {nameof(part)}="\$\{{nameof(text)}%%"\$\{{nameof(delimiter)}}"*}" $
+            result += [part]
+            if part == text: return result
+            trust $ {nameof(text)}="\$\{{nameof(text)}#*"\$\{{nameof(delimiter)}}"}" $
+        }
+    }
     // zsh uses -A for array, bash uses -a, ksh is VERY bad at splitting anything
     trust {
         if {
