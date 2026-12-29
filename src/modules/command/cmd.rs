@@ -7,6 +7,7 @@ use crate::modules::expression::interpolated_region::{
 use crate::modules::expression::literal::text::TextPart;
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
+use crate::raw_fragment;
 use heraclitus_compiler::prelude::*;
 
 #[derive(Debug, Clone)]
@@ -89,7 +90,29 @@ impl Command {
         let silent = meta.with_silenced(is_silenced, |meta| meta.gen_silent().to_frag());
         let suppress = meta.with_suppress(is_suppress, |meta| meta.gen_suppress().to_frag());
         let sudo_prefix = meta.with_sudoed(is_sudoed, |meta| meta.gen_sudo_prefix().to_frag());
-        ListFragment::new(vec![sudo_prefix, translation, suppress, silent])
+        let body = ListFragment::new(vec![sudo_prefix, translation])
+            .with_spaces()
+            .to_frag();
+        if !is_silenced && !is_suppress {
+            return body;
+        }
+
+        // Shell brace groups require at least one command.
+        let body = if self
+            .parts
+            .iter()
+            .all(|part| matches!(part, TextPart::String(text) if text.trim().is_empty()))
+        {
+            raw_fragment!(":")
+        } else {
+            body
+        };
+
+        // Redirect the whole list, letting explicit redirects inside it take precedence.
+        // A newline terminates the list even after a comment, semicolon or background job.
+        let group =
+            ListFragment::new(vec![raw_fragment!("{{ "), body, raw_fragment!("\n}}")]).to_frag();
+        ListFragment::new(vec![group, suppress, silent])
             .with_spaces()
             .to_frag()
     }

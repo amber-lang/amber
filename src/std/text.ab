@@ -99,6 +99,16 @@ pub fun replace_regex(source: Text, search: Text, replace_text: Text, extended: 
 /// ```
 pub fun split(text: Text, delimiter: Text): [Text] {
     let result = [Text]
+    // `read` splits at each character of IFS, not at the whole delimiter
+    if len(delimiter) > 1 {
+        loop {
+            let part = ""
+            trust $ {nameof(part)}="\$\{{nameof(text)}%%"\$\{{nameof(delimiter)}}"*}" $
+            result += [part]
+            if part == text: return result
+            trust $ {nameof(text)}="\$\{{nameof(text)}#*"\$\{{nameof(delimiter)}}"}" $
+        }
+    }
     // zsh uses -A for array, bash uses -a, ksh is VERY bad at splitting anything
     trust {
         if {
@@ -111,6 +121,11 @@ pub fun split(text: Text, delimiter: Text): [Text] {
             } 
             shellname() == "bash": $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
         }
+    }
+
+    // Unlike zsh and ksh, bash drops an empty field at the end
+    if shellname() == "bash" {
+        if delimiter != "" and ends_with(text, delimiter): result += [""]
     }
     return result
 }
@@ -383,7 +398,7 @@ pub fun match_regex_any(text: Text, terms: [Text]): Bool {
     return false
 }
 
-/// Reverses text using `rev`.
+/// Reverses text using `rev`. In a text with several lines, the order of the lines is reversed too.
 ///
 /// ### Usage
 /// ```ab
@@ -391,7 +406,10 @@ pub fun match_regex_any(text: Text, terms: [Text]): Bool {
 /// echo(reversed_text) // "olleh"
 /// ```
 pub fun reversed(text: Text): Text {
-    return trust $ rev <<< "{text}" $
+    // The dot keeps newlines at the end, which a command would lose
+    const result = trust $ rev <<< "{text}" | awk '\{ lines[NR] = \$0 } END \{ for (i = NR; i > 0; i--) print lines[i] }' && printf . $
+    trust $ {nameof(result)}="\$\{{nameof(result)}%??}" $
+    return result
 }
 
 /// Checks if text starts with a value.
@@ -546,6 +564,8 @@ pub fun zfill(text: Text, length: Int): Text {
 
 /// Counts the number of lines in the given text.
 ///
+/// A newline at the end of the text ends the last line and does not start another one.
+///
 /// ### Usage
 /// ```ab
 /// const count = count_lines("one\ntwo\nthree")
@@ -554,6 +574,8 @@ pub fun zfill(text: Text, length: Int): Text {
 #[allow_absurd_cast]
 pub fun count_lines(text: Text): Int {
     if text == "": return 0
+    // The here-string adds a newline
+    if ends_with(text, "\n"): return trust $ printf "%s" "{text}" | wc -l | tr -d ' ' $ as Int
     return trust $ wc -l <<< "{text}" | tr -d ' ' $ as Int
 }
 

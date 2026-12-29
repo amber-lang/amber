@@ -1,0 +1,26 @@
+// Output
+// used a
+// overwritten: failed with 5
+// unused: failed with 6
+
+fun overwritten(): Null? {
+    let value = "a"
+    echo("used {value}")
+    value = $ exit 5 $?
+    value = "b"
+    echo("not reached {value}")
+}
+
+fun unused(): Null? {
+    const _value = $ exit 6 $?
+    echo("not reached")
+}
+
+main {
+    overwritten() failed(code) {
+        echo("overwritten: failed with {code}")
+    }
+    unused() failed(code) {
+        echo("unused: failed with {code}")
+    }
+}
