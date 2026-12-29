@@ -55,10 +55,10 @@ impl IfChain {
     }
 
     fn warn_dead_code(meta: &mut ParserMetadata, pos: PositionInfo, reason: &str) {
-        if meta.context.cc_flags.contains(&CCFlags::AllowDeadCode) {
+        if meta.context.cc_flags.contains(CCFlags::ALLOW_DEAD_CODE) {
             return;
         }
-        let flag_name = get_ccflag_name(CCFlags::AllowDeadCode);
+        let flag_name = get_ccflag_name(CCFlags::ALLOW_DEAD_CODE);
         let message = Message::new_warn_at_position(meta, pos)
             .message(reason)
             .comment(format!(
