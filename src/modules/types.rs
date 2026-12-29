@@ -169,29 +169,17 @@ pub fn parse_type(meta: &mut ParserMetadata) -> Result<Type, Failure> {
 
 // Tries to parse the type - if it fails, it fails quietly, or loudly if the mistake is known
 pub fn try_parse_type(meta: &mut ParserMetadata) -> Result<Type, Failure> {
-    let mut left = try_parse_simple_type(meta)?;
+    let mut types = vec![try_parse_simple_type(meta)?];
     // Parse union type
     while token(meta, "|").is_ok() {
-        let right = try_parse_simple_type(meta)?;
-        left = match (left, right) {
-            (Type::Union(mut left_types), Type::Union(mut right_types)) => {
-                left_types.append(&mut right_types);
-                Type::Union(left_types)
-            }
-            (Type::Union(mut left_types), right) => {
-                left_types.push(right);
-                Type::Union(left_types)
-            }
-            (left, Type::Union(mut right_types)) => {
-                let mut left_types = vec![left];
-                left_types.append(&mut right_types);
-                Type::Union(left_types)
-            }
-            (left, right) => Type::Union(vec![left, right]),
-        }
+        types.push(try_parse_simple_type(meta)?);
     }
 
-    Ok(left)
+    if types.len() == 1 {
+        Ok(types.remove(0))
+    } else {
+        Ok(Type::Union(types))
+    }
 }
 
 fn try_parse_simple_type(meta: &mut ParserMetadata) -> Result<Type, Failure> {
