@@ -7,8 +7,10 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::modules::expression::literal::status::STATUS_VARIABLE;
 use crate::modules::prelude::*;
+use crate::raw_fragment;
 use crate::translate::fragments::interpolable::InterpolablePart;
 use crate::translate::fragments::var_expr::VarIndexValue;
+use crate::translate::fragments::var_expr::VarRenderType::ArrayKeys;
 
 type VarExprName = String;
 type VarStmtName = String;
@@ -303,17 +305,15 @@ fn insert_unread_touches(
                     && !reads.contains(&name)
                     && touched.insert(name.clone())
                 {
-                    let expansion = if var_stmt.kind.is_array() {
-                        format!("{name}[@]")
-                    } else {
-                        name
-                    };
+                    let expansion = VarExprFragment::new(&name, var_stmt.kind.clone())
+                        .with_render_type(if var_stmt.kind.is_array() { ArrayKeys } else { VarRenderType::BashValue })
+                        .to_frag();
                     // The touch resets `$?`, so it goes after a status capture
                     let next = block.statements.get(index + 1);
                     let offset = if next.is_some_and(is_status_capture) { 2 } else { 1 };
                     insertions.push((
                         index + offset,
-                        RawFragment::from(format!(": \"${{{expansion}}}\"")).to_frag(),
+                        ListFragment::new(vec![raw_fragment!(":"), expansion]).with_spaces().to_frag(),
                     ));
                 }
             }
