@@ -1,0 +1,10 @@
+// Output
+// 2
+// 4
+
+const is_first = len([1]) == 1
+const first = [1, 2]
+const second = [3, 4]
+
+echo((is_first then first else second)[1])
+echo((not is_first then first else second)[1])

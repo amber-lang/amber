@@ -95,7 +95,7 @@ fn test_handle_eval_success() {
         code: "1 + 1".to_string(),
         target: None,
     });
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn test_handle_eval_with_empty_code() {
         target: None,
     });
 
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn test_handle_docs_with_usage_flag() {
 fn test_execute_output_with_messages() {
     let code = "exit 0".to_string();
     let result = execute_output(code, vec![], true, None);
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]

@@ -15,7 +15,9 @@ fn test_runtime_errors(file: &str) {
 
     let output = extract_output(&code);
 
-    let re = Regex::new(&format!(r#"(?m)"?{output}"?$"#)).unwrap();
+    // The shell writes its name, the line and the variable before the message
+    let output = regex::escape(&output);
+    let re = Regex::new(&format!(r#"(?m)(^|: )"?{output}"?$"#)).unwrap();
 
     let target = AmberCompiler::resolve_target_shell(None);
     let options = CompilerOptions::default().with_target(Some(target));
