@@ -4,6 +4,7 @@ use super::{
     log::LogFragment, raw::RawFragment, subprocess::SubprocessFragment, var_expr::VarExprFragment,
     var_stmt::VarStmtFragment,
 };
+use crate::translate::compare::ComparisonOperator;
 use crate::translate::fragments::{arithmetic::ArithmeticFragment, condition::ConditionFragment};
 use crate::utils::TranslateMetadata;
 
@@ -70,6 +71,12 @@ impl FragmentKind {
             FragmentKind::Raw(var) => FragmentKind::Raw(var.with_condition(cond)),
             FragmentKind::Condition(var) => FragmentKind::Condition(var.with_subprocess(!cond)),
             FragmentKind::Interpolable(var) => FragmentKind::Interpolable(var.with_condition(cond)),
+            // A list is a text made of several parts. As a condition it would run as a command.
+            FragmentKind::List(_) if cond => {
+                ConditionFragment::new(self, ComparisonOperator::Neq, RawFragment::new("''").to_frag())
+                    .with_subprocess(false)
+                    .to_frag()
+            }
             _ => self,
         }
     }
