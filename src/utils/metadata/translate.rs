@@ -9,7 +9,6 @@ use crate::modules::function::core::signature::{
     FunctionDeclId, FunctionFragmentSignature, FunctionVariant,
 };
 use crate::modules::prelude::*;
-use crate::modules::types::Type;
 use crate::raw_fragment;
 use crate::translate::compute::ArithType;
 use crate::utils::function_cache::FunctionCache;
@@ -68,6 +67,16 @@ impl ShellType {
             ShellType::BashModern | ShellType::BashLegacy => "bash",
             ShellType::Zsh => "zsh",
             ShellType::Ksh => "ksh",
+        }
+    }
+
+    /// Shell compatibility settings allowing similar behavior across shells
+    pub fn shell_options(self) -> Vec<FragmentKind> {
+        match self {
+            ShellType::Zsh => {
+                vec![raw_fragment!("emulate -L ksh"), raw_fragment!("setopt BSD_echo")]
+            }
+            _ => Vec::new(),
         }
     }
 }
@@ -221,9 +230,7 @@ impl TranslateMetadata {
     pub fn gen_sudo_prefix(&mut self) -> FragmentKind {
         if self.sudoed {
             self.sudo_used = true;
-            let var_name = "__sudo";
-            let var_expr = VarExprFragment::new(var_name, Type::Text).with_quotes(false);
-            var_expr.to_frag()
+            raw_fragment!(r#"${{__sudo:+"$__sudo"}}"#)
         } else {
             FragmentKind::Empty
         }

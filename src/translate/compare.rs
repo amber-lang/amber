@@ -85,6 +85,7 @@ pub fn translate_lexical_comparison(
     let left = {
         // Every comparison of an expression needs its own variables
         let left_stmt = VarStmtFragment::new("left_comp", left.get_type(), left.translate(meta))
+            .with_local(meta.is_fun_ctx())
             .with_global_id(meta.gen_value_id());
         let left_expr = VarExprFragment::from_stmt(&left_stmt)
             .with_array_to_string(true)
@@ -95,6 +96,7 @@ pub fn translate_lexical_comparison(
     let right = {
         let right_stmt =
             VarStmtFragment::new("right_comp", right.get_type(), right.translate(meta))
+                .with_local(meta.is_fun_ctx())
                 .with_global_id(meta.gen_value_id());
         let right_expr = VarExprFragment::from_stmt(&right_stmt)
             .with_array_to_string(true)
@@ -136,6 +138,7 @@ fn create_variable_length_getter(
     expr: &Expr,
 ) -> VarExprFragment {
     let var_stmt = VarStmtFragment::new(name, expr.get_type(), expr.translate(meta))
+        .with_local(meta.is_fun_ctx())
         .with_global_id(meta.gen_value_id());
     let var_expr = VarExprFragment::from_stmt(&var_stmt).with_length_getter(true);
     meta.stmt_queue.push_back(var_stmt.to_frag());
@@ -349,6 +352,7 @@ pub fn translate_array_lexical_comparison(
         Type::Bool,
         SubprocessFragment::new(fragments!("\n", block.to_frag())).to_frag(),
     )
+    .with_local(meta.is_fun_ctx())
     .with_global_id(meta.gen_value_id());
     meta.push_ephemeral_variable(var_stmt).to_frag()
 }

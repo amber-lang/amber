@@ -352,35 +352,21 @@ impl AmberCompiler {
         footer_template.replace("{{ version }}", get_version())
     }
 
-    fn gen_preamble(
-        &self,
-        sudo_used: bool,
-        shellname_used: bool,
-        shellversion_used: bool,
-        target_shell: &ShellType,
-    ) -> FragmentKind {
-        let mut preamble = Vec::new();
-        match target_shell {
-            ShellType::BashModern | ShellType::BashLegacy => (),
-            ShellType::Zsh => {
-                preamble.push(RawFragment::new(r#"emulate ksh"#).to_frag());
-                preamble.push(RawFragment::new(r#"setopt BSD_echo"#).to_frag());
-                preamble.push(RawFragment::new(r#"__read_args='-A'"#).to_frag());
-            }
-            ShellType::Ksh => {
-                preamble.push(RawFragment::new(r#"set -m"#).to_frag());
-            }
+    fn gen_preamble(&self, meta: &TranslateMetadata) -> FragmentKind {
+        let mut preamble = meta.target.shell.shell_options();
+        if meta.target.shell == ShellType::Ksh {
+            preamble.push(RawFragment::new("set -m").to_frag());
         }
-        if sudo_used {
+        if meta.sudo_used {
             preamble.push(RawFragment::new(include_str!("preambles/sudo.sh").trim_end()).to_frag());
         }
-        if shellname_used {
+        if meta.shellname_used {
             preamble.push(
                 RawFragment::new(include_str!("preambles/shellname.sh").trim_end())
                     .to_frag(),
             );
         }
-        if shellversion_used {
+        if meta.shellversion_used {
             preamble.push(
                 RawFragment::new(include_str!("preambles/shellversion.sh").trim_end())
                     .to_frag(),
@@ -409,12 +395,7 @@ impl AmberCompiler {
         let mut result = BlockFragment::new(Vec::new(), false);
         // The preamble is generated after the body so that only builtins
         // actually present in the output pull in their preamble variables.
-        result.append(self.gen_preamble(
-            meta_translate.sudo_used,
-            meta_translate.shellname_used,
-            meta_translate.shellversion_used,
-            &meta_translate.target.shell,
-        ));
+        result.append(self.gen_preamble(&meta_translate));
         if self.options.trace {
             result.append(RawFragment::new("set -x").to_frag());
         }
@@ -425,8 +406,22 @@ impl AmberCompiler {
             optimize_fragments(&mut result);
         }
 
-        let mut result = result.to_string(&mut meta_translate);
+        // Wrap code in an anonymous function so that zsh's `emulate ksh` doesn't spill over after source
+        if meta_translate.target.shell == ShellType::Zsh {
+            result = BlockFragment::new(
+                vec![
+                    RawFragment::new("() {").to_frag(),
+                    // In Zsh anonymous function `$0` is set to `(anon)` - provide the correct script name
+                    RawFragment::new(r#"0="$1""#).to_frag(),
+                    RawFragment::new("shift").to_frag(),
+                    result,
+                    RawFragment::new(r#"} "$0" "$@""#).to_frag(),
+                ],
+                false,
+            ).to_frag();
+        }
 
+        let mut result = result.to_string(&mut meta_translate);
         let filters = self
             .options
             .no_proc

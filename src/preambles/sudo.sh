@@ -1,1 +1,7 @@
-[ "$EUID" -ne 0 ] && { { command -v sudo >/dev/null 2>&1 && __sudo=sudo; } || { command -v doas >/dev/null 2>&1 && __sudo=doas; }; }
+__sudo=
+if [ "${EUID:-$(command -p id -u)}" -ne 0 ]; then
+    __sudo=$(
+        unset -f sudo doas 2>/dev/null || :
+        command -v sudo || command -v doas || :
+    )
+fi

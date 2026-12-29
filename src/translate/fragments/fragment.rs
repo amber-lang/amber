@@ -6,6 +6,7 @@ use super::{
 };
 use crate::translate::fragments::{arithmetic::ArithmeticFragment, condition::ConditionFragment};
 use crate::utils::TranslateMetadata;
+use crate::fragments;
 
 pub trait FragmentRenderable {
     fn to_string(self, meta: &mut TranslateMetadata) -> String;
@@ -40,6 +41,19 @@ impl FragmentKind {
             }
             FragmentKind::Subprocess(sub) => FragmentKind::Subprocess(sub.with_quotes(value)),
             FragmentKind::Arithmetic(arith) => FragmentKind::Arithmetic(arith.with_quotes(value)),
+            _ => self,
+        }
+    }
+
+    /// Text concatenation produces nested lists. Protect each boolean command
+    /// substitution when the result is passed as a shell argument.
+    pub fn quote_conditions(self) -> Self {
+        match self {
+            Self::Condition(ref c) if c.with_subprocess => fragments!("\"", self, "\""),
+            Self::List(mut list) => {
+                list.values = list.values.into_iter().map(Self::quote_conditions).collect();
+                Self::List(list)
+            }
             _ => self,
         }
     }
