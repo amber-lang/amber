@@ -1,0 +1,11 @@
+// Output
+// 2
+
+fun value(): Int {
+    while false {
+        return 1
+    }
+    return 2
+}
+
+echo(value())
