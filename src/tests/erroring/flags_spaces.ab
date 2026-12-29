@@ -1,0 +1,5 @@
+// Output
+// Unknown compiler flag '#[two words]'
+
+#[two words]
+echo(1)
