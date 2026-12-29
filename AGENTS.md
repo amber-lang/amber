@@ -28,4 +28,6 @@ Contributors must disclose which AI tool (if any) was used to produce the contri
 
 ## Shell compatibility
 
-Amber's generated code and stdlib must run on all supported shells: bash 3.2 through 5.3, ksh and zsh. When changing the compiler, the stdlib or any shell-facing behavior, run the tests with `AMBER_TEST_TARGET` set for the relevant targets (for example `bash-3.2`, `bash-4.3`, `zsh`, `ksh`) instead of relying only on the local default shell. Keep in mind that snapshot files are per shell target.
+Amber's generated code and stdlib must run on all supported shells: bash 3.2 through 5.3, ksh and zsh. When changing the compiler, the stdlib or any shell-facing behavior, run the tests for the relevant targets (for example `bash-3.2`, `bash-4.3`, `zsh`, `ksh`) instead of relying only on the local default shell.
+
+`AMBER_TEST_TARGET` selects the compiler target only — it does not select the executable that runs the tests. The runtime shell comes from `AMBER_SHELL` (or from `PATH` when unset), so testing with `AMBER_TEST_TARGET=bash-3.2` while the local `bash` is 5.x runs the tests against the wrong shell version. Always set `AMBER_SHELL` to a runtime executable matching the target, or use the Docker strategy (`AMBER_TEST_STRATEGY=docker` with `AMBER_TEST_ARGS`) as CI does. Snapshot files are per-shell target.
