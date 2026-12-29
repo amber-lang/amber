@@ -1,0 +1,6 @@
+// Output
+// Empty failed block
+// end
+
+$ false $ failed { }
+echo("end")

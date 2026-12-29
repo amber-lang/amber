@@ -1,0 +1,18 @@
+// Output
+// Succeeded
+
+main {
+    trust {
+        silent {
+            $ printf 'hidden' | cat # trailing comment & $
+            $ printf 'hidden'; $
+            $ printf 'hidden' | cat & $
+        }
+        $ wait $
+        suppress {
+            $ ls /nonexistent | cat # trailing comment $
+            $ ls /nonexistent; $
+        }
+    }
+    echo("Succeeded")
+}

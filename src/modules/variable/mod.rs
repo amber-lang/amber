@@ -136,8 +136,8 @@ pub fn handle_identifier_name(
             comment: format!("Identifiers with double underscores cannot be fully uppercase.\nConsider using '{new_name}' instead.")
         });
     }
-    if is_camel_case(name) && !meta.context.cc_flags.contains(&CCFlags::AllowCamelCase) {
-        let flag = get_ccflag_name(CCFlags::AllowCamelCase);
+    if is_camel_case(name) && !meta.context.cc_flags.contains(CCFlags::ALLOW_CAMEL_CASE) {
+        let flag = get_ccflag_name(CCFlags::ALLOW_CAMEL_CASE);
         let msg = Message::new_warn_at_token(meta, tok.clone())
             .message(format!("Identifier '{name}' is not in snake case"))
             .comment([
