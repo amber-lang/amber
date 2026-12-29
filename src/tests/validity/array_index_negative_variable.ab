@@ -1,0 +1,21 @@
+// Output
+// 3
+// 2
+// 1
+
+fun from_end(ref array: [Int], position: Int): Int {
+    return array[-position]
+}
+
+// Bash before 4.3 has no negative indexes
+if shellname() == "bash" and shellversion() < [4, 3] {
+    echo("Succeeded")
+    exit(0)
+}
+
+let array = [1, 2, 3]
+const position = 1
+
+echo(array[-position])
+echo(array[-(position + 1)])
+echo(from_end(array, 3))

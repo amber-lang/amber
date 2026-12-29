@@ -1,0 +1,5 @@
+// Output
+// Unknown compiler flag '#[allow_absurd_cats]'
+
+#[allow_absurd_cats]
+echo("1" as Num)

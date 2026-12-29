@@ -9,6 +9,12 @@ fn test_stdlib(input: &str) {
     script_test(input, TestOutcomeTarget::Success);
 }
 
+/// Functions whose output depends on the system
+#[test_resources("src/tests/stdlib/no_output/env_*.ab")]
+fn test_stdlib_no_output(input: &str) {
+    script_test(input, TestOutcomeTarget::Success);
+}
+
 /// Unit tests for stdlib module
 mod stdlib_tests {
     use crate::stdlib::resolve;

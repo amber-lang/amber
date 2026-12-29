@@ -1,0 +1,9 @@
+// Output
+// Function 'missing' does not exist
+
+const a = len([1]) > 1
+
+if {
+    a: echo(1)
+    else: missing()
+}
