@@ -9,14 +9,29 @@ use std::process::Command;
 
 /// Returns the shell of the target if it is installed
 fn find_installed_shell(target: ShellType) -> Option<Command> {
-    let name = target.family_name();
+    // The CI runs every version of Bash in a container
+    let is_docker = std::env::var("AMBER_TEST_STRATEGY").is_ok_and(|strategy| strategy == "docker");
+    let find_shell = || match target {
+        ShellType::BashLegacy | ShellType::BashModern if is_docker => AmberCompiler::find_shell(None),
+        _ => Some(Command::new(target.family_name())),
+    };
     // The `ksh` of macOS is older and does not support everything that the scripts use
     let check = match target {
         ShellType::Ksh => r#"case "${.sh.version}" in *93u+m*) ;; *) exit 1 ;; esac"#,
         _ => ":",
     };
-    let output = Command::new(name).args(["-c", check]).output().ok()?;
-    output.status.success().then(|| Command::new(name))
+    let is_installed = find_shell()?.args(["-c", check]).output().is_ok_and(|output| output.status.success());
+    if is_installed { find_shell() } else { None }
+}
+
+/// Scripts print `Succeeded` instead of their output when Bash is too old for a feature
+fn can_skip(target: ShellType, code: &str) -> bool {
+    let check = "(( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 403 ))";
+    target == ShellType::BashLegacy
+        && code.contains("shellversion() < ")
+        && find_installed_shell(target)
+            .and_then(|mut shell| shell.args(["-c", check]).status().ok())
+            .is_some_and(|status| status.success())
 }
 
 fn test_scripts_on_target(target: ShellType) {
@@ -31,6 +46,9 @@ fn test_scripts_on_target(target: ShellType) {
         "variable_ref_",
     ];
     let is_installed = find_installed_shell(target).is_some();
+    if !is_installed {
+        eprintln!("The scripts are only compiled for {target}, because no supported shell is installed");
+    }
     let mut count = 0;
     for entry in fs::read_dir("src/tests/validity").expect("Failed to list the scripts") {
         let path = entry.expect("Failed to list the scripts").path();
@@ -59,8 +77,10 @@ fn test_scripts_on_target(target: ShellType) {
         let expected = if expected.is_empty() { SUCCEEDED.to_string() } else { expected };
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stdout = stdout.trim_end_matches('\n');
-        // Scripts print this instead when the version of the shell does not support a feature
-        if stdout != SUCCEEDED {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        assert!(output.status.success(), "{name} on {target}: {}, {stderr}", output.status);
+        assert_eq!(stderr, "", "{name} on {target}");
+        if stdout != SUCCEEDED || !can_skip(target, &code) {
             assert_eq!(stdout, expected, "{name} on {target}");
         }
     }
