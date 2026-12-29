@@ -332,6 +332,15 @@ fn test_cli_script_with_subcommand() {
             predicate::str::contains(format!("Cannot use the script '{script}' and the command 'eval' together"))
                 .and(predicate::str::contains(format!("amber run {script} eval"))),
         );
+    // An option before the script can have the name of a command as its value
+    Command::new(amber_bin())
+        .args(["--no-proc", "run", "it's my script.ab", "eval", "echo(1)"])
+        .assert()
+        .failure()
+        .stderr(
+            predicate::str::contains("and the command 'eval' together")
+                .and(predicate::str::contains(r"amber run 'it'\''s my script.ab' eval")),
+        );
     // Other arguments still belong to the script
     Command::new(amber_bin()).args([script, "other"]).assert().success();
 }
