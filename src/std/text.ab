@@ -249,20 +249,10 @@ pub fun uppercase(text: Text): Text {
 /// ```
 #[allow_absurd_cast]
 pub fun parse_int(text: Text): Int? {
-    const re_int = "^[+-]?[0-9]+$"
-    let digits = trim(text)
-    $ [[ {digits} =~ {re_int} ]] $?
-    let sign = starts_with(digits, "-") then "-" else ""
     // Shells read a number with leading zeros as octal
-    trust $ {nameof(digits)}="\$\{{nameof(digits)}#[+-]}" $
-    trust $ {nameof(digits)}="\$\{{nameof(digits)}#"\$\{{nameof(digits)}%%[!0]*}"}" $
-    if digits == "" {
-        digits = "0"
-        sign = ""
-    }
-    // The number has to fit into an integer of the shell
-    $ [ "{digits}" -eq "{digits}" ] 2>/dev/null $?
-    return "{sign}{digits}" as Int
+    const number = trust $ sed -nE 's/^[[:space:]]*(\\+|(-))?0*([0-9]+)[[:space:]]*\$/\\2\\3/p' <<< "{text}" $
+    $ [ -n "{number}" ] && [ "{number}" -eq "{number}" ] 2>/dev/null $?
+    return number as Int
 }
 
 /// Attempts to parse a given text into a `Num` number.
