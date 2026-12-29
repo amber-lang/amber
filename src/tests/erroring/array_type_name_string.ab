@@ -1,0 +1,4 @@
+// Output
+// 'String' is not a valid data type. Did you mean 'Text'?
+
+const a = [String]

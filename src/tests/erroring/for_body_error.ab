@@ -1,0 +1,6 @@
+// Output
+// Function 'missing' does not exist
+
+for item in [1] {
+    missing()
+}
