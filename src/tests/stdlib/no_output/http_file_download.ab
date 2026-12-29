@@ -17,11 +17,35 @@ fun download_with(tool: Text, path: Text) {
     if file_exists("{dir}/args"): echo(trust file_read("{dir}/args"))
 }
 
+// The tools are replaced with stubs that only return an exit code.
+// `curl` returns 0 for an error page of the server, unless it gets `--fail`.
+fun download_with_code(tool: Text, code: Int) {
+    const dir = trust temp_dir_create("amber-XXXX", true, true)
+    const old_path = trust $ echo "\$PATH" $
+    trust $ ln -s "\$(command -v dirname)" "\$(command -v basename)" "{dir}" $
+    trust $ printf '%s\n' '#!/bin/sh' 'case "\$\{0##*/} \$*" in "curl "*--fail*) ;; "curl "*) exit 0 ;; esac' 'exit {code}' > "{dir}/{tool}" $
+    trust $ chmod +x "{dir}/{tool}" $
+    trust $ PATH="{dir}" $
+    file_download("http://localhost/a.txt", "a.txt") exited(status_code) {
+        if status_code == 0 {
+            echo("{tool} ok")
+        } else {
+            echo("{tool} failed with {status_code}")
+        }
+    }
+    trust $ PATH="{old_path}" $
+}
+
 main {
     download_with("wget", "out/file name.txt")
     download_with("aria2c", "out/file name.txt")
     download_with("aria2c", "-file.txt")
     download_with("aria2c", "out/")
+
+    for tool in ["curl", "wget", "aria2c"] {
+        download_with_code(tool, 22)
+        download_with_code(tool, 0)
+    }
 
     const tmpdir = temp_dir_create("amber-XXXX", true, true)?
     trust cd(tmpdir)
