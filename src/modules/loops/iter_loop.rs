@@ -7,7 +7,7 @@ use crate::modules::loops::utils::iter_loop_range::IterLoopRange;
 use crate::modules::prelude::*;
 use crate::modules::prelude::{FragmentKind, RawFragment};
 use crate::modules::types::{Type, Typed};
-use crate::modules::variable::variable_name_extensions;
+use crate::modules::variable::{handle_identifier_name, variable_name_extensions};
 use crate::translate::symbol_mangler::SymbolMangler;
 use crate::translate::fragments::var_expr::VarIndexValue;
 use crate::translate::module::TranslateModule;
@@ -187,6 +187,10 @@ impl TranslateModule for IterLoop {
 
 impl TypeCheckModule for IterLoop {
     fn typecheck(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
+        if let Some(index) = &self.iter_index {
+            handle_identifier_name(meta, index, &self.iter_index_tok)?;
+        }
+        handle_identifier_name(meta, &self.iter_name, &self.iter_name_tok)?;
         self.iter_expr.typecheck(meta)?;
 
         // Determine iterator type after typechecking

@@ -4,7 +4,7 @@ use crate::modules::expression::literal::status::STATUS_VARIABLE;
 use crate::modules::prelude::*;
 use crate::modules::statement::stmt::StmtType;
 use crate::modules::types::Type;
-use crate::modules::variable::variable_name_extensions;
+use crate::modules::variable::{handle_identifier_name, variable_name_extensions};
 use crate::utils::context::{VariableDecl, VariableDeclWarn};
 use crate::utils::metadata::ParserMetadata;
 use crate::{fragments, raw_fragment};
@@ -238,6 +238,7 @@ impl TypeCheckModule for FailureHandler {
             && (self.failure_type == FailureType::Failed
                 || self.failure_type == FailureType::Exited)
         {
+            handle_identifier_name(meta, &self.param_name, &self.param_name_tok)?;
             meta.with_push_scope(true, |meta| {
                 let var = VariableDecl::new(self.param_name.clone(), Type::Int).with_warn(
                     VariableDeclWarn::from_token(meta, self.param_name_tok.clone()),

@@ -4,7 +4,7 @@ pub mod parse;
 
 use self::check::{
     handle_existing_function, register_function, validate_failability, validate_optional_params,
-    validate_unique_param_names,
+    validate_param_names,
 };
 use self::parse::{
     is_functions_comment_doc, parse_parameters, parse_return_type, scan_body_for_failure,
@@ -156,7 +156,7 @@ impl TypeCheckModule for FunctionDeclaration {
         handle_existing_function(meta, &self.name_token)?;
 
         meta.with_context_fn(Context::set_cc_flags, self.flags, |meta| {
-            validate_unique_param_names(meta, &self.params)?;
+            validate_param_names(meta, &self.params)?;
             validate_optional_params(meta, &mut self.params)?;
 
             // Capture lightweight declaration-site environment referencing the shared GlobalScope
