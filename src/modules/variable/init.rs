@@ -54,8 +54,8 @@ impl SyntaxModule<ParserMetadata> for VariableInit {
         self.is_const = keyword == "const";
         self.tok = meta.get_current_token();
 
-        if self.is_public && !self.is_const && !meta.context.cc_flags.contains(&CCFlags::AllowPublicMutable) {
-            let flag = get_ccflag_name(CCFlags::AllowPublicMutable);
+        if self.is_public && !self.is_const && !meta.context.cc_flags.contains(CCFlags::ALLOW_PUBLIC_MUTABLE) {
+            let flag = get_ccflag_name(CCFlags::ALLOW_PUBLIC_MUTABLE);
             return error!(meta, self.tok.clone() => {
                 message: "Public variables must be constants",
                 comment: format!("Mutable public variables create shared global state.\nUse 'pub const' or add '#[{flag}]' to allow this.")

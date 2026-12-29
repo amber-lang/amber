@@ -206,7 +206,7 @@ fn test_validate_input_existence_missing_file() {
     let input = PathBuf::from("nonexistent_file.ab");
     let result = validate_input_existence(&input);
     assert!(result.is_err());
-    assert_eq!(result.unwrap_err().to_string(), "Input does not exist");
+    assert_eq!(result.unwrap_err().to_string(), "Input 'nonexistent_file.ab' does not exist");
 }
 
 #[test]
@@ -230,10 +230,10 @@ fn test_validate_output_dir_existing_dir() {
 fn test_validate_output_dir_not_a_dir() {
     use crate::validate_output_dir;
     let temp_dir = tempdir().unwrap();
-    let output = Some(temp_dir.path().join("file.txt"));
-    let result = validate_output_dir(&output);
-    assert!(result.is_err());
-    assert_eq!(result.unwrap_err().to_string(), "Output is not a directory");
+    let file = temp_dir.path().join("file.txt");
+    std::fs::write(&file, "").unwrap();
+    let result = validate_output_dir(&Some(file.clone()));
+    assert_eq!(result.unwrap_err(), format!("Output '{}' is not a directory", file.display()));
 }
 
 #[test]

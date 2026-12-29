@@ -158,12 +158,16 @@ pub trait Typed {
 // Tries to parse the type - if it fails, it fails loudly
 pub fn parse_type(meta: &mut ParserMetadata) -> Result<Type, Failure> {
     let tok = meta.get_current_token();
-    try_parse_type(meta).map_err(|_| {
-        Failure::Loud(Message::new_err_at_token(meta, tok).message("Expected a data type"))
+    try_parse_type(meta).map_err(|err| match err {
+        // It explains the mistake, for example a type name of another language
+        Failure::Loud(_) => err,
+        Failure::Quiet(_) => {
+            Failure::Loud(Message::new_err_at_token(meta, tok).message("Expected a data type"))
+        }
     })
 }
 
-// Tries to parse the type - if it fails, it fails quietly
+// Tries to parse the type - if it fails, it fails quietly, or loudly if the mistake is known
 pub fn try_parse_type(meta: &mut ParserMetadata) -> Result<Type, Failure> {
     let mut types = vec![try_parse_simple_type(meta)?];
     // Parse union type
@@ -221,7 +225,8 @@ fn try_parse_simple_type(meta: &mut ParserMetadata) -> Result<Type, Failure> {
                                 token(meta, "]")?;
                                 Ok(Type::Array(Box::new(result_type)))
                             }
-                            Err(_) => {
+                            Err(Failure::Loud(err)) => Err(Failure::Loud(err)),
+                            Err(Failure::Quiet(_)) => {
                                 meta.set_index(index);
                                 Err(Failure::Quiet(PositionInfo::at_eof(meta)))
                             }
