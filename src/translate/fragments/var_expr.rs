@@ -222,7 +222,7 @@ impl VarExprFragment {
         if self.is_ref {
             name = match meta.target.shell {
                 ShellType::Ksh | ShellType::BashModern => format!("{dollar}{{!{name}}}"),
-                ShellType::BashLegacy | ShellType::Ash => format!("{dollar}{{{name}}}"),
+                ShellType::BashLegacy | ShellType::Sh => format!("{dollar}{{{name}}}"),
                 // Zsh's `${(P)name}` only dereferences scalar namerefs
                 ShellType::Zsh => {
                     if self.is_array_ref {
@@ -304,7 +304,7 @@ impl VarExprFragment {
                     format!("{quote}{dollar}{{{prefix}{name}{suffix}}}{quote}")
                 }
             }
-            ShellType::Ash => {
+            ShellType::Sh => {
                 let is_array = self.kind.is_array() && self.render_type != ArrayKeys;
                 // we only need dereference if:
                 // - variable is a reference or an array
@@ -349,7 +349,7 @@ impl VarExprFragment {
         index: Option<Box<VarIndexValue>>,
     ) -> String {
         
-        if matches!(meta.target.shell, ShellType::Ash) {
+        if matches!(meta.target.shell, ShellType::Sh) {
             match (&self.kind, index.map(|var| *var)) {
                 (_, Some(VarIndexValue::Index(index))) => {
                     let index = index.with_quotes(false).to_string(meta);
@@ -401,6 +401,36 @@ impl VarExprFragment {
         }
     }
 
+    pub fn generate_array_helper(
+        meta: &mut TranslateMetadata,
+        name: &str,
+        quoted: bool,
+        copy_from: Option<Vec<String>>,
+        as_ref: bool
+    ) {
+        let quotes = if quoted { "1" } else { "" };
+        // if the variable is a reference to another array, we pass its value (containing the reference variable name)
+        let reconstruct_helper = if as_ref {
+            raw_fragment!("__build_array_to_string \"${{{name}}}\"")
+        } else if let Some(arrays) = copy_from {
+            raw_fragment!(
+                "__build_array_to_string \"{name}\" '{quotes}' {}",
+                arrays.iter().map(|s| format!("\"{}\"", s)).collect::<String>()
+            )
+        } else {
+            raw_fragment!("__build_array_to_string \"{name}\"")
+        };
+                        
+        let stmt = raw_fragment!("{name}_deref=\"${{__generated_array_string}}\"");
+        let last_stmt = meta.stmt_queue.iter().last();
+        
+        // prevent duplicate helper calls, e.g. when the same variable is invoked multiple times in one statement
+        if last_stmt != Some(&reconstruct_helper) && last_stmt != Some(&stmt) {
+            meta.stmt_queue.push_back(reconstruct_helper);
+            meta.stmt_queue.push_back(stmt);
+        };
+    }
+
     fn render_deref_variable(
         self,
         meta: &mut TranslateMetadata,
@@ -408,7 +438,7 @@ impl VarExprFragment {
         name: &str,
         suffix: &str,
     ) -> String {
-        let is_array = self.kind.is_array() && !matches!(meta.target.shell, ShellType::Ash);
+        let is_array = self.kind.is_array() && !matches!(meta.target.shell, ShellType::Sh);
         let arr_open = if is_array { "(" } else { "" };
         let arr_close = if is_array { ")" } else { "" };
         let quote = if self.is_quoted { meta.gen_quote() } else { "" };
@@ -419,7 +449,7 @@ impl VarExprFragment {
                     return format!("{quote}{dollar}{{!{name}}}{quote}");
                 }
                 ShellType::Zsh => return format!("{quote}{dollar}{{(P){name}}}{quote}"),
-                ShellType::Ksh | ShellType::Ash => ()
+                ShellType::Ksh | ShellType::Sh => ()
             }
         }
 
@@ -444,25 +474,16 @@ impl VarExprFragment {
                 );
                 format!("{quote}{dollar}{{{var_name}{suffix}}}{quote}")
             }
-            ShellType::Ash => {
+            ShellType::Sh => {
                 if self.kind.is_array() || self.is_array_ref || self.is_array_to_string {
                     if self.with_array_reconstruct || self.is_length || !self.is_declared {
-                        // if the variable is a reference to another array, we pass its value (containing the reference variable name)
-                        let reconstruct_helper = if self.is_ref {
-                            raw_fragment!("__build_array_to_string \"${{{name}}}\"")
-                        } else if self.is_array_ref {
-                            raw_fragment!("__build_array_to_string \"{name}\" '' \"${{{name}}}\" ")
+                        if self.is_array_ref {
+                            VarExprFragment::generate_array_helper(meta, name, true, Some(vec![
+                                    format!("${{{var_name}}}")
+                                ]), self.is_ref);
                         } else {
-                            raw_fragment!("__build_array_to_string \"{name}\"")
-                        };
-                        
-                        let stmt = raw_fragment!("{var_name}=\"${{__generated_array_string}}\"");
-                        let last_stmt = meta.stmt_queue.iter().last();
-                        // prevent duplicate helper calls, e.g. when the same variable is invoked multiple times in one statement
-                        if last_stmt != Some(&reconstruct_helper) && last_stmt != Some(&stmt) {
-                            meta.stmt_queue.push_back(reconstruct_helper);
-                            meta.stmt_queue.push_back(stmt);
-                        };
+                            VarExprFragment::generate_array_helper(meta, name, true, None, self.is_ref);
+                        }
                     }
 
                     // it's cheaper for 'render_deref_variable()' to handle length logic, 

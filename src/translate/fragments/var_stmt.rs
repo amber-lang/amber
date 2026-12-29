@@ -107,7 +107,7 @@ impl VarStmtFragment {
     pub fn render_variable_name(&self, meta: &mut TranslateMetadata) -> String {
         let variable = self.get_name();
 
-        if matches!(meta.target.shell, ShellType::Zsh | ShellType::BashLegacy | ShellType::Ash)
+        if matches!(meta.target.shell, ShellType::Zsh | ShellType::BashLegacy | ShellType::Sh)
             && self.is_ref
             && self.is_declared
         {
@@ -125,25 +125,24 @@ impl VarStmtFragment {
         let is_eval = meta.eval_ctx;
         let is_array = self.kind.is_array();
         let is_append = operator == "+=";
-        let mut value = String::new();
-        
+        let mut is_empty_array = false;
 
         let escape_eval = meta.eval_ctx && matches!(meta.target.shell, ShellType::BashLegacy | ShellType::Zsh);
         let fragment_eval = meta.eval_ctx && !escape_eval;
         let value_eval = fragment_eval && !matches!(self.kind, Type::Num);
 
-        let assignment = if matches!(meta.target.shell, ShellType::Ash) {
+        let assignment = if matches!(meta.target.shell, ShellType::Sh) {
             let mut assignment_parts = vec![];
             let index = self.index.unwrap_or_default().to_string(meta);
             let quotes = meta.gen_quote();
             let dollar = meta.gen_dollar();
             let indent = meta.gen_indent();
-            if is_append {
-                // when appending to array, we have to manually get the last index, increment it and then write the value to that index
-                if is_array {
-                    meta.eval_ctx = true;
-                    value = self.value.with_quotes(false).to_string(meta);
-                    meta.eval_ctx = is_eval;
+            if is_array {
+                if is_append {
+                    // when appending to array, we have to manually get the last index, increment it and then write the value to that index
+                    let value = eval_context!(meta, true, { 
+                        self.value.with_quotes(false).to_string(meta) 
+                    });
                     // we have to generate index statement separately,
                     // because otherwise we will either have outdated value when expanding directly
                     // (because everything is in one command),
@@ -163,71 +162,71 @@ impl VarStmtFragment {
                         ]
                     );
                 } else {
-                    meta.eval_ctx = meta.eval_ctx && !matches!(self.kind, Type::Num);
-                    value = self.value.with_quotes(false).to_string(meta);
-                    meta.eval_ctx = is_eval;
-                    
-                    assignment_parts.push(
-                        format!("{var_name}{index}={quotes}{dollar}{{{var_name}}}{value}{quotes}")
-                    )
-                }
-            } else {
-                // we have to manually construct array and declare each of its array keys
-                let value = if let FragmentKind::List(array_keys) = *self.value {
-                    let mut curr_index = -1;
-                    let mut array_string: Vec<String> = vec![];
-                    if meta.eval_ctx {
-                        assignment_parts.push(String::from("\n"));
-                    }
+                    // because we generate an array using a separate helper function,
+                    // we don't have any traditional array variable declaration,
+                    // meaning that the generated deref function is unused,
+                    // so in case we generate a dereference, we simply omit a statement
 
-                    // render statement for each element
-                    array_keys.values.iter().for_each(|element| {
-                        let element = element.clone().with_quotes(false).to_string(meta);
-                        curr_index += 1;
-                        assignment_parts.push(
-                            format!("{indent}{var_name}_{curr_index}={quotes}{element}{quotes}\n")
+                    // TODO: separate array helper function generation from `render_deref_variable`
+
+                    // we have to manually construct array and declare each of its array keys
+                    let value = if let FragmentKind::List(array_keys) = *self.value {
+                        let mut curr_index = -1;
+                        let mut array_string: Vec<String> = vec![];
+                        if meta.eval_ctx {
+                            assignment_parts.push(String::from("\n"));
+                        }
+
+                        // render statement for each element
+                        array_keys.values.iter().for_each(|element| {
+                            let element = element.clone().with_quotes(false).to_string(meta);
+                            curr_index += 1;
+                            assignment_parts.push(
+                                format!("{indent}{var_name}_{curr_index}={quotes}{element}{quotes}\n")
+                            );
+                            array_string.push(element);
+                        });
+                    
+                        // generate a string containing space-separated indexes
+                        let result = (0..=curr_index).map(|i| i.to_string()).collect::<Vec<_>>().join(" ");
+
+                        // we pregenerate the length and array string in case it's an anonymous array,
+                        // because then we can't use `__array_to_string`
+                        assignment_parts.extend(
+                            [
+                                format!("{indent}{var_name}_deref={quotes}{}{quotes}\n", array_string.join(" ")),
+                                format!("{indent}__array_length={}\n{indent}", curr_index + 1),
+                            ]
                         );
-                        array_string.push(element);
-                    });
-                    
-                    // generate a string containing space-separated indexes
-                    let result = (0..=curr_index).map(|i| i.to_string()).collect::<Vec<_>>().join(" ");
 
-                    // we pregenerate the length and array string in case it's an anonymous array,
-                    // because then we can't use `__array_to_string`
-                    assignment_parts.extend(
-                        [
-                            format!("{indent}{var_name}_deref={quotes}{}{quotes}\n", array_string.join(" ")),
-                            format!("{indent}__array_length={}\n{indent}", curr_index + 1),
-                        ]
-                    );
-
-                    format!("{quotes}{result}{quotes}")
-                } else {
-                    meta.eval_ctx = meta.eval_ctx && !matches!(self.kind, Type::Num);
-                    
-                    // to copy an array, we first generate a simple statement to save the source array name,
-                    // and then generate an expression invoking '__array_to_string'
-                    if is_array && !self.is_ref {
-                        if let FragmentKind::VarExpr(var) = *self.value {
-                            value = var
+                        format!("{quotes}{result}{quotes}")
+                    } else if !self.is_ref {
+                        // to copy an array, we first generate a simple statement to save the source array name,
+                        // and then generate an expression invoking '__array_to_string'
+                        let value = if let FragmentKind::VarExpr(var) = *self.value {
+                            var
                             .with_array_reconstruct(false)
                             .with_ref(false)
-                            .to_string(meta);
-                        }
-                        meta.stmt_queue.push_back(
-                            raw_fragment!("{var_name}={value}\n")
-                        );
-                        VarExprFragment::new(&var_name, self.kind)
-                            .with_array_reconstruct(true)
-                            .with_array_ref(true)
+                            .with_quotes(false)
                             .to_string(meta)
+                        } else {
+                            self.value.with_quotes(false).to_string(meta)
+                        };
+                        VarExprFragment::generate_array_helper(meta, &var_name, false, Some(vec![value]), false);
+                        format!("\"${{{var_name}}}\"")
                     } else {
                         self.value.to_string(meta)
-                    }
-                };
+                    };
+
+                    assignment_parts.push(
+                         format!("{var_name}{operator}{value}")
+                    );
+                }
+            } else {     
+                meta.eval_ctx = meta.eval_ctx && !matches!(self.kind, Type::Num);
+                let value = eval_context!(meta, value_eval, { self.value.with_quotes(!is_append).to_string(meta) });
                 meta.eval_ctx = is_eval;
-                if !index.is_empty() {
+                let var_name = if !index.is_empty() {
                     // since Amber can't track array indexes at runtime,
                     // we cannot be sure whether the index already exists in the array,
                     // so we append it to array regardless,
@@ -235,25 +234,32 @@ impl VarStmtFragment {
                     assignment_parts.extend(
                         [
                             format!("{var_name}={quotes}{dollar}{{{var_name}}} {index}{quotes}\n"),
-                            indent,
-                            format!("{var_name}_{index}{operator}{value}")
+                            indent
                         ]
                     );
-                } else { 
+                    format!("{var_name}_{index}")
+                } else {
+                    var_name.clone()
+                };
+
+                if ! is_append {
+                    assignment_parts.push(format!("{var_name}{operator}{value}"));
+                } else {
                     assignment_parts.push(
-                        format!("{var_name}{operator}{value}")
-                    );
+                        format!("{var_name}={quotes}{dollar}{{{var_name}}}{value}{quotes}")
+                    )
                 }
             }
             assignment_parts.join("")
         } else { 
-            value = eval_context!(meta, value_eval, { self.value.to_string(meta) });
+            let value = eval_context!(meta, value_eval, { self.value.to_string(meta) });
             let index = self.index.map(|index| {
                 eval_context!(meta, fragment_eval, {
                     format!("[{}]", index.to_string(meta))
                 })
             }).unwrap_or_default();
 
+            is_empty_array = is_array && value.is_empty();
 
             let suffix = if self.kind.is_array() && !self.is_array_ref {
                 format!("{index}{operator}({value})")
@@ -297,22 +303,22 @@ impl VarStmtFragment {
                     assignment
                 }
             }
-            ShellType::Ash => assignment,
+            ShellType::Sh => assignment,
             ShellType::Ksh => {
                 if self.is_local && is_running_command {
                     format!("typeset {var_name}\n{}{assignment}", meta.gen_indent())
-                } else if is_array && value.is_empty() {                 
-                    // In ksh93, `arr=()` becomes a literal `()` value, and `typeset -a arr`
-                    // does not clear an existing value. `typeset -a arr=()` is required to
-                    // create a real empty array while preserving overwrite semantics.
-                    format!("typeset -a {assignment}")
                 } else if self.is_local {
-                    if self.is_ref {
+                    if is_empty_array {                 
+                        // In ksh93, `arr=()` becomes a literal `()` value, and `typeset -a arr`
+                        // does not clear an existing value. `typeset -a arr=()` is required to
+                        // create a real empty array while preserving overwrite semantics.
+                        format!("typeset -a {assignment}") 
+                    } else if self.is_ref {
                         format!("typeset -n {assignment}")
                     } else {
                         format!("typeset {assignment}")
                     }
-                } else if is_array && value.is_empty() {
+                } else if is_empty_array {
                     // typeset inside a function would shadow a global array.
                     // set -A clears the existing binding, but leaves it untyped,
                     // so a subsequent +=() would create a compound value.
@@ -345,7 +351,7 @@ impl FragmentRenderable for VarStmtFragment {
     fn to_string(self, meta: &mut TranslateMetadata) -> String {
         match meta.target.shell {
             // if array is a direct reference and is already declared, use eval to modify directly
-            ShellType::BashLegacy | ShellType::Zsh | ShellType::Ash => {
+            ShellType::BashLegacy | ShellType::Zsh | ShellType::Sh => {
                 if self.is_ref && self.is_declared {
                     let stmt =
                         eval_context!(meta, self.is_ref, { self.render_variable_statement(meta) });
