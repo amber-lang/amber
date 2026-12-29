@@ -1,0 +1,6 @@
+// Output
+// Arrays cannot be nested due to the Bash limitations
+
+fun show(value: [[Int]]) {
+    echo(value)
+}

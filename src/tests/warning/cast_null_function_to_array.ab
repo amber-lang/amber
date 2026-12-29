@@ -1,0 +1,8 @@
+// Output
+// Casting a value of type 'Null' to '[Int]' is not recommended
+// 0
+
+fun nothing(): Null {}
+
+const items = nothing() as [Int]
+echo(len(items))

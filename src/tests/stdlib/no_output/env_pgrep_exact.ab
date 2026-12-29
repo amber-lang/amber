@@ -1,9 +1,9 @@
 import { pgrep_exact } from "std/env"
 
 main {
-    // Search for exact "bash" process
-    let pids = pgrep_exact("bash")
-    // May or may not find exact match depending on system
-    // Just verify it doesn't crash
-    echo("Succeeded")
+    // The stub finds two processes, or one of them if the name has to be exact
+    trust $ pgrep() \{ if [ "\$1" = "-x" ] && [ "\$2" = "bash" ]; then echo 42; else printf '7\n42\n'; fi; } $
+    if pgrep_exact("bash") == [42] {
+        echo("Succeeded")
+    }
 }

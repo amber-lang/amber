@@ -1,9 +1,7 @@
 import { uname_kernel_release } from "std/env"
 
 main {
-    let release = uname_kernel_release()
-    // Should return non-empty kernel release version
-    if release != "" {
+    if uname_kernel_release() == trust $ uname -r $ {
         echo("Succeeded")
     }
 }

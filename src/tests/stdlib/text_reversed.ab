@@ -3,8 +3,21 @@ import * from "std/text"
 // Output
 // dlrow olleh
 // E-
+// 2enil
+// 1enil
+// [
+// a]
+// []
 
 main {
     echo(reversed("hello world"))
     echo(reversed("-E"))
-} 
+
+    // The order of the lines is reversed too
+    echo(reversed("line1\nline2"))
+    echo("[{reversed("a\n")}]")
+
+    // Nothing is left of the text if a tool fails
+    trust $ awk() \{ cat > /dev/null; return 1; } $
+    echo("[{reversed("abc")}]")
+}
