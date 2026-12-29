@@ -8,6 +8,9 @@
 // Output [ksh]
 // Condition is always false, block will never execute
 // also_never
+// Output [sh]
+// Condition is always false, block will never execute
+// also_never
 
 if {
     false {

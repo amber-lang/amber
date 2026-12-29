@@ -1,5 +1,5 @@
 let name = shellname()
-if name == "bash" or name == "zsh" or name == "ksh" {
+if name == "bash" or name == "zsh" or name == "ksh" or name == "sh" {
     echo("Succeeded")
 } else {
     echo("Unexpected shell name: {name}")

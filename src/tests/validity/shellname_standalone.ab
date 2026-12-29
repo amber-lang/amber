@@ -5,6 +5,8 @@
 // zsh
 // Output [ksh]
 // ksh
+// Output [sh]
+// sh
 
 const s = shellname()
 echo(s)

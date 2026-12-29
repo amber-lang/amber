@@ -5,6 +5,8 @@
 // 0
 // Output [ksh]
 // 0
+// Output [sh]
+// 0
 
 if shellname() == "bash" {
     echo("1")

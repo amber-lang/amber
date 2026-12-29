@@ -8,6 +8,11 @@
 // 3:delta
 // 0:alpha
 // 3:delta
+// Output [sh]
+// 0:alpha
+// 3:delta
+// 0:alpha
+// 3:changed
 // Output [zsh]
 // 0:alpha
 // 2:

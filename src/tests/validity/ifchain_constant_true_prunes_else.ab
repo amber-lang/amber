@@ -5,7 +5,8 @@
 // third
 // Output [ksh]
 // third
-
+// Output [sh]
+// third
 if {
     shellname() == "bash" {
         echo("first")

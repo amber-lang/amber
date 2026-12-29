@@ -5,6 +5,8 @@
 // 0
 // Output [ksh]
 // 1
+// Output [sh]
+// 1
 
 if "zsh" != shellname() {
     echo("1")

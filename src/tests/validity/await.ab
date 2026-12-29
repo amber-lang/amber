@@ -1,10 +1,22 @@
 import { parse_int } from "std/text"
 
 main {
-    trust $ SECONDS=0 $
-    trust $ sleep 2 & $
-    trust await(pid())
-    const seconds = trust $ printf '%s' "\$SECONDS" $
+    let seconds = "";
+    if shellname() == "sh" {
+        trust {
+            $ SECONDS="\$(date +%S)" $
+            $ sleep 2 & $
+            await(pid())
+            $ {nameof(seconds)}="\$((\$(date +%S)-SECONDS))" $
+        }
+    } else { 
+        trust {
+            $ SECONDS=0 $
+            $ sleep 2 & $
+            await(pid())
+            seconds = $ printf '%s' "\$SECONDS" $
+        }
+    }
     if parse_int(seconds)? >= 2 {
         echo("Succeeded")
     } else {

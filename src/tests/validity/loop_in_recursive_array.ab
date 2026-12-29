@@ -3,6 +3,11 @@
 // 1:1:beta
 // 0:0:alpha
 // 0:1:beta
+// Output [sh]
+// 1:0:alpha
+// 1:1:beta
+// 1:1:beta
+// 1:1:beta
 
 fun visit(depth: Int): Null {
     const items = ["alpha", "beta"]

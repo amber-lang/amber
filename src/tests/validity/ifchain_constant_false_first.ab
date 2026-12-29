@@ -5,6 +5,8 @@
 // A
 // Output [ksh]
 // B
+// Output [sh]
+// B
 
 if shellname() == "zsh" {
     echo("A")
