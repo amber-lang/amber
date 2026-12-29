@@ -7,7 +7,8 @@ use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Output, Stdio};
-use std::thread::{self, JoinHandle};
+use std::sync::mpsc::{channel, Receiver};
+use std::thread;
 use std::time::{Duration, Instant};
 
 pub mod cli;
@@ -59,16 +60,22 @@ pub fn eval_amber(code: &str) -> Result<(String, ExitStatus), Message> {
 /// A script of a test that runs longer than this hangs
 pub const SCRIPT_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Runs a command and returns its output, or kills it after the timeout and returns `None`
+/// Runs a command and returns its output. After the timeout it kills the command with everything
+/// that it started, and returns `None`
 pub fn output_with_timeout(command: &mut Command, timeout: Duration) -> Option<Output> {
-    fn read(mut pipe: impl Read + Send + 'static) -> JoinHandle<Vec<u8>> {
+    fn read(mut pipe: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
+        let (sender, receiver) = channel();
         thread::spawn(move || {
             let mut bytes = vec![];
             pipe.read_to_end(&mut bytes).expect("Failed to read the output");
-            bytes
-        })
+            // Nobody waits for the output after the timeout
+            let _ = sender.send(bytes);
+        });
+        receiver
     }
 
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -79,22 +86,25 @@ pub fn output_with_timeout(command: &mut Command, timeout: Duration) -> Option<O
     let stdout = read(child.stdout.take().unwrap());
     let stderr = read(child.stderr.take().unwrap());
     let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().expect("Failed to wait for the shell") {
-            break status;
-        }
-        if start.elapsed() > timeout {
-            child.kill().expect("Failed to kill the shell");
-            child.wait().expect("Failed to wait for the shell");
-            return None;
-        }
+    let mut status = None;
+    while status.is_none() && start.elapsed() < timeout {
         thread::sleep(Duration::from_millis(2));
-    };
-    Some(Output {
-        status,
-        stdout: stdout.join().unwrap(),
-        stderr: stderr.join().unwrap(),
-    })
+        status = child.try_wait().expect("Failed to wait for the shell");
+    }
+    // A process in the background can keep the pipes open after the script ends
+    let output = status.and_then(|status| {
+        let stdout = stdout.recv_timeout(timeout.saturating_sub(start.elapsed())).ok()?;
+        let stderr = stderr.recv_timeout(timeout.saturating_sub(start.elapsed())).ok()?;
+        Some(Output { status, stdout, stderr })
+    });
+    if output.is_none() {
+        #[cfg(unix)]
+        let _ = Command::new("sh").args(["-c", &format!("kill -9 -{}", child.id())]).status();
+        // The script can be gone already
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    output
 }
 
 /// Tests script output in case of success or failure
@@ -133,12 +143,26 @@ fn success_needs_exit_code_zero() {
 }
 
 #[test]
+#[cfg(unix)]
 fn hanging_script_is_killed() {
-    let mut command = AmberCompiler::find_shell(None).expect("Failed to find a shell");
-    let start = Instant::now();
-    let output = output_with_timeout(command.args(["-c", "sleep 30"]), Duration::from_millis(200));
-    assert!(output.is_none());
-    assert!(start.elapsed() < Duration::from_secs(10));
+    let dir = tempfile::tempdir().expect("Failed to create a directory");
+    let file = dir.path().join("pid");
+    // The second script ends, but its process in the background keeps the output open
+    for end in ["wait", "exit 0"] {
+        let script = format!("sleep 30 & echo $! > '{}'; {end}", file.display());
+        let start = Instant::now();
+        let output = output_with_timeout(Command::new("sh").args(["-c", &script]), Duration::from_millis(500));
+        assert!(output.is_none(), "{end}");
+        assert!(start.elapsed() < Duration::from_secs(10), "{end}");
+        let pid = fs::read_to_string(&file).expect("Failed to read the process ID");
+        // A killed process can be listed until its new parent collects it
+        let check = format!(
+            "for _ in 1 2 3 4 5 6 7 8 9 10; do ps -o stat= -p {} | grep -qv '^Z' || exit 0; sleep 0.2; done; exit 1",
+            pid.trim()
+        );
+        let is_gone = Command::new("sh").args(["-c", &check]).status().expect("Failed to run ps");
+        assert!(is_gone.success(), "{end}");
+    }
 }
 
 pub fn compile_code<T: Into<String>>(code: T) -> String {
