@@ -29,12 +29,11 @@ use crate::modules::variable::{
 };
 use crate::parse_statement;
 use crate::translate::module::TranslateModule;
-use crate::utils::cc_flags::{get_ccflag_by_name, CCFlags};
+use crate::utils::cc_flags::{parse_cc_flags, CCFlags};
 use crate::utils::context::Context;
 use crate::utils::metadata::{ParserMetadata, TranslateMetadata};
 use amber_meta::StatementDispatch;
 use heraclitus_compiler::prelude::*;
-use std::collections::HashSet;
 
 #[derive(Debug, Clone, StatementDispatch)]
 pub enum StmtType {
@@ -86,19 +85,15 @@ pub enum StmtType {
 pub struct Statement {
     pub value: Option<StmtType>,
     handler: Option<Box<FailureHandler>>,
-    /// Compiler flags written before the statement. Boxed, because most statements have none
-    #[allow(clippy::box_collection)]
-    flags: Option<Box<HashSet<CCFlags>>>,
+    /// Compiler flags written before the statement
+    flags: CCFlags,
 }
 
 impl Statement {
     /// Parses the compiler flags that may precede the value
     fn parse_flags(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
         let start_token = meta.get_current_token();
-        let mut flags = HashSet::new();
-        while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
-            flags.insert(get_ccflag_by_name(&flag[2..flag.len() - 1]));
-        }
+        let flags = parse_cc_flags(meta)?;
         if flags.is_empty() {
             return Ok(());
         }
@@ -108,7 +103,7 @@ impl Statement {
             Some(word) if word.starts_with("//") => return error!(meta, start_token, "Compiler flags must be placed below the comments of a statement"),
             _ => {}
         }
-        self.flags = Some(Box::new(flags));
+        self.flags = flags;
         Ok(())
     }
 
@@ -118,10 +113,10 @@ impl Statement {
         meta: &mut ParserMetadata,
         mut callback: impl FnMut(&mut Self, &mut ParserMetadata) -> SyntaxResult,
     ) -> SyntaxResult {
-        let Some(flags) = &self.flags else {
+        if self.flags.is_empty() {
             return callback(self, meta);
-        };
-        let flags = meta.context.cc_flags.union(flags).copied().collect();
+        }
+        let flags = meta.context.cc_flags | self.flags;
         meta.with_context_fn(Context::set_cc_flags, flags, |meta| callback(self, meta))
     }
 
@@ -155,7 +150,7 @@ impl SyntaxModule<ParserMetadata> for Statement {
     syntax_name!("Statement");
 
     fn new() -> Self {
-        Statement { value: None, handler: None, flags: None }
+        Statement { value: None, handler: None, flags: CCFlags::empty() }
     }
 
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
