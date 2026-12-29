@@ -1,0 +1,12 @@
+// Output
+// visible
+// redirected
+// handled
+
+main {
+    suppress $ echo visible | cat $?
+    suppress $ sh -c 'echo redirected >&2' 2>&1 $?
+    silent $ true | false $ failed {
+        echo("handled")
+    }
+}

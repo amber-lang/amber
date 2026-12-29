@@ -1,0 +1,58 @@
+// Output
+// Succeeded
+
+import { dir_create, file_extract, temp_dir_create } from "std/fs"
+
+// A broken archive must not damage a file that is already in the target folder
+fun verify_broken_archive(dir_base: Text): Bool {
+    const dir_dst = "{dir_base}/dir_dst_broken"
+    dir_create(dir_dst) failed: return false
+    trust $ echo "not a gzip file" > broken.gz $
+    trust $ echo "keep me" > "{dir_dst}/broken" $
+
+    silent file_extract("broken.gz", dir_dst) failed {
+        const content = trust $ cat "{dir_dst}/broken" $
+        return content == "keep me"
+    }
+
+    return false
+}
+
+// The extracted file must not be readable by more users than the archive
+fun verify_private_archive(dir_base: Text): Bool {
+    const dir_dst = "{dir_base}/dir_dst_private"
+    dir_create(dir_dst) failed: return false
+    trust $ echo "secret" | gzip > private.gz $
+    trust $ chmod 600 private.gz $
+
+    silent file_extract("private.gz", dir_dst) failed: return false
+
+    const mode = trust $ ls -l "{dir_dst}/private" | cut -c1-10 $
+    return mode == "-rw-------"
+}
+
+fun verify_empty_target(): Bool {
+    silent file_extract("empty-target.gz", "") failed(code) {
+        return code == 4
+    }
+    return false
+}
+
+main {
+    const dir_base = temp_dir_create("amber-extract-XXXXXX", true, true)?
+    cd(dir_base)?
+
+    if not verify_broken_archive(dir_base) {
+        echo("Failed extraction did not preserve the existing file")
+        fail(1)
+    }
+    if not verify_private_archive(dir_base) {
+        echo("The extracted file is not private")
+        fail(2)
+    }
+    if not verify_empty_target() {
+        echo("Expected an empty target error")
+        fail(3)
+    }
+    echo("Succeeded")
+}
