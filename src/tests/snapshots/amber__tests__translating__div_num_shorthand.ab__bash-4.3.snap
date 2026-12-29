@@ -50,7 +50,7 @@ Block(
                                     values: [
                                         Raw(
                                             RawFragment {
-                                                value: "awk 'BEGIN { print ARGV[1]",
+                                                value: "command awk 'BEGIN { print ARGV[1]",
                                                 with_condition: false,
                                             },
                                         ),
@@ -159,7 +159,7 @@ Block(
                                     values: [
                                         Raw(
                                             RawFragment {
-                                                value: "awk 'BEGIN { print ARGV[1]",
+                                                value: "command awk 'BEGIN { print ARGV[1]",
                                                 with_condition: false,
                                             },
                                         ),
