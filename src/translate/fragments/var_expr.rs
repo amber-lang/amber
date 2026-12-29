@@ -372,6 +372,7 @@ impl VarExprFragment {
         let quote = if self.is_quoted { meta.gen_quote() } else { "" };
         let dollar = meta.gen_dollar();
         if prefix.is_empty() && suffix.is_empty() {
+            // Only Bash 3.2 and zsh get here, because the other shells have namerefs
             let dereference = if matches!(meta.target.shell, ShellType::Zsh) { "(P)" } else { "!" };
             return format!("{quote}{dollar}{{{dereference}{name}}}{quote}");
         }
