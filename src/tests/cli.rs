@@ -313,19 +313,27 @@ fn test_cli_error_invalid_command() {
 
 #[test]
 fn test_cli_typo_suggestion() {
-    for (typo, command) in [
-        ("buid", "build"),
-        ("runn", "run"),
-        ("rnu", "run"),
-        ("compl", "completion"),
-        ("completoin", "completion"),
-        ("grammar", "grammar-ebnf"),
-    ] {
-        Command::new(amber_bin()).arg(typo).assert().failure().stderr(
-            predicate::str::contains(format!("Unknown command: {typo}"))
-                .and(predicate::str::contains(format!("Did you mean '{command}'?"))),
-        );
+    Command::new(amber_bin()).arg("buid").assert().failure().stderr(
+        predicate::str::contains("Unknown command: buid")
+            .and(predicate::str::contains("Did you mean 'build'?")),
+    );
+
+    // Try the same mistakes with every command
+    use clap::CommandFactory;
+    let cli = crate::Cli::command();
+    let commands: Vec<_> = cli.get_subcommands().map(|command| command.get_name()).collect();
+    for command in &commands {
+        let (start, last) = command.split_at(command.len() - 1);
+        let (beginning, previous) = start.split_at(start.len() - 1);
+        for typo in [
+            start.to_string(),
+            format!("{command}{last}"),
+            format!("{beginning}{last}{previous}"),
+        ] {
+            assert_eq!(crate::find_similar_command(&typo, &commands), Some(*command), "{typo}");
+        }
     }
+
     // Names of scripts are not commands
     for script in ["script.ab", "main", "ab"] {
         Command::new(amber_bin())
