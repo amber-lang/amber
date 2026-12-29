@@ -115,7 +115,7 @@ impl TranslateModule for Lock {
             ShellType::Ksh => "$((.sh.subshell))",
             ShellType::Zsh => "$ZSH_SUBSHELL",
             ShellType::BashModern | ShellType::BashLegacy => "$BASH_SUBSHELL",
-            ShellType::Ash => "$SUBSHELL_PID"
+            ShellType::Sh => "$SUBSHELL_PID"
         };
         // Install EXIT only for the first lock in this shell. A caller may
         // wrap Amber's cleanup between acquisitions to run its own shutdown work.
@@ -123,7 +123,7 @@ impl TranslateModule for Lock {
         // POSIX shell doesn't provide any subshell variable,
         // so we extract the subshell PID from /proc/self/stat and compare those.
         // To preserve filenames with space, we use custom IFS `|` for `for` iterator
-        let register_lock = if matches!(meta.target.shell, ShellType::Ash) {
+        let register_lock = if matches!(meta.target.shell, ShellType::Sh) {
             fragments!(
                 raw_fragment!(
                     r#"read -r __stat < /proc/self/stat
