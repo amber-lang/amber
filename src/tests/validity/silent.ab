@@ -1,3 +1,5 @@
+// Exits with 127
+
 main {
     silent {
         echo("Succeeded")

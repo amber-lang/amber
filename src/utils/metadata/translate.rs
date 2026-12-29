@@ -70,10 +70,6 @@ impl ShellType {
             ShellType::Ksh => "ksh",
         }
     }
-
-    pub fn is_bash_legacy(self) -> bool {
-        matches!(self, ShellType::BashLegacy)
-    }
 }
 
 #[derive(ContextManager)]
@@ -265,6 +261,14 @@ mod tests {
         assert_eq!(ShellType::from_str("bash-3.2"), Ok(ShellType::BashLegacy));
         assert_eq!(ShellType::from_str("zsh"), Ok(ShellType::Zsh));
         assert_eq!(ShellType::from_str("ksh"), Ok(ShellType::Ksh));
+    }
+
+    #[test]
+    fn shell_type_canonical_name_can_be_parsed_back() {
+        for shell in [ShellType::BashModern, ShellType::BashLegacy, ShellType::Zsh, ShellType::Ksh] {
+            assert_eq!(ShellType::from_str(shell.canonical_name()), Ok(shell));
+            assert_eq!(shell.to_string(), shell.canonical_name());
+        }
     }
 
     #[test]

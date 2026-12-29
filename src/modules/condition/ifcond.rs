@@ -29,8 +29,8 @@ impl IfCondition {
             statement.value.as_ref().unwrap(),
             StmtType::IfCondition(_) | StmtType::IfChain(_)
         );
-        if is_not_if_chain && !meta.context.cc_flags.contains(&CCFlags::AllowNestedIfElse) {
-            let flag_name = get_ccflag_name(CCFlags::AllowNestedIfElse);
+        if is_not_if_chain && !meta.context.cc_flags.contains(CCFlags::ALLOW_NESTED_IF_ELSE) {
+            let flag_name = get_ccflag_name(CCFlags::ALLOW_NESTED_IF_ELSE);
             let message = Message::new_warn_at_token(meta, tok)
                 .message("You should use if-chain instead of nested if else statements")
                 .comment(format!(
@@ -42,10 +42,10 @@ impl IfCondition {
     }
 
     fn warn_dead_code(meta: &mut ParserMetadata, pos: PositionInfo, is_true_branch: bool) {
-        if meta.context.cc_flags.contains(&CCFlags::AllowDeadCode) {
+        if meta.context.cc_flags.contains(CCFlags::ALLOW_DEAD_CODE) {
             return;
         }
-        let flag_name = get_ccflag_name(CCFlags::AllowDeadCode);
+        let flag_name = get_ccflag_name(CCFlags::ALLOW_DEAD_CODE);
         let branch = if is_true_branch { "if" } else { "else" };
         let message = Message::new_warn_at_position(meta, pos)
             .message(format!(

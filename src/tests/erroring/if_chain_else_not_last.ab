@@ -1,0 +1,11 @@
+// Output
+// Expected `else` condition to be the last in the if chain
+
+if {
+    else {
+        echo("else")
+    }
+    true {
+        echo("true")
+    }
+}
