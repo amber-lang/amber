@@ -176,14 +176,12 @@ pub fun fetch(url: Text, method: Text = "GET", data: Text = "", headers: [Text] 
                 url = replace(url, "http://", "")
                 let parts = split_lines(replace_one(url, "/", "\n")) // split host and path
                 url = parts[0]
+                if len(parts) > 1: path = parts[1]
 
                 if match_regex(url, ":([0-9][0-9]+)", true) { // https://github.com/amber-lang/amber/pull/906#discussion_r2616210649
-                    path = parts[1]
                     parts = split_lines(replace_one(url, ":", "\n")); // split IP/domain and port
                     url = parts[0]
                     port = parse_int(parts[1])?
-                } else {
-                    path = len(parts[1]) > 0 then parts[1] else ""
                 }
 
                 let has_headers = false
@@ -195,16 +193,17 @@ pub fun fetch(url: Text, method: Text = "GET", data: Text = "", headers: [Text] 
                 }
 
                 if len(data) > 0 {
-                    full_headers += "content-length: {len(data)}\r\n" 
+                    // The length is in bytes, not in characters
+                    const length = trust $ printf %s "{data}" | wc -c | tr -d ' ' $
+                    full_headers += "content-length: {length}\r\n"
                     if not has_headers: full_headers += "content-type: application/x-www-form-urlencoded\r\n" 
-                    full_headers += "\r\n{data}\r\n"
                 }
                 
               $ exec 3<>/dev/tcp/"{url}"/"{port}" $ succeeded {
                 let http_code = 0
                 url = port != 80 then "{url}:{port}" else url
                 const vers = shellversion()
-                trust $ printf "%s\r\n" "{method} /{path} HTTP/1.1\r\nhost: {url}\r\nconnection: close\r\nuser-agent: Amber/bash-{vers[0]}.{vers[1]}.{vers[2]}\r\naccept: */*\r\n{full_headers}" >&3 $
+                trust $ printf "%s\r\n%s" "{method} /{path} HTTP/1.1\r\nhost: {url}\r\nconnection: close\r\nuser-agent: Amber/bash-{vers[0]}.{vers[1]}.{vers[2]}\r\naccept: */*\r\n{full_headers}" "{data}" >&3 $
                 trust $
                   read -r _ {nameof(http_code)} _ <&3
                   while IFS= read -r line; do 

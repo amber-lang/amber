@@ -12,6 +12,7 @@ pub mod compiling;
 pub mod documentation;
 mod erroring;
 pub mod extra;
+mod fragments;
 mod functional;
 pub mod main_helpers;
 pub mod modules;
