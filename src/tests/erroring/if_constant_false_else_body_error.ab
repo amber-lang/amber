@@ -1,0 +1,8 @@
+// Output
+// Function 'missing' does not exist
+
+if false {
+    echo(1)
+} else {
+    missing()
+}

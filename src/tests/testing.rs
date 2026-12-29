@@ -51,7 +51,13 @@ mod test {
 
         let result = get_tests_to_run(&command);
 
-        assert!(result.is_ok());
+        let names: Vec<String> = result
+            .expect("Failed to get the tests")
+            .into_iter()
+            .map(|(_, name, _)| name)
+            .collect();
+        assert!(!names.is_empty());
+        assert!(names.iter().all(|name| name.starts_with("foo")), "{names:?}");
     }
 
     #[test]
@@ -100,7 +106,7 @@ mod test {
 
         let result = handle_test(command);
 
-        assert!(result.is_ok());
+        assert_eq!(result.expect("Failed to run the tests"), 0);
     }
 
     #[test]
@@ -189,12 +195,10 @@ mod test {
 
     #[test]
     fn test_handle_test_empty_dir() {
-        let temp_empty = std::env::temp_dir().join("amber_empty_test_12345");
-
-        std::fs::create_dir_all(&temp_empty).ok();
+        let temp_empty = tempfile::tempdir().expect("Failed to create a directory");
 
         let command = TestCommand {
-            input: temp_empty.clone(),
+            input: temp_empty.path().to_path_buf(),
             args: vec![],
             no_proc: Vec::new(),
             target: None,
@@ -202,8 +206,6 @@ mod test {
         };
 
         let result = handle_test(command);
-
-        std::fs::remove_dir_all(&temp_empty).ok();
 
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), 0);
