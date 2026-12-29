@@ -1,0 +1,6 @@
+// Output
+// ab
+
+// The backslash joins the lines
+echo("a\
+b")
