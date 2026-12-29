@@ -173,6 +173,8 @@ mod test {
             test_case: None,
         };
 
+        // Without this check, a file that cannot be read would pass too
+        assert_eq!(get_tests_to_run(&command).unwrap_or_default().len(), 1);
         assert_eq!(handle_test(command).unwrap(), 1);
     }
 

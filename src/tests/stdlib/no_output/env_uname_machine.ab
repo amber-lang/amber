@@ -1,9 +1,7 @@
 import { uname_machine } from "std/env"
 
 main {
-    const arch = uname_machine()
-    // Should return non-empty string like "x86_64" or "arm64"
-    if arch != "" {
+    if uname_machine() == trust $ uname -m $ {
         echo("Succeeded")
     }
 }

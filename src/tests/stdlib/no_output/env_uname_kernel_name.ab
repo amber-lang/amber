@@ -1,9 +1,7 @@
 import { uname_kernel_name } from "std/env"
 
 main {
-    const kernel = uname_kernel_name()
-    // Should return non-empty string like "Linux" or "Darwin"
-    if kernel != "" {
+    if uname_kernel_name() == trust $ uname -s $ {
         echo("Succeeded")
     }
 }
