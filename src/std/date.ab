@@ -31,12 +31,12 @@
 /// ```
 pub fun date_format_posix(date: Int, format: Text = "%F %T", utc: Bool = false): Text? {
     if utc {
-        return $ date -u -d "@{date}" +"{format}" 2>/dev/null $ failed {
-            return $ date -u -j -r "{date}" +"{format}" $?
+        return $ command date -u -d "@{date}" +"{format}" 2>/dev/null $ failed {
+            return $ command date -u -j -r "{date}" +"{format}" $?
         }
     }
-    return $ date -d "@{date}" +"{format}" 2>/dev/null $ failed {
-        return $ date -j -r "{date}" +"{format}" $?
+    return $ command date -d "@{date}" +"{format}" 2>/dev/null $ failed {
+        return $ command date -j -r "{date}" +"{format}" $?
     }
 }
 
@@ -54,13 +54,13 @@ pub fun date_format_posix(date: Int, format: Text = "%F %T", utc: Bool = false):
 #[allow_absurd_cast]
 pub fun date_from_posix(date: Text, format: Text = "%F %T", utc: Bool = false): Int? {
     if utc {
-        const timestamp = $ date -u -d "\$(date -u -d "{date}" +"{format}" 2>/dev/null)" +%s 2>/dev/null $ failed {
-            return $ date -u -j -f "{format}" "{date}" +%s $? as Int
+        const timestamp = $ command date -u -d "\$(command date -u -d "{date}" +"{format}" 2>/dev/null)" +%s 2>/dev/null $ failed {
+            return $ command date -u -j -f "{format}" "{date}" +%s $? as Int
         }
         return timestamp as Int
     }
-    const timestamp = $ date -d "\$(date -d "{date}" +"{format}" 2>/dev/null)" +%s 2>/dev/null $ failed {
-        return $ date -j -f "{format}" "{date}" +%s $? as Int
+    const timestamp = $ command date -d "\$(command date -d "{date}" +"{format}" 2>/dev/null)" +%s 2>/dev/null $ failed {
+        return $ command date -j -f "{format}" "{date}" +%s $? as Int
     }
     return timestamp as Int
 }
@@ -73,7 +73,7 @@ pub fun date_from_posix(date: Text, format: Text = "%F %T", utc: Bool = false): 
 /// ```
 #[allow_absurd_cast]
 pub fun date_now(): Int {
-    return trust $ date +%s $ as Int
+    return trust $ command date +%s $ as Int
 }
 
 /// Adds a value to a date passed in the unix epoch format in seconds.

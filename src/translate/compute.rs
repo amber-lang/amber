@@ -58,7 +58,7 @@ pub fn translate_awk_computation(
     let value = match op {
         ArithOp::Gt | ArithOp::Ge | ArithOp::Lt | ArithOp::Le | ArithOp::Eq | ArithOp::Neq => {
             fragments!(
-                "awk \'BEGIN {print (ARGV[1]", operator, "ARGV[2]) ? 1 : 0}\'",
+                "command awk \'BEGIN {print (ARGV[1]", operator, "ARGV[2]) ? 1 : 0}\'",
                 " ",
                 left,
                 " ",
@@ -67,21 +67,21 @@ pub fn translate_awk_computation(
         },
         ArithOp::Neg => {
             fragments!(
-                "awk \'BEGIN { print -ARGV[1]; }\'",
+                "command awk \'BEGIN { print -ARGV[1]; }\'",
                 " ",
                 left
             )
         },
         ArithOp::Not => {
             fragments!(
-                "awk \'BEGIN {print (!ARGV[1]) ? 1 : 0}\'",
+                "command awk \'BEGIN {print (!ARGV[1]) ? 1 : 0}\'",
                 " ",
                 left
             )
         },
         _ => {
             fragments!(
-                "awk \'BEGIN { print ARGV[1]", operator, "ARGV[2] }\'",
+                "command awk \'BEGIN { print ARGV[1]", operator, "ARGV[2] }\'",
                 " ",
                 left,
                 " ",

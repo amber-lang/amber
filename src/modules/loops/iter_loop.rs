@@ -78,7 +78,7 @@ impl TranslateModule for IterLoop {
             }
         }
 
-        let iter_name_str = get_variable_name(&self.iter_name, self.iter_global_id);
+        let iter_name_str = SymbolMangler::variable_name(&self.iter_name, self.iter_global_id);
         let iter_name = raw_fragment!("{}", iter_name_str);
 
         let fifo_var = format!("__AMBER_FIFO_{}", meta.gen_value_id());
@@ -109,21 +109,21 @@ impl TranslateModule for IterLoop {
                 // Producer writes into the FIFO in the background so that:
                 // - sudo works (process substitution `<(sudo ...)` strips sudo's TTY access)
                 // - the producer's exit status is properly captured via `wait`
-                let mut producer = vec![
+                let producer = ListFragment::new(vec![
+                    raw_fragment!("command"),
+                    sudo_prefix,
                     raw_fragment!("cat"),
                     path,
                     suppress,
                     raw_fragment!(">\"${fifo_var}\" &"),
-                ];
-                if has_sudo {
-                    producer.insert(0, sudo_prefix);
-                }
-                let producer = ListFragment::new(producer).with_spaces().to_frag();
+                ])
+                .with_spaces()
+                .to_frag();
 
                 BlockFragment::new(
                     vec![
-                        raw_fragment!("{fifo_var}=$(mktemp -u) || exit 1"), // panic if fifo cannot be created
-                        raw_fragment!("mkfifo \"${fifo_var}\" || exit 1"),
+                        raw_fragment!("{fifo_var}=$(command mktemp -u) || exit 1"), // panic if fifo cannot be created
+                        raw_fragment!("command mkfifo \"${fifo_var}\" || exit 1"),
                         producer,
                         raw_fragment!("{pid_var}=$!"),
                         raw_fragment!(

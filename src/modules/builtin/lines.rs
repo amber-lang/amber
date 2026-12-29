@@ -102,30 +102,20 @@ impl TranslateModule for LinesInvocation {
         // Producer writes into the FIFO in the background so that:
         // - sudo works (process substitution `<(sudo ...)` strips sudo's TTY access)
         // - the producer's exit status is properly captured via `wait`
-        let producer = ListFragment::new(
-                    if has_sudo {
-                        vec![
-                            sudo_prefix,
-                            raw_fragment!("cat"),
-                            path,
-                            suppress,
-                            raw_fragment!(">\"${fifo_var}\" &")
-                        ]
-                    } else {
-                        vec![
-                            raw_fragment!("cat"),
-                            path,
-                            suppress,
-                            raw_fragment!(">\"${fifo_var}\" &")
-                        ]
-                    }
-                )
-                .with_spaces()
-                .to_frag();
+        let producer = ListFragment::new(vec![
+            raw_fragment!("command"),
+            sudo_prefix,
+            raw_fragment!("cat"),
+            path,
+            suppress,
+            raw_fragment!(">\"${fifo_var}\" &"),
+        ])
+        .with_spaces()
+        .to_frag();
 
         meta.stmt_queue.extend([
-            raw_fragment!("{fifo_var}=$(mktemp -u) || exit 1"), // panic if fifo cannot be created
-            raw_fragment!("mkfifo \"${fifo_var}\" || exit 1"),
+            raw_fragment!("{fifo_var}=$(command mktemp -u) || exit 1"), // panic if fifo cannot be created
+            raw_fragment!("command mkfifo \"${fifo_var}\" || exit 1"),
             producer,
             raw_fragment!("{pid_var}=$!"),
             // NOTE: The same read-loop pattern also exists in iter_loop.rs (IterLoop::translate).

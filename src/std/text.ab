@@ -407,7 +407,7 @@ pub fun match_regex_any(text: Text, terms: [Text]): Bool {
 /// ```
 pub fun reversed(text: Text): Text {
     // The dot keeps newlines at the end, which a command would lose
-    const result = trust $ rev <<< "{text}" | awk '\{ lines[NR] = \$0 } END \{ for (i = NR; i > 0; i--) print lines[i] }' && printf . $
+    const result = trust $ rev <<< "{text}" | command awk '\{ lines[NR] = \$0 } END \{ for (i = NR; i > 0; i--) print lines[i] }' && printf . $
     trust $ {nameof(result)}="\$\{{nameof(result)}%??}" $
     return result
 }
@@ -637,7 +637,7 @@ pub fun uniq_lines(text: Text, remove_all: Bool = false): Text {
     if not remove_all:
         return trust $ uniq <<< "{text}" $
     else:
-        return trust $ awk '!seen[\$0]++' <<< "{text}" $
+        return trust $ command awk '!seen[\$0]++' <<< "{text}" $
 }
 
 /// Returns index of the first value found in the specified text.
