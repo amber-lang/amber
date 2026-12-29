@@ -95,7 +95,7 @@ fn test_handle_eval_success() {
         code: "1 + 1".to_string(),
         target: None,
     });
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn test_handle_eval_with_empty_code() {
         target: None,
     });
 
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn test_handle_docs_with_usage_flag() {
 fn test_execute_output_with_messages() {
     let code = "exit 0".to_string();
     let result = execute_output(code, vec![], true, None);
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn test_validate_input_existence_missing_file() {
     let input = PathBuf::from("nonexistent_file.ab");
     let result = validate_input_existence(&input);
     assert!(result.is_err());
-    assert_eq!(result.unwrap_err().to_string(), "Input does not exist");
+    assert_eq!(result.unwrap_err().to_string(), "Input 'nonexistent_file.ab' does not exist");
 }
 
 #[test]
@@ -230,10 +230,10 @@ fn test_validate_output_dir_existing_dir() {
 fn test_validate_output_dir_not_a_dir() {
     use crate::validate_output_dir;
     let temp_dir = tempdir().unwrap();
-    let output = Some(temp_dir.path().join("file.txt"));
-    let result = validate_output_dir(&output);
-    assert!(result.is_err());
-    assert_eq!(result.unwrap_err().to_string(), "Output is not a directory");
+    let file = temp_dir.path().join("file.txt");
+    std::fs::write(&file, "").unwrap();
+    let result = validate_output_dir(&Some(file.clone()));
+    assert_eq!(result.unwrap_err(), format!("Output '{}' is not a directory", file.display()));
 }
 
 #[test]

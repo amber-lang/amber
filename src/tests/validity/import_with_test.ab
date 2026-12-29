@@ -1,0 +1,6 @@
+// Output
+// hello
+
+import { hello } from "src/tests/validity/test_files/import_with_test_source.ab"
+
+echo(hello())

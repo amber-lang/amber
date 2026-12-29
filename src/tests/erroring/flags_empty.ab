@@ -1,0 +1,5 @@
+// Output
+// Unknown compiler flag '#[]'
+
+#[]
+echo(1)

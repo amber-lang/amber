@@ -99,6 +99,16 @@ pub fun replace_regex(source: Text, search: Text, replace_text: Text, extended: 
 /// ```
 pub fun split(text: Text, delimiter: Text): [Text] {
     let result = [Text]
+    // `read` splits at each character of IFS, not at the whole delimiter
+    if len(delimiter) > 1 {
+        loop {
+            let part = ""
+            trust $ {nameof(part)}="\$\{{nameof(text)}%%"\$\{{nameof(delimiter)}}"*}" $
+            result += [part]
+            if part == text: return result
+            trust $ {nameof(text)}="\$\{{nameof(text)}#*"\$\{{nameof(delimiter)}}"}" $
+        }
+    }
     // zsh uses -A for array, bash uses -a, ksh is VERY bad at splitting anything
     trust {
         if {
@@ -551,6 +561,8 @@ pub fun zfill(text: Text, length: Int): Text {
 
 /// Counts the number of lines in the given text.
 ///
+/// A newline at the end of the text ends the last line and does not start another one.
+///
 /// ### Usage
 /// ```ab
 /// const count = count_lines("one\ntwo\nthree")
@@ -559,6 +571,8 @@ pub fun zfill(text: Text, length: Int): Text {
 #[allow_absurd_cast]
 pub fun count_lines(text: Text): Int {
     if text == "": return 0
+    // The here-string adds a newline
+    if ends_with(text, "\n"): return trust $ printf "%s" "{text}" | wc -l | tr -d ' ' $ as Int
     return trust $ wc -l <<< "{text}" | tr -d ' ' $ as Int
 }
 
