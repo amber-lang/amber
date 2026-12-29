@@ -25,6 +25,7 @@ pub mod optimizing;
 pub mod postprocessor;
 mod runtime;
 mod stdlib;
+mod targets;
 mod test_mode;
 mod testing;
 pub mod translating;
