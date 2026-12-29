@@ -112,14 +112,25 @@ pub fun split(text: Text, delimiter: Text): [Text] {
     // zsh uses -A for array, bash uses -a, ksh is VERY bad at splitting anything
     trust {
         if {
-            shellname() == "zsh": $ IFS="{delimiter}" read -rd '' -A {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            // A newline is IFS whitespace, so `read` into an array would drop blank lines
+            shellname() == "zsh" {
+                if delimiter == "\n":
+                    $ {nameof(result)}=("\$\{(@f){nameof(text)}}") $
+                else:
+                    $ IFS="{delimiter}" read -rd '' -A {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            }
             shellname() == "ksh" {
                 if delimiter == "\n":
                     $ while read -r -d \$'\\n'; do {nameof(result)}+=("\$REPLY"); done < <(echo "\${nameof(text)}") $
                 else:
                     $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
             } 
-            shellname() == "bash": $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            shellname() == "bash" {
+                if delimiter == "\n":
+                    $ while IFS= read -r REPLY || [ -n "\$REPLY" ]; do {nameof(result)}+=("\$REPLY"); done < <(printf %s "\${nameof(text)}") $
+                else:
+                    $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            }
         }
     }
 

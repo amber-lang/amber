@@ -1,0 +1,19 @@
+import { split_lines } from "std/text"
+
+// Output
+// 3 <a><><b>
+// 2 <><a>
+
+fun show(text: Text) {
+    const parts = split_lines(text)
+    let shown = ""
+    for line in parts {
+        shown += "<{line}>"
+    }
+    echo("{len(parts)} {shown}")
+}
+
+main {
+    show("a\n\nb")
+    show("\na")
+}
