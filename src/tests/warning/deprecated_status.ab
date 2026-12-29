@@ -1,0 +1,6 @@
+// Output
+// Calling status without parentheses is deprecated
+// 0
+
+trust $ true $
+echo(status)

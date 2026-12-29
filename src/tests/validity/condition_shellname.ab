@@ -1,0 +1,11 @@
+// Output
+// name
+// version
+
+if shellname() {
+    echo("name")
+}
+
+if shellversion() {
+    echo("version")
+}
