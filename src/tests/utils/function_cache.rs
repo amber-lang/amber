@@ -53,6 +53,11 @@ mod function_cache_tests {
             cache.insert_reserved_variant(unknown, variant(FunctionVariantId::new(0))),
             None
         );
+        // Changes of an unknown declaration do not add it
+        cache.restore_variants(unknown, vec![Some(variant(FunctionVariantId::new(0)))]);
+        cache.set_first_pass_done(unknown);
+        assert!(cache.take_variants(unknown).is_empty());
+        assert!(!cache.is_first_pass_done(unknown));
     }
 
     #[test]

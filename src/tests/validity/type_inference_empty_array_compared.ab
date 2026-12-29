@@ -1,0 +1,9 @@
+// Output
+// equal
+
+let items = []
+const numbers = [1]
+
+if numbers != items {
+    echo("equal")
+}
