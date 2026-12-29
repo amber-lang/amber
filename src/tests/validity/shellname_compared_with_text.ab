@@ -1,0 +1,10 @@
+// Output
+// same
+// 0
+
+const text = "a"
+
+if shellname() == "bash" or shellname() == "zsh" or shellname() == "ksh" {
+    echo("same")
+}
+echo(shellname() == "{text}{text}")

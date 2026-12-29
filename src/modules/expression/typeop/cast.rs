@@ -53,8 +53,8 @@ impl TypeCheckModule for Cast {
         self.expr.typecheck(meta)?;
 
         let pos = self.expr.get_position();
-        if !meta.context.cc_flags.contains(&CCFlags::AllowAbsurdCast) {
-            let flag_name = get_ccflag_name(CCFlags::AllowAbsurdCast);
+        if !meta.context.cc_flags.contains(CCFlags::ALLOW_ABSURD_CAST) {
+            let flag_name = get_ccflag_name(CCFlags::ALLOW_ABSURD_CAST);
             let l_type = self.expr.get_type();
             let r_type = self.kind.clone();
             let message = Message::new_warn_at_position(meta, pos)

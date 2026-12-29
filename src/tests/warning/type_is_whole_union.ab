@@ -1,0 +1,13 @@
+// Output
+// Condition is always true, 'else' block will never execute
+// whole
+
+fun check(value: Int | Text) {
+    if value is Int | Text {
+        echo("whole")
+    } else {
+        echo("none")
+    }
+}
+
+check(1)
