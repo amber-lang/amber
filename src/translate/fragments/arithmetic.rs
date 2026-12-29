@@ -1,7 +1,7 @@
 use itertools::Itertools;
 
 use super::fragment::{FragmentKind, FragmentRenderable};
-use crate::{translate::compute::ArithOp, utils::TranslateMetadata};
+use crate::{translate::compute::ArithOp, utils::{ShellType, TranslateMetadata}};
 
 // Creates a subprocess fragment that is correctly escaped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,7 +81,14 @@ impl FragmentRenderable for ArithmeticFragment {
 
         let quote = if self.quoted && ! self.with_condition { meta.gen_quote() } else { "" };
         let expr = [left, op, right].iter().filter(|x| !x.is_empty()).join(" ");
-        format!("{quote}{dollar}(( {expr} )){quote}")
+
+        // while POSIX shell does support `(( ))` expansion, it's equal to `$(( ))`,
+        // meaning it outputs either 1 or 0 instead of returning an exit code
+        if self.with_condition && matches!(meta.target.shell, ShellType::Sh) {
+            format!("[ \"$(( {expr} ))\" -eq 1 ]")
+        } else {
+            format!("{quote}{dollar}(( {expr} )){quote}")
+        }
 
     }
 

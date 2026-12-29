@@ -1,7 +1,7 @@
 use itertools::Itertools;
 
 use super::fragment::{FragmentKind, FragmentRenderable};
-use crate::{translate::compare::ComparisonOperator, utils::TranslateMetadata};
+use crate::{translate::compare::ComparisonOperator, utils::{ShellType, TranslateMetadata}};
 
 // Creates a condition fragment that is correctly escaped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +40,7 @@ impl ConditionFragment {
             ComparisonOperator::Ge => ">=",
             ComparisonOperator::Lt => "<",
             ComparisonOperator::Le => "<=",
-            ComparisonOperator::Eq => "==",
+            ComparisonOperator::Eq => "=",
             ComparisonOperator::Neq => "!=",
             ComparisonOperator::And => "&&",
             ComparisonOperator::Or => "||",
@@ -72,7 +72,9 @@ impl FragmentRenderable for ConditionFragment {
             format!("{{ {expr}; }}")
         } else if is_negated {
             expr
-         } else  {
+        } else if matches!(meta.target.shell, ShellType::Sh) {
+            format!("[ {expr} ]")
+        } else {
             format!("[[ {expr} ]]")
         };
 
