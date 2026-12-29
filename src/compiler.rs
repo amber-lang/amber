@@ -600,11 +600,11 @@ impl AmberCompiler {
         self.options.no_proc = vec!["*".into()];
         self.compile().map_or_else(Err, |(warnings, code)| {
             if let Some(mut command) = Self::find_shell(self.options.target) {
-                let child = command
-                    .arg("-c")
-                    .arg::<&str>(code.as_ref())
-                    .output()
-                    .unwrap();
+                let child = crate::tests::output_with_timeout(
+                    command.arg("-c").arg::<&str>(code.as_ref()),
+                    crate::tests::SCRIPT_TIMEOUT,
+                )
+                .ok_or_else(|| Message::new_err_msg("The script runs for too long"))?;
                 let output = String::from_utf8_lossy(&child.stdout).to_string();
                 let err_output = String::from_utf8_lossy(&child.stderr).to_string();
                 let warning_log = {

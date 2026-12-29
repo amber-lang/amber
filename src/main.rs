@@ -322,7 +322,7 @@ fn handle_eval_with_target(
     command: EvalCommand,
     cli_target: Option<ShellType>,
 ) -> Result<i32, Box<dyn Error>> {
-    let target = resolve_command_target(command.target, cli_target);
+    let target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli_target));
     let options = CompilerOptions::default()
         .with_target(target)
         .with_env_vars();
@@ -521,6 +521,7 @@ fn handle_bad_command_name(
         std::process::exit(1);
     }
 
+    let target = AmberCompiler::target_for_execution(target);
     let options = CompilerOptions::from_args(no_proc, false, false, None)
         .with_target(target)
         .with_trace(debug)
@@ -529,11 +530,30 @@ fn handle_bad_command_name(
     execute_output(code, args, messages, target)
 }
 
+/// Quotes a path for a command that the user can copy
+fn quote_for_shell(path: &str) -> String {
+    if path.chars().all(|c| c.is_alphanumeric() || "_-./~".contains(c)) {
+        path.to_string()
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
+    }
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(err) => err.exit(),
     };
+
+    if let (Some(input), Some(_)) = (&cli.input, &cli.command) {
+        let matches = Cli::command().get_matches();
+        let name = matches.subcommand_name().unwrap_or_default();
+        let input = input.display().to_string();
+        Message::new_err_msg(format!("Cannot use the script '{input}' and the command '{name}' together"))
+            .comment(format!("To pass '{name}' to the script, use `amber run {} {name}`", quote_for_shell(&input)))
+            .show();
+        std::process::exit(1);
+    }
 
     if let Some(ref input) = cli.input {
         std::process::exit(handle_bad_command_name(
@@ -554,7 +574,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let exit_code = match command {
         CommandKind::Eval(command) => handle_eval_with_target(command, cli.target)?,
         CommandKind::Run(command) => {
-            let target = resolve_command_target(command.target, cli.target);
+            let target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli.target));
             let options = CompilerOptions::from_args(&command.no_proc, false, false, None)
                 .with_target(target)
                 .with_trace(command.debug || cli.debug)
@@ -590,7 +610,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             0
         }
         CommandKind::Test(mut command) => {
-            command.target = resolve_command_target(command.target, cli.target);
+            command.target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli.target));
             testing::handle_test(command)?
         }
     };

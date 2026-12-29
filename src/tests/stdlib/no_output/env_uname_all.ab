@@ -1,9 +1,7 @@
 import { uname_all } from "std/env"
 
 main {
-    let info = uname_all()
-    // Should return non-empty string with full system info
-    if info != "" {
+    if uname_all() == trust $ uname -a $ {
         echo("Succeeded")
     }
 }

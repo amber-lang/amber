@@ -345,6 +345,31 @@ fn test_cli_typo_suggestion() {
 }
 
 #[test]
+fn test_cli_script_with_subcommand() {
+    let script = "src/tests/validity/hello_world.ab";
+    Command::new(amber_bin())
+        .args([script, "eval", "echo(\"from eval\")"])
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr(
+            predicate::str::contains(format!("Cannot use the script '{script}' and the command 'eval' together"))
+                .and(predicate::str::contains(format!("amber run {script} eval"))),
+        );
+    // An option before the script can have the name of a command as its value
+    Command::new(amber_bin())
+        .args(["--no-proc", "run", "it's my script.ab", "eval", "echo(1)"])
+        .assert()
+        .failure()
+        .stderr(
+            predicate::str::contains("and the command 'eval' together")
+                .and(predicate::str::contains(r"amber run 'it'\''s my script.ab' eval")),
+        );
+    // Other arguments still belong to the script
+    Command::new(amber_bin()).args([script, "other"]).assert().success();
+}
+
+#[test]
 fn test_cli_file_starting_with_dash() {
     let mut cmd = Command::new(amber_bin());
 
@@ -687,6 +712,41 @@ fn test_cli_bash_32_nested_ref_runtime() {
         .assert()
         .success()
         .stdout(predicate::str::contains("John\n1\n2\n3"));
+}
+
+/// Runs amber with a shell that reports the given Bash version and prints the code it is given.
+#[cfg(not(windows))]
+fn code_executed_by_bash(version: &str, args: &[&str]) -> String {
+    let output = Command::new(amber_bin())
+        .env("AMBER_SHELL", "src/tests/utils/fake_bash")
+        .env("FAKE_BASH_VERSION", version)
+        .env_remove("AMBER_TEST_TARGET")
+        .env_remove("AMBER_TEST_STRATEGY")
+        .args(args)
+        .output()
+        .expect("Failed to run amber");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[cfg(not(windows))]
+#[test]
+fn test_cli_execution_targets_the_installed_bash_version() {
+    let file = "src/tests/validity/variable_ref_set_number.ab";
+    let eval_code = "fun set(ref a) { a = 1 }\nlet b = 0\nset(b)";
+    for args in [vec![file], vec!["run", file], vec!["eval", eval_code]] {
+        let code = code_executed_by_bash("3 2", &args);
+        assert!(code.contains("eval ") && !code.contains("local -n"), "{args:?}: {code}");
+        let code = code_executed_by_bash("5 3", &args);
+        assert!(code.contains("local -n"), "{args:?}: {code}");
+    }
+}
+
+#[cfg(not(windows))]
+#[test]
+fn test_cli_execution_keeps_an_explicit_target() {
+    let file = "src/tests/validity/variable_ref_set_number.ab";
+    let code = code_executed_by_bash("3 2", &["run", "--target", "bash-4.3", file]);
+    assert!(code.contains("local -n"), "{code}");
 }
 
 #[test]
