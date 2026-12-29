@@ -1,0 +1,13 @@
+// Output
+// cleaning
+// end
+
+fun clean(): Int {
+    echo("cleaning")
+    return 1
+}
+
+$ false $ failed {
+    clean()
+}
+echo("end")

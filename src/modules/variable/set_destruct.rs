@@ -13,7 +13,7 @@ pub struct VariableSetDestruct {
     pub expr: Box<Expr>,
     global_ids: Vec<Option<usize>>,
     is_refs: Vec<bool>,
-    var_types: Vec<Type>,
+    element_type: Type,
     toks: Vec<Option<Token>>,
 }
 
@@ -26,7 +26,7 @@ impl SyntaxModule<ParserMetadata> for VariableSetDestruct {
             expr: Box::new(Expr::new()),
             global_ids: Vec::new(),
             is_refs: Vec::new(),
-            var_types: Vec::new(),
+            element_type: Type::Generic,
             toks: Vec::new(),
         }
     }
@@ -77,33 +77,18 @@ impl TypeCheckModule for VariableSetDestruct {
             }
         };
 
+        self.element_type = inner_expr_type.clone();
         for (name, tok) in self.names.iter_mut().zip(self.toks.iter()) {
             let variable = handle_variable_reference(meta, tok, &name.used)?;
             name.clone_from(&variable.name);
             self.global_ids.push(variable.global_id);
             self.is_refs.push(variable.is_ref);
-            self.var_types.push(variable.kind.clone());
 
             prevent_constant_mutation(meta, tok, &name.used, variable.is_const)?;
             meta.mark_var_modified(&name.used);
 
-            if let Type::Array(kind) = &variable.kind {
-                // Handle type inference for generic arrays or incompatible types
-                if **kind == Type::Generic {
-                    let new_type = Type::array_of(inner_expr_type.clone());
-                    meta.update_var_type(&name.used, new_type);
-                    // We need to update our stored type as well to reflect the change
-                    if let Some(last) = self.var_types.last_mut() {
-                        *last = Type::array_of(inner_expr_type.clone());
-                    }
-                } else if !inner_expr_type.is_allowed_in(kind) {
-                    return error!(
-            meta,
-            tok.clone(),
-            format!("Cannot assign value of type '{inner_expr_type}' to an array of '{kind}'")
-          );
-                }
-            } else if !inner_expr_type.is_allowed_in(&variable.kind) {
+            // An element is never an array, so it does not fit into an array variable either
+            if !inner_expr_type.is_allowed_in(&variable.kind) {
                 return error!(
                     meta,
                     tok.clone(),
@@ -141,10 +126,7 @@ impl TranslateModule for VariableSetDestruct {
 impl VariableSetDestruct {
     /// Assigns a value to the variable at the given index
     fn assign_variable_fragment(&self, index: usize, value: FragmentKind) -> FragmentKind {
-        let Type::Array(inner_type) = self.expr.get_type() else {
-            unreachable!("Type of expression must be an array in set destruct")
-        };
-        VarStmtFragment::new(&self.names[index].declared, *inner_type, value)
+        VarStmtFragment::new(&self.names[index].declared, self.element_type.clone(), value)
             .with_global_id(self.global_ids[index])
             .with_ref(self.is_refs[index])
             .to_frag()
