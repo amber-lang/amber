@@ -264,6 +264,14 @@ mod tests {
     }
 
     #[test]
+    fn shell_type_canonical_name_can_be_parsed_back() {
+        for shell in [ShellType::BashModern, ShellType::BashLegacy, ShellType::Zsh, ShellType::Ksh] {
+            assert_eq!(ShellType::from_str(shell.canonical_name()), Ok(shell));
+            assert_eq!(shell.to_string(), shell.canonical_name());
+        }
+    }
+
+    #[test]
     fn shell_type_from_str_rejects_invalid_target() {
         assert_eq!(
             ShellType::from_str("fish"),

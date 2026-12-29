@@ -144,6 +144,14 @@ pub fn parse_interpolated_region(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::SourcePath;
+
+    #[test]
+    fn test_parse_complex_region_without_end() {
+        let mut meta = ParserMetadata::new(vec![], SourcePath::Stdin, "");
+        let parts = parse_complex_region(&mut meta, "\"a".to_string(), '"', &InterpolatedRegionType::Text);
+        assert!(matches!(parts, Err(Failure::Quiet(_))));
+    }
 
     #[test]
     fn test_parse_escaped_string() {
@@ -159,6 +167,7 @@ mod tests {
         assert_eq!(parse_escaped_string("\t".to_string(), &text_type), "\t");
         assert_eq!(parse_escaped_string("\r".to_string(), &text_type), "\r");
         assert_eq!(parse_escaped_string("\0".to_string(), &text_type), "\0");
+        assert_eq!(parse_escaped_string(r"a\0b".to_string(), &text_type), "a\0b");
         assert_eq!(
             parse_escaped_string(r#"\\"#.to_string(), &text_type),
             r#"\"#
