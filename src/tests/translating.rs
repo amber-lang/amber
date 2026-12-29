@@ -48,6 +48,12 @@ mod compare_tests {
     }
 
     #[test]
+    fn test_comparison_operator_not() {
+        assert_eq!(ComparisonOperator::Not.to_string(), "!");
+        assert_eq!(ComparisonOperator::Not.to_arith_op(), crate::translate::compute::ArithOp::Not);
+    }
+
+    #[test]
     fn test_comparison_operator_to_arith_op() {
         use crate::translate::compute::ArithOp;
 
