@@ -406,21 +406,6 @@ impl AmberCompiler {
             optimize_fragments(&mut result);
         }
 
-        // Wrap code in an anonymous function so that zsh's `emulate ksh` doesn't spill over after source
-        if meta_translate.target.shell == ShellType::Zsh {
-            result = BlockFragment::new(
-                vec![
-                    RawFragment::new("() {").to_frag(),
-                    // In Zsh anonymous function `$0` is set to `(anon)` - provide the correct script name
-                    RawFragment::new(r#"0="$1""#).to_frag(),
-                    RawFragment::new("shift").to_frag(),
-                    result,
-                    RawFragment::new(r#"} "$0" "$@""#).to_frag(),
-                ],
-                false,
-            ).to_frag();
-        }
-
         let mut result = result.to_string(&mut meta_translate);
         let filters = self
             .options
@@ -441,6 +426,14 @@ impl AmberCompiler {
                     return Err(Message::new_err_msg(error));
                 }
             };
+        }
+
+        // Wrap code in an anonymous function after postprocessors (which only
+        // parse Bash/POSIX syntax) so zsh's `emulate -L ksh` doesn't spill over after source.
+        if meta_translate.target.shell == ShellType::Zsh {
+            let inner = result.trim_end_matches('\n');
+            // In Zsh anonymous functions `$0` is set to `(anon)` - provide the correct script name.
+            result = format!("() {{\n0=\"$1\"\nshift\n{inner}\n}} \"$0\" \"$@\"");
         }
 
         Ok(format!(
