@@ -2,6 +2,7 @@ use itertools::izip;
 
 use crate::{
     modules::{
+        expression::literal::status::STATUS_VARIABLE,
         function::core::signature::{FunctionDeclId, FunctionVariantId, FunctionVariantParam},
         types::Type,
     },
@@ -35,6 +36,15 @@ impl FunctionDeclFragment {
         FunctionDeclFragment {
             name: SymbolMangler::function_name(name, declaration_id, variant_id),
             prologue: Box::new(Self::params_to_variables(params, shell_type)),
+            body: Box::new(body),
+        }
+    }
+
+    /// Shell entry points forward positional arguments and need no parameter bindings.
+    pub fn export(name: &str, body: FragmentKind) -> Self {
+        Self {
+            name: name.into(),
+            prologue: Box::new(FragmentKind::Empty),
             body: Box::new(body),
         }
     }
@@ -152,6 +162,12 @@ impl FragmentRenderable for FunctionDeclFragment {
             result.push(format!("function {name} {{"));
         } else {
             result.push(format!("{name}() {{"));
+        }
+        // A sourced function must not overwrite the caller's last Amber status.
+        // Ksh uses static scope, so helpers need their own binding too.
+        if meta.has_exports {
+            let indent = TranslateMetadata::single_indent();
+            result.push(format!("{indent}typeset {STATUS_VARIABLE}"));
         }
         // Push prologue only if it's not empty
         let prologue = self.prologue.to_string(meta);

@@ -95,14 +95,30 @@ pub fn resolve_variant(
     args: &[VariantArg],
     tok: Option<Token>,
 ) -> Result<ResolvedCall, Failure> {
-    let id = fun.id;
     warmup_declared_types_pass(meta, fun, tok.clone());
+    resolve_or_compile_variant(meta, fun, args, tok)
+}
 
+/// Both nameof and export use the declared types directly, so no warm-up is needed.
+pub fn resolve_declared_variant(
+    meta: &mut ParserMetadata,
+    fun: &FunctionSignature,
+    tok: Option<Token>,
+) -> Result<ResolvedCall, Failure> {
+    resolve_or_compile_variant(meta, fun, &fun.declared_args(), tok)
+}
+
+fn resolve_or_compile_variant(
+    meta: &mut ParserMetadata,
+    fun: &FunctionSignature,
+    args: &[VariantArg],
+    tok: Option<Token>,
+) -> Result<ResolvedCall, Failure> {
     // If the function was previously called with the same arguments, reuse the
     // variant that was already compiled for them.
     let cached = meta
         .fun_cache
-        .get_variants(id)
+        .get_variants(fun.id)
         .and_then(|mut variants| variants.find(|variant| variant.args == args))
         .map(|variant| ResolvedCall {
             return_type: variant.returns.clone(),

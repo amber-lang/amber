@@ -153,7 +153,7 @@ variable_set = identifier, [ variable_index ], '=', expression ;
 (* Function *)
 function_call = command_modifier, identifier, '(', [ expression, { ',', expression } ], ')' ;
 function_call_failed = function_call, [ handler ] ;
-function_def = [ VISIBILITY ], KEYWORD_FUN, identifier, '(',
+function_def = [ VISIBILITY ], [ KEYWORD_EXPORT ], KEYWORD_FUN, identifier, '(',
     [ function_arg, { ',', function_arg } ],
     ')', [ ':', TYPE, [ '?' ] ], block ;
 function_arg = [ KEYWORD_REF ], identifier, [ ':', TYPE ], [ '=', expression ] ;

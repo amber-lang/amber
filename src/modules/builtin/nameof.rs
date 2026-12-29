@@ -1,4 +1,4 @@
-use crate::modules::function::core::monomorphize::{Monomorphizer, Persistence};
+use crate::modules::function::call::check::resolve_declared_variant;
 use crate::modules::function::core::signature::{
     FunctionDeclId, FunctionSignature, FunctionVariantId,
 };
@@ -95,27 +95,8 @@ impl TypeCheckModule for Nameof {
             Some(fun_decl) => {
                 // Check if the function is strictly typed
                 self.validate_strict_typing(meta, &fun_decl)?;
-                let args = fun_decl.declared_args();
-                // Fetch a function variant which matches all the param types
-                let fun_variant = meta
-                    .fun_cache
-                    .get_variants(fun_decl.id)
-                    .unwrap()
-                    .find(|fun| fun.args == args);
-
-                // Check if the function variant is already compiled
-                let variant_id = match fun_variant {
-                    Some(fun_variant) => fun_variant.id,
-                    None => {
-                        // Compile the function on demand to get the variant ID
-                        let persistence = Persistence::from_meta(meta);
-                        Monomorphizer::new(meta, &fun_decl, &args, self.token.clone())
-                            .run(persistence)?
-                            .variant_id
-                    }
-                };
-
-                self.function_variant = Some((fun_decl.id, variant_id));
+                let variant = resolve_declared_variant(meta, &fun_decl, self.token.clone())?;
+                self.function_variant = Some((fun_decl.id, variant.variant_id));
                 // TODO (performance): Copies the function name. Free once names are interned (see `SymbolName`)
                 self.name.clone_from(&fun_decl.name);
                 Ok(())

@@ -1,6 +1,6 @@
 //! Shell names for Amber bindings. Public wrappers keep their source names.
 use crate::modules::function::core::signature::{FunctionDeclId, FunctionVariantId};
-use crate::utils::is_all_caps;
+use crate::utils::{is_all_caps, ShellType};
 
 pub struct SymbolMangler;
 
@@ -43,6 +43,37 @@ fn prefix(name: &str) -> &'static str {
     } else {
         ""
     }
+}
+
+// Protect shell syntax, builtins and internal symbols.
+pub fn reserved_export_name(name: &str, shell: ShellType) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "case", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "in",
+        "select", "then", "time", "until", "while", "break", "continue", "return", "exit",
+        "builtin", "command", "declare", "echo", "eval", "exec", "false", "local",
+        "printf", "read", "readonly", "set", "shift", "source", "test", "trap", "true", "typeset",
+        "unset", "wait", "alias", "cd", "getopts", "pwd", "umask", "unalias", "type", "kill",
+    ];
+    KEYWORDS.contains(&name)
+        || name.starts_with("__amber_")
+        || is_generated_name(name)
+        || match shell {
+            ShellType::BashModern | ShellType::BashLegacy => {
+                matches!(name, "coproc" | "shopt" | "mapfile" | "readarray")
+            }
+            ShellType::Zsh => matches!(name,
+                "coproc" | "end" | "float" | "integer" | "foreach" | "nocorrect" | "repeat" | "emulate" | "setopt" | "unsetopt"
+            ),
+            ShellType::Ksh => matches!(name, "namespace" | "nameref" | "print" | "times"),
+        }
+}
+
+/// Checks if the name looks like `name__0_v0`, which is how the compiled functions are called
+fn is_generated_name(name: &str) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    name.rsplit_once("__")
+        .and_then(|(_, ids)| ids.split_once("_v"))
+        .is_some_and(|(id, variant)| is_number(id) && is_number(variant))
 }
 
 #[cfg(test)]

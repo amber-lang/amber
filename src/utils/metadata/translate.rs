@@ -85,6 +85,8 @@ impl ShellType {
 pub struct TranslateMetadata {
     /// Contains information about specified target output.
     pub target: TargetShell,
+    /// Set when an entry-point wrapper is emitted, before generating the preamble.
+    pub has_exports: bool,
     /// The arithmetic module that is used to evaluate math.
     pub arith_module: ArithType,
     /// A cache of defined functions - their body and metadata.
@@ -134,6 +136,7 @@ impl TranslateMetadata {
             target: TargetShell {
                 shell: target_shell,
             },
+            has_exports: false,
             arith_module: ArithType::Awk,
             fun_cache: meta.fun_cache,
             fun_frag_sig: None,

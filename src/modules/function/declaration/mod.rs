@@ -1,5 +1,6 @@
 pub mod check;
 pub mod docs;
+mod export;
 pub mod parse;
 
 use self::check::{
@@ -9,7 +10,7 @@ use self::check::{
 use self::parse::{
     is_functions_comment_doc, parse_parameters, parse_return_type, scan_body_for_failure,
 };
-use super::core::signature::{FunctionDeclId, FunctionParam, FunctionSignature};
+use super::core::signature::{FunctionDeclId, FunctionParam, FunctionSignature, FunctionVariantId};
 use crate::docs::module::DocumentationModule;
 use crate::modules::block::Block;
 use crate::modules::function::core::signature::{FunctionFragmentSignature, FunctionVariantParam};
@@ -34,6 +35,12 @@ use itertools::{izip, Itertools};
 pub struct Ref;
 
 #[derive(Debug, Clone, AutoKeyword)]
+#[keyword = "export"]
+#[kind = "stmt"]
+#[allow(dead_code)]
+pub struct Export;
+
+#[derive(Debug, Clone, AutoKeyword)]
 #[keyword = "fun"]
 #[kind = "stmt"]
 pub struct FunctionDeclaration {
@@ -45,6 +52,9 @@ pub struct FunctionDeclaration {
     pub id: FunctionDeclId,
     pub is_public: bool,
     pub flags: CCFlags,
+    /// Whether shell code that sources the script can call the function by its name
+    is_exported: bool,
+    export_variant: Option<FunctionVariantId>,
     pub comment: Option<CommentDoc>,
     /// Function signature prepared for docs generation
     pub doc_signature: Option<String>,
@@ -67,6 +77,8 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
             flags: CCFlags::empty(),
             id: FunctionDeclId::new(0),
             is_public: false,
+            is_exported: false,
+            export_variant: None,
             comment: None,
             doc_signature: None,
             function_body: None,
@@ -88,6 +100,9 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
         // Check if this function is public
         if token(meta, "pub").is_ok() {
             self.is_public = true;
+        }
+        if token(meta, "export").is_ok() {
+            self.is_exported = true;
         }
         token(meta, "fun")?;
         // Get the function name
@@ -178,7 +193,11 @@ impl TypeCheckModule for FunctionDeclaration {
                 is_failable: self.is_failable,
             };
             self.id = signature.id;
-            register_function(meta, &self.name_token, signature, env, block)
+            register_function(meta, &self.name_token, signature, env, block)?;
+            if self.is_exported && meta.context.trace.is_empty() {
+                self.typecheck_export(meta)?;
+            }
+            Ok(())
         })
     }
 }
@@ -212,7 +231,13 @@ impl TranslateModule for FunctionDeclaration {
                 .map(FunctionVariantParam::from_tuple)
                 .collect::<Vec<_>>();
 
-                let body = variant.body.translate(meta);
+                let exported = self.export_variant == Some(variant.id);
+                let mut body = variant.body.translate(meta);
+                // Only an explicit failure should set a nonzero shell status.
+                if exported && variant.returns == Type::Null && !variant.body.terminates_control_flow() {
+                    let success = BlockFragment::new(vec![raw_fragment!("return 0")], true);
+                    body = BlockFragment::new(vec![body, success.to_frag()], false).to_frag();
+                }
                 result.push(
                     FunctionDeclFragment::new(
                         &self.name,
@@ -224,6 +249,10 @@ impl TranslateModule for FunctionDeclaration {
                     )
                     .to_frag(),
                 );
+                // Translate defaults in the same function scope as their variant.
+                if exported {
+                    result.push(self.translate_export_wrapper(meta, variant.id, &variant.returns));
+                }
             }
         });
         // Restore the function name

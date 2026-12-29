@@ -354,7 +354,7 @@ impl AmberCompiler {
 
     fn gen_preamble(&self, meta: &TranslateMetadata) -> FragmentKind {
         let mut preamble = meta.target.shell.shell_options();
-        if meta.target.shell == ShellType::Ksh {
+        if meta.target.shell == ShellType::Ksh && !meta.has_exports {
             preamble.push(RawFragment::new("set -m").to_frag());
         }
         if meta.sudo_used {
