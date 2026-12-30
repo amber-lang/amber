@@ -22,7 +22,10 @@ main {
     // A name that starts with a dash is not an option
     trust cd(tmpdir)
     trust $ touch -- "-f" $
-    file_chown("-f", owner) succeeded {
+    trust file_chown("-f", owner)
+    if status() == 0 {
         echo("Succeeded")
+    } else {
+        echo("Failed")
     }
 }

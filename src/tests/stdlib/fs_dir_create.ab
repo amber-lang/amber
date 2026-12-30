@@ -15,5 +15,9 @@ main {
     const tmpdir = temp_dir_create("amber-XXXX", true, true)?
     trust cd(tmpdir)
     dir_create("-d")?
-    if dir_exists("-d"): echo("Succeeded")
+    if dir_exists("-d") {
+        echo("Succeeded")
+    } else {
+        echo("Failed")
+    }
 }
