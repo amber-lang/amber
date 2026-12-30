@@ -254,6 +254,8 @@ pub fun uppercase(text: Text): Text {
 /// ```
 #[allow_absurd_cast]
 pub fun parse_int(text: Text): Int? {
+    // sed processes each line separately and would ignore invalid lines.
+    if text_contains(text, "\n"): fail 1
     // Shells read a number with leading zeros as octal
     const number = trust $ sed -nE 's/^[[:space:]]*(\\+|(-))?0*([0-9]+)[[:space:]]*\$/\\2\\3/p' <<< "{text}" $
     $ [ -n "{number}" ] && [ "{number}" -eq "{number}" ] 2>/dev/null $?
