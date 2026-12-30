@@ -161,11 +161,17 @@ pub fun split_words(text: Text): [Text] {
 /// ```
 pub fun join(list: [Text], delimiter: Text): Text {
     let result = ""
+    // Appending to a long text gets slower as it grows, so the items are collected in pieces first
+    let piece = ""
     for index, item in list {
-        if index > 0: result += delimiter
-        result += item
+        if index > 0: piece += delimiter
+        piece += item
+        if index % 100 == 0 {
+            result += piece
+            piece = ""
+        }
     }
-    return result
+    return result + piece
 }
 
 /// Trims the spaces at top of the text using `sed`.
