@@ -607,7 +607,7 @@ pub fun count_words(text: Text): Int {
 #[allow_absurd_cast]
 pub fun count_chars(text: Text): Int {
     // In UTF-8 every character has one byte that does not continue another one.
-    // `wc -m` would depend on the locale
+    // `wc -m` would depend on the locale. On macOS and BSD, `wc` puts spaces before the number
     return trust $ printf "%s" "{text}" | LC_ALL=C tr -d '\\200-\\277' | LC_ALL=C wc -c | tr -d ' ' $ as Int
 }
 
