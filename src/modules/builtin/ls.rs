@@ -218,7 +218,7 @@ impl TranslateModule for Ls {
             ),
             // ksh is bad at splitting newlines
             ShellType::Ksh => fragments!(
-                "[ -n ", output.clone(), " ] && ", raw_fragment!("while read -r __ls_line; do {array}+=(\"${{__ls_line}}\"); done <<<"), output
+                "[ -n ", output.clone(), " ] && ", raw_fragment!("while IFS= read -r __ls_line; do {array}+=(\"${{__ls_line}}\"); done <<<"), output
             ),
         };
         meta.stmt_queue.push_back(read_lines);

@@ -1,0 +1,11 @@
+// Output
+// < leading>
+// <trailing >
+
+trust {
+    $ rm -rf amber_ls_spaces && mkdir amber_ls_spaces && touch "amber_ls_spaces/ leading" "amber_ls_spaces/trailing " $
+    for name in ls("amber_ls_spaces") {
+        echo("<{name}>")
+    }
+    $ rm -rf amber_ls_spaces $
+}
