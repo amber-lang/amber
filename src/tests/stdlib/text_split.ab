@@ -5,6 +5,8 @@ import * from "std/text"
 // 3: a|b|
 // 3: a||b
 // 2: |
+// 3
+// 3 d
 
 fun show(parts: [Text]) {
     echo("{len(parts)}: {join(parts, "|")}")
@@ -18,4 +20,13 @@ main {
     show(split("a,b,", ","))
     show(split("a,,b", ","))
     show(split(",", ","))
+
+    // ksh93u+ drops `read -r` when it comes before `-d`, which loses the backslash
+    const escaped = split("a\\b,c", ",")
+    echo(len(escaped[0]))
+
+    // A control character in the text does not cut it off
+    const text = trust $ printf 'a,b\\001c,d' $
+    const parts = split(text, ",")
+    echo("{len(parts)} {parts[2]}")
 }
