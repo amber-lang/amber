@@ -1,4 +1,4 @@
-use super::context::Context;
+use super::context::FunctionEnv;
 use crate::modules::block::Block;
 use crate::modules::function::core::signature::{
     FunctionDeclId, FunctionVariant, FunctionVariantId,
@@ -11,8 +11,8 @@ pub struct FunctionCacheEntry {
     /// The monomorphic variants produced by call sites so far, indexed by variant id
     /// A variant is None if it's still being typechecked
     pub variants: Vec<Option<FunctionVariant>>,
-    /// The context that preserves the function's scope
-    pub context: Context,
+    /// Lightweight declaration-site environment referencing the declaring file's shared GlobalScope
+    pub env: FunctionEnv,
     /// The pristine declaration body, used as the template for each new variant
     pub block: Block,
     /// Whether the first-pass typecheck with declared types has already been done
@@ -31,12 +31,12 @@ impl FunctionCache {
     }
 
     /// Adds a new function declaration to the cache
-    pub fn add_declaration(&mut self, id: FunctionDeclId, context: Context, block: Block) {
+    pub fn add_declaration(&mut self, id: FunctionDeclId, env: FunctionEnv, block: Block) {
         self.funs.insert(
             id,
             FunctionCacheEntry {
                 variants: Vec::new(),
-                context,
+                env,
                 block,
                 first_pass_done: false,
             },
@@ -89,9 +89,9 @@ impl FunctionCache {
         }
     }
 
-    /// Gets function declaration's context
-    pub fn get_context(&self, id: FunctionDeclId) -> Option<&Context> {
-        self.funs.get(&id).map(|f| &f.context)
+    /// Gets function declaration's environment
+    pub fn get_env(&self, id: FunctionDeclId) -> Option<&FunctionEnv> {
+        self.funs.get(&id).map(|f| &f.env)
     }
 
     /// Gets the block of a function declaration

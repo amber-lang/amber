@@ -1,0 +1,8 @@
+// Output
+// done
+
+main {
+    const seconds = 0.01
+    sleep(seconds)?
+    echo("done")
+}

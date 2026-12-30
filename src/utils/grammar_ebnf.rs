@@ -9,7 +9,8 @@ const GRAMMAR_EBNF: &str = r#"(*
 root = { statement_global } ;
 
 (* Statement *)
-statement_local =
+statement_local = comment_doc | { attribute }, local_body ;
+local_body =
     builtins_statement |
     expression |
     if_chain |
@@ -32,15 +33,15 @@ statement_local =
     continue |
     return_stmt |
     fail |
-    comment_doc |
     command_modifier_block ;
-statement_global =
+statement_global = comment_doc | { attribute }, (
     function_def |
     import_all |
     import_ids |
     main |
     test |
-    statement_local ;
+    local_body
+) ;
 
 (* Block *)
 singleline_block = ':', statement_local ;
@@ -139,20 +140,20 @@ exited_handler = exited_block ;
 handler = success_handler | failure_handler | exited_handler ;
 
 (* Attributes *)
-attribute_name = any_identifier ;
+attribute_name = {flag_names} ;
 attribute = '#[', attribute_name, ']' ;
 
 (* Variable *)
 variable_index = '[', expression, ']' ;
-variable_init_mut = { attribute }, [ VISIBILITY ], KEYWORD_LET, identifier, '=', expression ;
-variable_init_const = { attribute }, [ VISIBILITY ], KEYWORD_CONST, identifier, '=', expression ;
+variable_init_mut = [ VISIBILITY ], KEYWORD_LET, identifier, '=', expression ;
+variable_init_const = [ VISIBILITY ], KEYWORD_CONST, identifier, '=', expression ;
 variable_get = identifier ;
 variable_set = identifier, [ variable_index ], '=', expression ;
 
 (* Function *)
 function_call = command_modifier, identifier, '(', [ expression, { ',', expression } ], ')' ;
 function_call_failed = function_call, [ handler ] ;
-function_def = { attribute }, [ VISIBILITY ], KEYWORD_FUN, identifier, '(',
+function_def = [ VISIBILITY ], KEYWORD_FUN, identifier, '(',
     [ function_arg, { ',', function_arg } ],
     ')', [ ':', TYPE, [ '?' ] ], block ;
 function_arg = [ KEYWORD_REF ], identifier, [ ':', TYPE ], [ '=', expression ] ;
@@ -182,7 +183,7 @@ import_ids = [ VISIBILITY ], KEYWORD_IMPORT, '{', { identifier, [ KEYWORD_AS, id
 
 
 (* Variable destructuring *)
-variable_init_destruct = { attribute }, [ VISIBILITY ], ( KEYWORD_LET | KEYWORD_CONST ), '[', identifier, { ',', identifier }, ']', '=', expression ;
+variable_init_destruct = [ VISIBILITY ], ( KEYWORD_LET | KEYWORD_CONST ), '[', identifier, { ',', identifier }, ']', '=', expression ;
 variable_set_destruct = '[', identifier, { ',', identifier }, ']', '=', expression ;
 
 (* Shorthand arithmetic *)
@@ -318,6 +319,13 @@ pub fn generate_grammar_ebnf() -> String {
         .find("(* Terminals *)")
         .map(|end| &GRAMMAR_EBNF[end..])
         .expect("Terminals marker not found");
+
+    let flag_names = super::cc_flags::FLAGS
+        .iter()
+        .map(|(name, _)| format!("'{name}'"))
+        .collect::<Vec<_>>()
+        .join(" | ");
+    let after_terminals = after_terminals.replace("{flag_names}", &flag_names);
 
     let keywords_section_with_comment = format!("{}\n{}", keywords_start, keyword_defs);
 

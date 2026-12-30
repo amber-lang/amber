@@ -1,0 +1,8 @@
+// Output
+// Functions can only be declared in the global scope
+
+main {
+    fun hello() {
+        echo("Hello")
+    }
+}

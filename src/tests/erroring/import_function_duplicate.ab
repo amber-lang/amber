@@ -1,0 +1,8 @@
+// Output
+// Function 'hello' is already defined
+
+fun hello() {
+    echo("Hi")
+}
+
+import { hello } from "./src/tests/erroring/test_files/import_source.ab"

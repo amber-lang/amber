@@ -1,0 +1,6 @@
+// Output
+// a
+// b
+
+const word = "b"
+echo("{["a", word]}")

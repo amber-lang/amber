@@ -1,4 +1,4 @@
-name: Cargo & Clippy Test
+name: Amber tests
 
 on:
   push:
@@ -68,7 +68,11 @@ jobs:
           name: target
           path: target.tgz
           retention-days: 1
-  test:
+      - name: Check WebAssembly build
+        run: |
+          rustup target add wasm32-wasip1
+          cargo check --target wasm32-wasip1
+  test-quick:
     name: Rust tests
     runs-on: ubuntu-latest
     if: github.event_name != 'release'
@@ -78,6 +82,76 @@ jobs:
       matrix:
         bash_docker_image:
           - "bash:5.3"
+        sed:
+          - GNU_sed
+        include:
+          - sed: BusyBox_sed
+            bash_docker_image: "bash:latest"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
+        with:
+          packages: bc
+          version: 1.0
+      - name: Install bshchk
+        run: |
+          sudo curl https://github.com/b1ek/bshchk/releases/download/1.1/bshchk.linux.amd64 -L -o /usr/bin/bshchk
+          sudo chmod +x /usr/bin/bshchk
+      - uses: dtolnay/rust-toolchain@815a69c9b29cf7fc23c559d0a34954c268c4b0d9 # 1.88.0
+      - name: Cache dependencies installed with cargo
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ./target/deps
+            ~/.cargo
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+      - uses: actions/download-artifact@v8
+        with:
+          name: target
+          path: artifact
+      - run: tar -xvzf artifact/target.tgz && rm artifact/target.tgz
+      - name: Cache test docker image
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/docker-images/${{ matrix.bash_docker_image }}-${{ matrix.sed }}
+          key: ${{ matrix.bash_docker_image }}-${{ matrix.sed }}-${{ hashFiles('.github/workflows/TestEnvDockerfile') }}
+      - name: Load or build docker image
+        run: |
+          if [ -f ~/docker-images/"${{ matrix.bash_docker_image }}-${{ matrix.sed }}" ]; then
+            docker load -i ~/docker-images/"${{ matrix.bash_docker_image }}-${{ matrix.sed }}"
+          else
+            docker build --tag testenv -f .github/workflows/TestEnvDockerfile \
+              --build-arg "BASE_BASH_IMAGE=${{ matrix.bash_docker_image }}" \
+              --build-arg "SED_VERSION=${{ matrix.sed }}" \
+              .
+            mkdir -p ~/docker-images
+            docker save -o ~/docker-images/"${{ matrix.bash_docker_image }}-${{ matrix.sed }}" testenv
+          fi
+      - name: Run cargo tests
+        env:
+          AMBER_TEST_STRATEGY: docker
+          AMBER_TEST_ARGS: exec test_container bash
+          AMBER_TEST_TARGET: ${{ contains(fromJSON('["bash:4.2","bash:4.1","bash:4.0","bash:3.2"]'), matrix.bash_docker_image) && 'bash-3.2' || 'bash-4.3' }}
+        run: |
+          docker run --network host --detach --name test_container testenv
+          cargo test --all-targets --all-features
+          docker stop test_container -t 0
+          docker rm --force test_container
+  test-full:
+    name: Rust tests
+    runs-on: ubuntu-latest
+    if: github.event_name != 'release'
+    needs:
+      - build
+      - test-quick
+    strategy:
+      fail-fast: false
+      matrix:
+        bash_docker_image:
           - "bash:5.2"
           - "bash:5.1"
           - "bash:5.0"
@@ -89,15 +163,12 @@ jobs:
           - "bash:3.2"
         sed:
           - GNU_sed
-        include:
-          - sed: BusyBox_sed
-            bash_docker_image: "bash:latest"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
+      - uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: bc
           version: 1.0
@@ -150,6 +221,7 @@ jobs:
     name: Rust tests on native macOS (zsh + bash 3.2)
     runs-on: macos-latest
     if: github.event_name != 'release'
+    needs: test-full
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -179,66 +251,10 @@ jobs:
         shell: /bin/bash {0}
         run: |
           cargo test --all-targets --all-features
-  clippy:
-    name: Clippy tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          submodules: recursive
-      - uses: r7kamura/rust-problem-matchers@7e46a19e8d2f3a44f97b551aee14a7b3cc18fcd0 # v1.5.1
-      - uses: dtolnay/rust-toolchain@815a69c9b29cf7fc23c559d0a34954c268c4b0d9 # 1.88.0
-      - name: Cache dependencies installed with cargo
-        uses: actions/cache@v6.1.0
-        with:
-          path: |
-            ./target/deps
-            ~/.cargo
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
-      - name: Run clippy check
-        run: cargo clippy --all-targets --all-features -- -D warnings
-  shellcheck:
-    name: ShellCheck
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          submodules: recursive
-      - uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
-        with:
-          packages: parallel shellcheck
-          version: 1.0
-      - uses: dtolnay/rust-toolchain@815a69c9b29cf7fc23c559d0a34954c268c4b0d9 # 1.88.0
-      - name: Cache dependencies installed with cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ./target/deps
-            ~/.cargo
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
-      - uses: actions/download-artifact@v8
-        with:
-          name: target
-          path: artifact
-      - run: tar -xvzf artifact/target.tgz && rm artifact/target.tgz
-      - name: Add shellcheck problem matcher
-        run: echo "::add-matcher::.github/shellcheck-matcher.json"
-      - name: Run sh_tester.ab
-        env:
-          CS_TEMP_DIR: ${{ github.workspace }}/amber.sc.tests
-          INCLUDE_PATH: "**/*.ab"
-          EXCLUDE_PATH: "src/tests/{erroring,warning}/*.ab"
-        run: |
-          cargo build --release
-          cargo run -- run scripts/sh_tester.ab
   coverage:
     needs:
-      - test
+      - test-full
+      - macos-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

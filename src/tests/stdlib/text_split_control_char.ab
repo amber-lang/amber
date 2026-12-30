@@ -1,0 +1,16 @@
+import * from "std/text"
+
+// Output
+// 3 d
+// 3: a|b|
+
+main {
+    // A control character in the text does not cut it off
+    const text = trust $ printf 'a,b\\001c,d' $
+    const parts = split(text, ",")
+    echo("{len(parts)} {parts[2]}")
+
+    // Runs of spaces count as one delimiter
+    const words = split_words("  a   b ")
+    echo("{len(words)}: {join(words, "|")}")
+}

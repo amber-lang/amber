@@ -1,0 +1,7 @@
+// Output
+// Casting a value of type '[Int]' to '[Text]' is not recommended
+// 1 2
+
+const numbers = [1, 2]
+
+echo(numbers as [Text])

@@ -1,11 +1,10 @@
 use heraclitus_compiler::prelude::*;
-use std::collections::HashSet;
 
 use super::{handle_identifier_name, variable_name_extensions};
 use crate::modules::expression::expr::Expr;
 use crate::modules::types::Typed;
 use crate::modules::{handle_symbol_scope_declaration, prelude::*};
-use crate::utils::cc_flags::{get_ccflag_by_name, get_ccflag_name, CCFlags};
+use crate::utils::cc_flags::{get_ccflag_name, CCFlags};
 use crate::utils::context::{VariableDecl, VariableDeclWarn};
 use crate::utils::metadata::ParserMetadata;
 use amber_meta::AutoKeyword;
@@ -18,7 +17,6 @@ pub struct VariableInit {
     is_const: bool,
     is_public: bool,
     tok: Option<Token>,
-    flags: HashSet<CCFlags>,
 }
 
 #[derive(Debug, Clone, AutoKeyword)]
@@ -44,16 +42,10 @@ impl SyntaxModule<ParserMetadata> for VariableInit {
             is_const: false,
             is_public: false,
             tok: None,
-            flags: HashSet::new(),
         }
     }
 
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
-            self.flags
-                .insert(get_ccflag_by_name(&flag[2..flag.len() - 1]));
-        }
-
         if token(meta, "pub").is_ok() {
             self.is_public = true;
         }
@@ -62,8 +54,8 @@ impl SyntaxModule<ParserMetadata> for VariableInit {
         self.is_const = keyword == "const";
         self.tok = meta.get_current_token();
 
-        if self.is_public && !self.is_const && !self.flags.contains(&CCFlags::AllowPublicMutable) {
-            let flag = get_ccflag_name(CCFlags::AllowPublicMutable);
+        if self.is_public && !self.is_const && !meta.context.cc_flags.contains(CCFlags::ALLOW_PUBLIC_MUTABLE) {
+            let flag = get_ccflag_name(CCFlags::ALLOW_PUBLIC_MUTABLE);
             return error!(meta, self.tok.clone() => {
                 message: "Public variables must be constants",
                 comment: format!("Mutable public variables create shared global state.\nUse 'pub const' or add '#[{flag}]' to allow this.")

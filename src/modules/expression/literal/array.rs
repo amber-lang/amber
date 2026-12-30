@@ -16,6 +16,12 @@ impl Typed for Array {
     }
 }
 
+impl Array {
+    pub fn is_empty(&self) -> bool {
+        self.exprs.is_empty()
+    }
+}
+
 impl SyntaxModule<ParserMetadata> for Array {
     syntax_name!("Array");
 

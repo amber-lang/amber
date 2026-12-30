@@ -1,0 +1,14 @@
+// Output
+// 1
+// text
+// 1.5
+// a b
+
+fun show(value: Int | Text | Num | [Text]): Null {
+    echo(value)
+}
+
+show(1)
+show("text")
+show(1.5)
+show(["a", "b"])

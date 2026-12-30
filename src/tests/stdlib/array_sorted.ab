@@ -21,6 +21,9 @@ import { sorted } from "std/array"
 // [0 1]
 // Array length: 2
 // [ ]
+// Array length: 4
+// [  a
+// c b]
 
 fun test_sorted(arr: [], desc: Bool, version_sort: Bool) {
     const result = sorted(arr, desc, version_sort)
@@ -39,4 +42,6 @@ main {
     test_sorted([11.5, 6.1, -5.4, 2.34], true, false)
     test_sorted([true, false], false, false)
     test_sorted([null, null], false, false)
+
+    test_sorted(["b", "", "a\nc", ""], false, false)
 }
