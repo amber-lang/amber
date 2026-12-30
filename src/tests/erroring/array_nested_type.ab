@@ -1,0 +1,4 @@
+// Output
+// Arrays cannot be nested due to the Bash limitations
+
+const a = [[Int]]

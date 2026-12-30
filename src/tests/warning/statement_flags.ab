@@ -1,0 +1,36 @@
+// Output
+// Casting a value of type 'Text' to 'Num' is not recommended
+// Condition is always true, 'else' block will never execute
+// 1
+// 1
+// 1
+// 1
+// always
+
+// Only the statements without a flag give a warning
+main {
+    const flag = "1"
+
+    #[allow_absurd_cast]
+    echo(flag as Num)
+
+    echo(flag as Num)
+
+    #[allow_absurd_cast]
+    const text = flag as Num
+    echo(text)
+
+    #[allow_absurd_cast]
+    #[allow_dead_code]
+    if true {
+        echo(flag as Num)
+    } else {
+        echo("never")
+    }
+
+    if true {
+        echo("always")
+    } else {
+        echo("never")
+    }
+}

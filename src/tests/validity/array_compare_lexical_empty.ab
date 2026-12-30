@@ -1,0 +1,35 @@
+// Output
+// Empty literals
+// Ge: 1
+// Gt: 0
+// Le: 1
+// Lt: 0
+// Empty literal and unknown element type
+// Ge: 0
+// Gt: 0
+// Le: 1
+// Lt: 1
+// Ge: 1
+// Gt: 1
+// Le: 0
+// Lt: 0
+
+fun numbers(): [] {
+  return [2, 1]
+}
+
+echo("Empty literals")
+echo("Ge: {[] >= []}")
+echo("Gt: {[] > []}")
+echo("Le: {[] <= []}")
+echo("Lt: {[] < []}")
+
+echo("Empty literal and unknown element type")
+echo("Ge: {[] >= numbers()}")
+echo("Gt: {[] > numbers()}")
+echo("Le: {[] <= numbers()}")
+echo("Lt: {[] < numbers()}")
+echo("Ge: {numbers() >= []}")
+echo("Gt: {numbers() > []}")
+echo("Le: {numbers() <= []}")
+echo("Lt: {numbers() < []}")

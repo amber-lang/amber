@@ -17,6 +17,7 @@ fn test_create_output_with_output_flag() {
     use crate::BuildCommand;
 
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("test.ab"),
         output: Some(PathBuf::from("output.sh")),
         no_proc: vec![],
@@ -35,6 +36,7 @@ fn test_create_output_with_stdin() {
     use crate::BuildCommand;
 
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("-"),
         output: None,
         no_proc: vec![],
@@ -53,6 +55,7 @@ fn test_create_output_default_extension() {
     use crate::BuildCommand;
 
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("test.amber"),
         output: None,
         no_proc: vec![],
@@ -92,7 +95,7 @@ fn test_handle_eval_success() {
         code: "1 + 1".to_string(),
         target: None,
     });
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]
@@ -120,7 +123,7 @@ fn test_handle_eval_with_empty_code() {
         target: None,
     });
 
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]
@@ -154,10 +157,18 @@ fn test_handle_docs_with_usage_flag() {
 }
 
 #[test]
+fn test_execute_output_returns_exit_code() {
+    use crate::{compile_input, compiler::CompilerOptions};
+    let input = PathBuf::from("src/tests/functional/exit_code_42.ab");
+    let (code, messages) = compile_input(input, CompilerOptions::default());
+    assert_eq!(execute_output(code, vec![], messages, None).unwrap(), 42);
+}
+
+#[test]
 fn test_execute_output_with_messages() {
     let code = "exit 0".to_string();
     let result = execute_output(code, vec![], true, None);
-    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), 0);
 }
 
 #[test]
@@ -203,7 +214,7 @@ fn test_validate_input_existence_missing_file() {
     let input = PathBuf::from("nonexistent_file.ab");
     let result = validate_input_existence(&input);
     assert!(result.is_err());
-    assert_eq!(result.unwrap_err().to_string(), "Input does not exist");
+    assert_eq!(result.unwrap_err().to_string(), "Input 'nonexistent_file.ab' does not exist");
 }
 
 #[test]
@@ -227,10 +238,10 @@ fn test_validate_output_dir_existing_dir() {
 fn test_validate_output_dir_not_a_dir() {
     use crate::validate_output_dir;
     let temp_dir = tempdir().unwrap();
-    let output = Some(temp_dir.path().join("file.txt"));
-    let result = validate_output_dir(&output);
-    assert!(result.is_err());
-    assert_eq!(result.unwrap_err().to_string(), "Output is not a directory");
+    let file = temp_dir.path().join("file.txt");
+    std::fs::write(&file, "").unwrap();
+    let result = validate_output_dir(&Some(file.clone()));
+    assert_eq!(result.unwrap_err(), format!("Output '{}' is not a directory", file.display()));
 }
 
 #[test]
@@ -239,6 +250,7 @@ fn test_create_output_dir_with_output_flag() {
     use crate::create_output_dir;
     
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("src/"),
         output: Some(PathBuf::from("out")),
         no_proc: vec![],
@@ -258,6 +270,7 @@ fn test_create_output_dir_without_output_flag() {
     use crate::create_output_dir;
     
     let cmd = BuildCommand {
+        debug: false,
         input: PathBuf::from("src/"),
         output: None,
         no_proc: vec![],
@@ -367,6 +380,7 @@ fn test_build_file() {
     fs::write(&input_file, "echo(\"Hello World\")").unwrap();
     
     let command = BuildCommand {
+        debug: false,
         input: temp_dir.path().to_path_buf(),
         output: None,
         no_proc: vec![],
@@ -387,4 +401,35 @@ fn test_build_file() {
     let content = fs::read_to_string(&output_file).unwrap();
     assert!(content.contains("echo"));
     assert!(content.contains("Hello World"));
+}
+
+/// Test that the debug option turns on the tracing of commands
+#[test]
+fn test_build_file_with_debug() {
+    use crate::{build_file, handle_bad_command_name, BuildCommand};
+    use std::fs;
+
+    let temp_dir = tempdir().unwrap();
+    let input = temp_dir.path().join("test.ab");
+    fs::write(&input, "echo(\"Hello World\")").unwrap();
+
+    for debug in [true, false] {
+        let output = temp_dir.path().join("test.sh");
+        let command = BuildCommand {
+            debug,
+            input: input.clone(),
+            output: None,
+            no_proc: vec![],
+            minify: false,
+            target: None,
+            shebang: None,
+        };
+        build_file(&command, &None, input.clone(), output.clone());
+        let content = fs::read_to_string(output).unwrap();
+        assert_eq!(content.contains("\nset -x\n"), debug);
+
+        // The short form `amber test.ab`
+        let status = handle_bad_command_name(&input, &["*".to_string()], vec![], None, debug);
+        assert_eq!(status.unwrap(), 0);
+    }
 }

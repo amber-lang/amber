@@ -1,12 +1,11 @@
 //! Tests for utils/function_cache.rs
 
-use crate::compiler::SourcePath;
 use crate::modules::block::Block;
 use crate::modules::function::core::signature::{
     FunctionDeclId, FunctionVariant, FunctionVariantId,
 };
 use crate::modules::types::Type;
-use crate::utils::context::Context;
+use crate::utils::context::FunctionEnv;
 use crate::utils::function_cache::FunctionCache;
 use heraclitus_compiler::compiling::SyntaxModule;
 
@@ -18,7 +17,7 @@ mod function_cache_tests {
     fn cache_with_declaration() -> (FunctionCache, FunctionDeclId) {
         let mut cache = FunctionCache::new();
         let id = FunctionDeclId::new(1);
-        cache.add_declaration(id, Context::new(SourcePath::Stdin, vec![]), Block::new());
+        cache.add_declaration(id, FunctionEnv::default(), Block::new());
         (cache, id)
     }
 
@@ -54,6 +53,11 @@ mod function_cache_tests {
             cache.insert_reserved_variant(unknown, variant(FunctionVariantId::new(0))),
             None
         );
+        // Changes of an unknown declaration do not add it
+        cache.restore_variants(unknown, vec![Some(variant(FunctionVariantId::new(0)))]);
+        cache.set_first_pass_done(unknown);
+        assert!(cache.take_variants(unknown).is_empty());
+        assert!(!cache.is_first_pass_done(unknown));
     }
 
     #[test]

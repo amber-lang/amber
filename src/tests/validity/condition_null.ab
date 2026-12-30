@@ -1,0 +1,16 @@
+// Output
+// null
+// called
+// result
+// chain
+
+fun call(): Null {
+    echo("called")
+}
+
+if null { echo("wrong") } else { echo("null") }
+if call() { echo("wrong") } else { echo("result") }
+if {
+    null: echo("wrong")
+    else: echo("chain")
+}

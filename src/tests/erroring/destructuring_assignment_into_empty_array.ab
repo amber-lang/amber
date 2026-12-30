@@ -1,0 +1,6 @@
+// Output
+// Cannot assign value of type 'Int' to a variable of type '[]'
+
+let a = []
+
+[a] = [5]
