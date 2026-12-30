@@ -1,0 +1,21 @@
+import { split_lines } from "std/text"
+
+// Output
+// 2 <  a  ><  b>
+// 1 <-n>
+
+fun show(text: Text) {
+    const parts = split_lines(text)
+    let shown = ""
+    for part in parts {
+        shown += "<{part}>"
+    }
+    echo("{len(parts)} {shown}")
+}
+
+main {
+    // Spaces around a line belong to it
+    show("  a  \n  b")
+    // A line may look like an option of `echo`
+    show("-n")
+}
