@@ -1,0 +1,14 @@
+// Output
+// yes
+// keep
+// keep2
+
+main {
+    // Align the variable IDs with the first comparison's temporary IDs.
+    const _pad = 0
+    const left_comp = "keep"
+    const right_comp = "keep2"
+    if "a" < "b" { echo("yes") }
+    echo(left_comp)
+    echo(right_comp)
+}

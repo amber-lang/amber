@@ -100,7 +100,7 @@ export fun before(ordered: Bool = "a" < "b"): Bool { return ordered }
         code.lines().any(|line| line.contains(r#""res:""$([["#)),
         "{code}"
     );
-    for name in ["left_comp_", "right_comp_"] {
+    for name in ["__LEFT_COMP_", "__RIGHT_COMP_"] {
         assert!(
             code.lines().any(|line| {
                 let line = line.trim_start();

@@ -239,15 +239,13 @@ impl SyntaxModule<ParserMetadata> for Import {
                             (None, None)
                         };
                         wants.push(ImportWant { name, alias, token: tok, alias_token });
+                        while skip_comments_and_newlines(meta) {}
                         if token(meta, "}").is_ok() {
                             break;
                         }
                         match token(meta, ",") {
                             Ok(_) => {
-                                // Skip comments and newlines after comma
-                                while skip_comments_and_newlines(meta) {
-                                    // Keep consuming
-                                }
+                                while skip_comments_and_newlines(meta) {}
                                 if token(meta, "}").is_ok() {
                                     break;
                                 }

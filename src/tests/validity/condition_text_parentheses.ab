@@ -1,0 +1,12 @@
+// Output
+// text
+// chain
+// empty
+
+if ("two words") { echo("text") } else { echo("wrong") }
+if {
+    ("two words"): echo("chain")
+    else: echo("wrong")
+}
+const nothing = ""
+if ("{nothing}") { echo("wrong") } else { echo("empty") }
