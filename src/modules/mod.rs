@@ -80,6 +80,8 @@ where
             break;
         }
         items.push(item(meta)?);
+        // A comment can follow the last item too
+        while skip_comments_and_newlines(meta) {}
         match token(meta, close) {
             Ok(_) => break,
             Err(_) => token(meta, ",")?,

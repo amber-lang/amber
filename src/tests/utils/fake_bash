@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for Bash: reports $FAKE_BASH_VERSION as its version and prints any other code.
+case "$2" in
+    *BASH_VERSINFO*) echo "$FAKE_BASH_VERSION" ;;
+    *) printf '%s\n' "$2" ;;
+esac

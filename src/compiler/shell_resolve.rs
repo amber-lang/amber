@@ -54,16 +54,15 @@ impl AmberCompiler {
     }
 
     pub fn resolve_target_shell(target: Option<ShellType>) -> ShellType {
-        // Allow test runs to force a compiler target that differs from the runtime shell.
-        if target.is_none() {
-            if let Some(target) = env::var("AMBER_TEST_TARGET")
-                .ok()
-                .map(|target| target.parse().unwrap())
-            {
-                return target;
-            }
-        }
-        if let Some(target) = target {
+        Self::resolve_target_shell_for_tests(target, env::var("AMBER_TEST_TARGET").ok())
+    }
+
+    /// Test runs can force a compiler target that differs from the runtime shell.
+    fn resolve_target_shell_for_tests(
+        target: Option<ShellType>,
+        test_target: Option<String>,
+    ) -> ShellType {
+        if let Some(target) = target.or_else(|| test_target.map(|target| target.parse().unwrap())) {
             return target;
         }
         if let Ok(shell) = env::var("AMBER_SHELL") {
@@ -83,6 +82,35 @@ impl AmberCompiler {
         #[cfg(windows)]
         {
             ShellType::BashModern
+        }
+    }
+
+    /// Returns the target for code that is executed right away on this machine.
+    ///
+    /// The shell is asked for its version if the target would be the default Bash one,
+    /// because the Bash that comes with macOS is 3.2.
+    pub fn target_for_execution(target: Option<ShellType>) -> Option<ShellType> {
+        if target.is_some()
+            || env::var_os("AMBER_TEST_TARGET").is_some()
+            || Self::resolve_target_shell(None) != ShellType::BashModern
+        {
+            return target;
+        }
+        let output = Self::find_shell(None)?
+            .env_remove("BASH_ENV")
+            .args(["-c", r#"echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}""#])
+            .output()
+            .ok()?;
+        Self::is_legacy_bash_version(&String::from_utf8_lossy(&output.stdout))
+            .then_some(ShellType::BashLegacy)
+    }
+
+    /// Checks if a `<major> <minor>` Bash version is older than 4.3.
+    pub(crate) fn is_legacy_bash_version(version: &str) -> bool {
+        let mut parts = version.split_whitespace().map(str::parse::<u32>);
+        match (parts.next(), parts.next()) {
+            (Some(Ok(major)), Some(Ok(minor))) => (major, minor) < (4, 3),
+            _ => false,
         }
     }
 
@@ -137,115 +165,25 @@ impl AmberCompiler {
 #[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
-    use std::sync::{Mutex, OnceLock};
 
-    fn env_lock() -> &'static Mutex<()> {
-        static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        ENV_LOCK.get_or_init(|| Mutex::new(()))
-    }
+    // The variables of the process are shared with the other tests, so nothing here changes them
 
     #[test]
-    fn resolve_target_shell_uses_test_target_override_when_target_is_missing() {
-        let _guard = env_lock().lock().unwrap();
-        let previous_target = env::var("AMBER_TEST_TARGET").ok();
-        let previous_strategy = env::var("AMBER_TEST_STRATEGY").ok();
-        unsafe {
-            env::set_var("AMBER_TEST_TARGET", "bash-3.2");
-            env::set_var("AMBER_TEST_STRATEGY", "docker");
-        }
-
+    fn resolve_target_shell_uses_test_target_when_target_is_missing() {
         assert_eq!(
-            AmberCompiler::resolve_target_shell(None),
+            AmberCompiler::resolve_target_shell_for_tests(None, Some("bash-3.2".to_string())),
             ShellType::BashLegacy
         );
-
-        if let Some(previous) = previous_target {
-            unsafe {
-                env::set_var("AMBER_TEST_TARGET", previous);
-            }
-        } else {
-            unsafe {
-                env::remove_var("AMBER_TEST_TARGET");
-            }
-        }
-        if let Some(previous) = previous_strategy {
-            unsafe {
-                env::set_var("AMBER_TEST_STRATEGY", previous);
-            }
-        } else {
-            unsafe {
-                env::remove_var("AMBER_TEST_STRATEGY");
-            }
-        }
     }
 
     #[test]
-    fn resolve_target_shell_keeps_explicit_target_over_test_target_override() {
-        let _guard = env_lock().lock().unwrap();
-        let previous_target = env::var("AMBER_TEST_TARGET").ok();
-        let previous_strategy = env::var("AMBER_TEST_STRATEGY").ok();
-        unsafe {
-            env::set_var("AMBER_TEST_TARGET", "bash-3.2");
-            env::set_var("AMBER_TEST_STRATEGY", "docker");
-        }
-
+    fn resolve_target_shell_keeps_explicit_target_over_test_target() {
         assert_eq!(
-            AmberCompiler::resolve_target_shell(Some(ShellType::Zsh)),
+            AmberCompiler::resolve_target_shell_for_tests(
+                Some(ShellType::Zsh),
+                Some("bash-3.2".to_string())
+            ),
             ShellType::Zsh
         );
-
-        if let Some(previous) = previous_target {
-            unsafe {
-                env::set_var("AMBER_TEST_TARGET", previous);
-            }
-        } else {
-            unsafe {
-                env::remove_var("AMBER_TEST_TARGET");
-            }
-        }
-        if let Some(previous) = previous_strategy {
-            unsafe {
-                env::set_var("AMBER_TEST_STRATEGY", previous);
-            }
-        } else {
-            unsafe {
-                env::remove_var("AMBER_TEST_STRATEGY");
-            }
-        }
-    }
-
-    #[test]
-    fn resolve_target_shell_uses_test_target_override_without_docker_strategy() {
-        let _guard = env_lock().lock().unwrap();
-        let previous_target = env::var("AMBER_TEST_TARGET").ok();
-        let previous_strategy = env::var("AMBER_TEST_STRATEGY").ok();
-        unsafe {
-            env::set_var("AMBER_TEST_TARGET", "bash-3.2");
-            env::remove_var("AMBER_TEST_STRATEGY");
-        }
-
-        assert_eq!(
-            AmberCompiler::resolve_target_shell(None),
-            ShellType::BashLegacy
-        );
-
-        if let Some(previous) = previous_target {
-            unsafe {
-                env::set_var("AMBER_TEST_TARGET", previous);
-            }
-        } else {
-            unsafe {
-                env::remove_var("AMBER_TEST_TARGET");
-            }
-        }
-        if let Some(previous) = previous_strategy {
-            unsafe {
-                env::set_var("AMBER_TEST_STRATEGY", previous);
-            }
-        } else {
-            unsafe {
-                env::remove_var("AMBER_TEST_STRATEGY");
-            }
-        }
     }
 }

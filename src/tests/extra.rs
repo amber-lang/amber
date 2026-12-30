@@ -4,7 +4,9 @@ use super::{eval_amber, test_amber};
 use super::TestOutcomeTarget;
 use crate::compiler::AmberCompiler;
 use crate::tests::compile_code;
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -76,6 +78,12 @@ fn download() {
         "aria2c [--allow-overwrite=true] [-d] [out] [-o] [file name.txt] [http://localhost/a.txt]",
         "aria2c [--allow-overwrite=true] [-d] [.] [-o] [-file.txt] [http://localhost/a.txt]",
         "aria2c refused out/",
+        "curl failed with 22",
+        "curl ok",
+        "wget failed with 22",
+        "wget ok",
+        "aria2c failed with 22",
+        "aria2c ok",
         "ok",
     ]
     .join("\n");
@@ -204,4 +212,47 @@ main {{
             .unwrap();
         assert!(result.success(), "{first} followed by {second}");
     }
+}
+
+/// Every script has to match a pattern of `test_resources`, or a test has to use it by its path.
+/// Scripts that these scripts import are used too
+#[test]
+fn every_script_is_tested() {
+    let mut scripts = HashMap::new();
+    let mut tests = vec![];
+    for entry in walkdir::WalkDir::new("src/tests") {
+        let path = entry.expect("Failed to list the tests").into_path();
+        let extension = path.extension().unwrap_or_default().to_string_lossy().to_string();
+        if extension != "ab" && extension != "rs" {
+            continue;
+        }
+        // Some scripts are not valid on purpose
+        let source = String::from_utf8_lossy(&fs::read(&path).expect("Failed to read a test")).to_string();
+        if extension == "rs" {
+            tests.push(source);
+        } else {
+            scripts.insert(path, source);
+        }
+    }
+
+    let quoted_script = regex::Regex::new(r#""([^"]+\.ab)""#).unwrap();
+    let mut queue = vec![];
+    for reference in tests.iter().flat_map(|source| quoted_script.captures_iter(source)) {
+        let pattern = regex::escape(&reference[1]).replace(r"\*", "[^/]*");
+        let pattern = regex::Regex::new(&format!("^{pattern}$")).unwrap();
+        queue.extend(scripts.keys().filter(|path| pattern.is_match(&path.to_string_lossy().replace('\\', "/"))).cloned());
+    }
+    let mut used = HashSet::new();
+    while let Some(path) = queue.pop() {
+        if !used.insert(path.clone()) {
+            continue;
+        }
+        for import in quoted_script.captures_iter(&scripts[&path]) {
+            // The path of an import starts at the script, or at the root of the repository
+            let import = import[1].trim_start_matches("./");
+            queue.extend([path.with_file_name(import), PathBuf::from(import)].into_iter().filter(|path| scripts.contains_key(path)));
+        }
+    }
+    let unused: Vec<_> = scripts.keys().filter(|path| !used.contains(*path)).collect();
+    assert!(unused.is_empty(), "Nothing uses these scripts: {unused:?}");
 }

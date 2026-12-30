@@ -16,15 +16,15 @@ test_index__0_v0() {
 done
 }
 
-left_comp_1=("${__EXEC_SHELL_VERSION[@]}")
+____LEFT_COMP_1=("${__EXEC_SHELL_VERSION[@]}")
 array_2=(4 3)
-right_comp_3=("${array_2[@]}")
-comp_4="$(
+____RIGHT_COMP_3=("${array_2[@]}")
+____COMP_4="$(
     # Compare if left array < right array
-    len_comp="$( (( "${#left_comp_1[@]}" < "${#right_comp_3[@]}" )) && echo "${#left_comp_1[@]}"|| echo "${#right_comp_3[@]}")"
+    len_comp="$( (( "${#____LEFT_COMP_1[@]}" < "${#____RIGHT_COMP_3[@]}" )) && echo "${#____LEFT_COMP_1[@]}"|| echo "${#____RIGHT_COMP_3[@]}")"
     for (( i=0; i<len_comp; i++ )); do
-        left="${left_comp_1[i]?"Index out of bounds (at unknown)"}"
-        right="${right_comp_3[i]?"Index out of bounds (at unknown)"}"
+        left="${____LEFT_COMP_1[i]?"Index out of bounds (at unknown)"}"
+        right="${____RIGHT_COMP_3[i]?"Index out of bounds (at unknown)"}"
         if (( left < right )); then
             echo 1
             exit
@@ -33,9 +33,9 @@ comp_4="$(
             exit
         fi
     done
-    (( "${#left_comp_1[@]}" < "${#right_comp_3[@]}" )) && echo 1 || echo 0
+    (( "${#____LEFT_COMP_1[@]}" < "${#____RIGHT_COMP_3[@]}" )) && echo 1 || echo 0
 )"
-if { (( 1 )) && [[ "${comp_4}" != 0 ]]; }; then
+if { (( 1 )) && [[ "${____COMP_4}" != 0 ]]; }; then
     echo "Succeeded"
     exit 0
 fi

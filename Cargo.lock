@@ -35,6 +35,7 @@ dependencies = [
  "rayon",
  "regex",
  "similar-string",
+ "strsim",
  "tempfile",
  "test-generator",
  "tiny_http",

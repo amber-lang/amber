@@ -28,6 +28,8 @@ pub fun file_exists(path: Text): Bool {
 
 /// Gets file contents from a path.
 ///
+/// One newline at the end of the file is removed, because `file_write` adds it. Other newlines are kept.
+///
 /// ### Usage
 /// ```ab
 /// main {
@@ -35,7 +37,11 @@ pub fun file_exists(path: Text): Bool {
 /// }
 /// ```
 pub fun file_read(path: Text): Text? {
-    return $ < "{path}" $?
+    // The dot keeps newlines at the end, which a command would lose
+    const content = $ cat < "{path}" && printf . $?
+    trust $ {nameof(content)}="\$\{{nameof(content)}%.}" $
+    trust $ {nameof(content)}="\$\{{nameof(content)}%\$'\\n'}" $
+    return content
 }
 
 /// Writes content to a file.

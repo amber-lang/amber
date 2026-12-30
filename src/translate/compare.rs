@@ -23,15 +23,9 @@ pub enum ComparisonOperator {
 impl ComparisonOperator {
     fn get_bash_lexical_operators(&self) -> (ComparisonOperator, Option<ComparisonOperator>) {
         match self {
-            ComparisonOperator::Gt => (ComparisonOperator::Gt, None),
             ComparisonOperator::Ge => (ComparisonOperator::Gt, Some(ComparisonOperator::Eq)),
-            ComparisonOperator::Lt => (ComparisonOperator::Lt, None),
             ComparisonOperator::Le => (ComparisonOperator::Lt, Some(ComparisonOperator::Eq)),
-            ComparisonOperator::Eq => (ComparisonOperator::Eq, None),
-            ComparisonOperator::Neq => (ComparisonOperator::Neq, None),
-            ComparisonOperator::Or => (ComparisonOperator::Or, None),
-            ComparisonOperator::And => (ComparisonOperator::And, None),
-            ComparisonOperator::Not => (ComparisonOperator::Not, None)
+            operator => (operator.clone(), None),
         }
     }
 
@@ -82,6 +76,11 @@ impl ComparisonOperator {
     }
 }
 
+// Double-underscore uppercase identifiers are reserved by handle_identifier_name.
+// IDs alone can collide with the independent counter for user variables.
+const LEFT_COMP: &str = "__LEFT_COMP";
+const RIGHT_COMP: &str = "__RIGHT_COMP";
+
 pub fn translate_lexical_comparison(
     meta: &mut TranslateMetadata,
     operator: ComparisonOperator,
@@ -90,7 +89,7 @@ pub fn translate_lexical_comparison(
 ) -> FragmentKind {
     let left = {
         // Every comparison of an expression needs its own variables
-        let left_stmt = VarStmtFragment::new("left_comp", left.get_type(), left.translate(meta))
+        let left_stmt = VarStmtFragment::new(LEFT_COMP, left.get_type(), left.translate(meta))
             .with_global_id(meta.gen_value_id());
         let left_expr = VarExprFragment::from_stmt(&left_stmt)
             .with_array_to_string(true)
@@ -100,7 +99,7 @@ pub fn translate_lexical_comparison(
     };
     let right = {
         let right_stmt =
-            VarStmtFragment::new("right_comp", right.get_type(), right.translate(meta))
+            VarStmtFragment::new(RIGHT_COMP, right.get_type(), right.translate(meta))
                 .with_global_id(meta.gen_value_id());
         let right_expr = VarExprFragment::from_stmt(&right_stmt)
             .with_array_to_string(true)
@@ -242,8 +241,8 @@ pub fn translate_array_lexical_comparison(
     right: &Expr,
     kind: Type,
 ) -> FragmentKind {
-    let left_expr_length = create_variable_length_getter(meta, "left_comp", left);
-    let right_expr_length = create_variable_length_getter(meta, "right_comp", right);
+    let left_expr_length = create_variable_length_getter(meta, LEFT_COMP, left);
+    let right_expr_length = create_variable_length_getter(meta, RIGHT_COMP, right);
     // Compare lengths of arrays and choose the longest one
     let (len_stmt, len_expr) = create_variable_with_smaller_number(
         "len_comp",
@@ -264,6 +263,11 @@ pub fn translate_array_lexical_comparison(
     // Get the return value when intersection of both left and right values are equal
     let compared_array_lengths =
         compare_array_lengths(left_expr_length, right_expr_length, operator);
+    // The type check allows the generic element type only when one of the
+    // operands is an empty array literal, so the lengths decide the result
+    if kind == Type::Generic {
+        return store_comparison_result(meta, fragments!(compared_array_lengths, "\n"));
+    }
     let if_cond = match kind {
         Type::Num => fragments!(
             "(( ",
@@ -350,10 +354,14 @@ pub fn translate_array_lexical_comparison(
         ],
         true,
     );
+    store_comparison_result(meta, block.to_frag())
+}
+
+fn store_comparison_result(meta: &mut TranslateMetadata, result: FragmentKind) -> FragmentKind {
     let var_stmt = VarStmtFragment::new(
-        "comp",
+        "__COMP",
         Type::Bool,
-        SubprocessFragment::new(fragments!("\n", block.to_frag())).to_frag(),
+        SubprocessFragment::new(fragments!("\n", result)).to_frag(),
     )
     .with_global_id(meta.gen_value_id());
     meta.push_ephemeral_variable(var_stmt).to_frag()
