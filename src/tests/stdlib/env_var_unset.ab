@@ -5,4 +5,8 @@ main {
     echo(env_var_get("test_shell_unset")?)
     trust env_var_unset("test_shell_unset")
     echo(env_var_get("test_shell_unset")?)
+    // A name that is not an identifier is rejected
+    env_var_unset("test_shell_unset[$(echo ran >&2)0]") succeeded {
+        echo("not rejected")
+    }
 }

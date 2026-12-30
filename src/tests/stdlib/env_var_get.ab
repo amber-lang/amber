@@ -4,6 +4,7 @@ import * from "std/env"
 // Succeeded
 // [two  spaces * \n]
 // 1
+// rejected
 
 main {
     trust $ export test_shell_var_get="Succeeded" $
@@ -12,4 +13,10 @@ main {
     echo(trust env_var_get("test_shell_var_get"))
     trust $ export test_shell_var_get='ab\n\n' $
     echo(trust env_var_get("test_shell_var_get") == "ab\n\n")
+    // A name that is not an identifier is not run
+    trust $ test_shell_var_arr=1 $
+    const name = "test_shell_var_arr[$(echo ran >&2)0]"
+    env_var_get(name) failed {
+        echo("rejected")
+    }
 }

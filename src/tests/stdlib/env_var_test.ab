@@ -9,4 +9,9 @@ main {
     if env_var_test("test_var_isset2") {
         echo("test_var_isset2")
     }
+
+    // A name that is not an identifier is not run
+    if env_var_test("test_var_isset[$(echo ran >&2)0]") {
+        echo("ran")
+    }
 } 
