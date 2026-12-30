@@ -1,5 +1,9 @@
 import { file_chown, temp_dir_create } from "std/fs"
 
+// Output
+// Succeeded
+// Succeeded
+
 // We use `whoami` to get the running user to assign again the same user as permission
 main {
     const tmpdir = temp_dir_create("amber-XXXX", true, true) failed {
@@ -14,5 +18,11 @@ main {
         echo("Succeeded")
     } else {
         echo("File {tmpdir}/amber-symbolic not exists")
+    }
+    // A name that starts with a dash is not an option
+    trust cd(tmpdir)
+    trust $ touch -- "-f" $
+    file_chown("-f", owner) succeeded {
+        echo("Succeeded")
     }
 }
