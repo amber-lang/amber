@@ -261,7 +261,10 @@ greet a b c; echo "status $?"
 double 'x[$(echo run >&2)]'; echo "status $?"
 double 1.5; echo "status $?"
 double -4
+double -0
 double 010; echo "status $?"
+double 99999999999999999999; echo "status $?"
+double -99999999999999999999; echo "status $?"
 half 5; half -.5; half 1e+2; small
 for number in 1e 1-2 .e5 1e5.2 e5 1e--5; do half "$number"; echo "status $?"; done
 half 1.2.3; echo "status $?"
@@ -283,6 +286,7 @@ check file; echo "status $?"
         "{stderr}"
     );
     assert!(!stderr.lines().any(|line| line == "run"));
+    assert!(!stderr.contains("truncated"), "{stderr}");
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
         concat!(
@@ -295,6 +299,9 @@ check file; echo "status $?"
             "status 2\n",
             "status 2\n",
             "-8\n",
+            "0\n",
+            "status 2\n",
+            "status 2\n",
             "status 2\n",
             "2.5\n-0.25\n50\n1e-07\n",
             "status 2\nstatus 2\nstatus 2\nstatus 2\nstatus 2\nstatus 2\n",

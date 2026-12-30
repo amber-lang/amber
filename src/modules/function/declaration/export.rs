@@ -119,10 +119,18 @@ impl FunctionDeclaration {
                 param.name, param.kind
             );
             let position = index + 1;
-            let condition = if param.is_optional() {
-                format!("[ \"$#\" -ge {position} ] && ! [[ \"${{{position}}}\" =~ {pattern} ]]")
+            let valid = if param.kind == Type::Int {
+                // After matching digits, verify the value fits in shell integer arithmetic.
+                format!(
+                    "{{ [[ \"${{{position}}}\" =~ {pattern} ]] && {{ [ \"${{{position}}}\" = \"-0\" ] || [ \"$((${{{position}}}))\" = \"${{{position}}}\" ]; }}; }} 2>/dev/null"
+                )
             } else {
-                format!("! [[ \"${{{position}}}\" =~ {pattern} ]]")
+                format!("[[ \"${{{position}}}\" =~ {pattern} ]]")
+            };
+            let condition = if param.is_optional() {
+                format!("[ \"$#\" -ge {position} ] && ! {valid}")
+            } else {
+                format!("! {valid}")
             };
             body.push(argument_error(&condition, &message));
         }
