@@ -235,12 +235,12 @@ impl Range {
             if let Some(mut to) = self.to.get_integer_value() {
                 // Make the upper bound exclusive.
                 if !self.neq {
-                    to += 1;
+                    to = to.saturating_add(1);
                 }
                 // Cap the lower bound at zero.
                 let offset = max(from, 0);
-                // Cap the slice length at zero.
-                let length = max(to - offset, 0);
+                // Cap the slice length at zero. Ksh returns nothing for a length above 32 bits.
+                let length = to.saturating_sub(offset).clamp(0, i32::MAX as isize);
                 return (
                     RawFragment::from(offset.to_string()).to_frag(),
                     RawFragment::from(length.to_string()).to_frag(),
