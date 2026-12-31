@@ -1,0 +1,6 @@
+// Output
+// name
+
+const value = 1
+
+if nameof(value) { echo("name") } else { echo("wrong") }

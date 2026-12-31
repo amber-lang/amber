@@ -1,0 +1,61 @@
+// Output
+// early return: early
+// late return: late
+// succeeded: 7
+// failed: []
+// depth 0: zero
+// depth 1: above zero
+// nameof: second
+
+fun early(stop: Bool): Text {
+    const result = "early"
+    let copy = result
+    if stop {
+        return copy
+    }
+    copy = "late"
+    return copy
+}
+
+fun always_fails(): Null? {
+    fail 3
+}
+
+fun seven_or_fail(succeeds: Bool): Int? {
+    if succeeds {
+        return 7
+    }
+    always_fails()?
+    always_fails()?
+    return 1
+}
+
+fun report(): Null {
+    const good = trust seven_or_fail(true)
+    echo("succeeded: {good}")
+    const bad = trust seven_or_fail(false)
+    echo("failed: [{bad}]")
+}
+
+fun recurse(depth: Int): Null {
+    let value = ""
+    value = "zero"
+    if depth > 0 {
+        value = "above zero"
+        recurse(depth - 1)
+    }
+    echo("depth {depth}: {value}")
+}
+
+main {
+    echo("early return: {early(true)}")
+    echo("late return: {early(false)}")
+    report()
+    recurse(1)
+
+    let value = "first"
+    const name = nameof(value)
+    value = "second"
+    trust $ eval "echo nameof: \\\$"{name} $
+    value = "third"
+}

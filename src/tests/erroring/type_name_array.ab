@@ -1,0 +1,6 @@
+// Output
+// 'Array'<T> is not a valid data type. Did you mean '[T]'?
+
+fun show(value: Array) {
+    echo(value)
+}
