@@ -97,6 +97,12 @@ impl VarExprFragment {
         }
     }
 
+    /// Returns true when the variable is accessed directly, without dereferencing,
+    /// indexing, slicing, or reading its length.
+    pub fn is_plain_variable(&self) -> bool {
+        !self.is_ref && self.index.is_none() && !self.is_length
+    }
+
     pub fn with_global_id<T: Into<Option<usize>>>(mut self, id: T) -> Self {
         self.global_id = id.into();
         self

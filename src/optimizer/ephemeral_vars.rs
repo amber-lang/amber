@@ -26,13 +26,10 @@ pub fn remove_ephemeral_variables(ast: &mut FragmentKind) {
                         (&block.statements[i], &block.statements[i + 1])
                     {
                         if let FragmentKind::VarExpr(expression) = second.value.as_ref() {
-                            let is_regular_variable = !expression.is_length
-                                && !expression.is_ref
-                                && !expression.is_array_to_string
-                                && expression.index.is_none();
                             first.is_ephemeral
                                 && first.get_name() == expression.get_name()
-                                && is_regular_variable
+                                && expression.is_plain_variable()
+                                && !expression.is_array_to_string
                         } else {
                             false
                         }
