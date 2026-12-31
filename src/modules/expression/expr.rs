@@ -82,6 +82,15 @@ pub enum ExprType {
 }
 
 impl ExprType {
+    /// Checks if this is a text literal, also inside of parentheses
+    pub fn is_text_literal(&self) -> bool {
+        match self {
+            ExprType::Text(_) => true,
+            ExprType::Parentheses(v) => v.value.value.as_ref().is_some_and(ExprType::is_text_literal),
+            _ => false,
+        }
+    }
+
     pub fn analyze_control_flow(&self) -> BoolAnalysis {
         match self {
             ExprType::Bool(v) => v.analyze_control_flow(),

@@ -1,0 +1,6 @@
+// Output
+// Calling a builtin without parentheses is deprecated
+// before
+
+echo("before")
+exit

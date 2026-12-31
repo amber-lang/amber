@@ -95,6 +95,31 @@ pub trait BinOp: SyntaxModule<ParserMetadata> + TypeCheckModule {
     }
 }
 
+/// Lexical array comparison needs the element type to compare the elements.
+/// An array of the generic type may still hold elements (for example the
+/// value of a function that returns `[]`), so only allow it when one of the
+/// operands is an empty array literal and the lengths alone decide the result.
+pub fn typecheck_lexical_array_comparison(
+    meta: &mut ParserMetadata,
+    left: &Expr,
+    right: &Expr,
+    kind: &Type,
+) -> SyntaxResult {
+    if *kind != Type::array_of(Type::Generic) {
+        return Ok(());
+    }
+    let is_empty_literal =
+        |expr: &Expr| matches!(&expr.value, Some(ExprType::Array(array)) if array.is_empty());
+    if is_empty_literal(left) || is_empty_literal(right) {
+        return Ok(());
+    }
+    let pos = get_binop_position_info(meta, left, right);
+    let message = Message::new_err_at_position(meta, pos)
+        .message("Cannot compare arrays whose element type is unknown")
+        .comment("Specify the element type of the arrays, for example '[Int]' or '[Text]'.");
+    Err(Failure::Loud(message))
+}
+
 pub fn get_binop_position_info(
     meta: &mut ParserMetadata,
     left: &Expr,

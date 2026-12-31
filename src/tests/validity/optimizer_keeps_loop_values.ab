@@ -1,0 +1,81 @@
+// Output
+// copied, pass 0: first
+// copied, pass 1: next
+// command, pass 0: first
+// command, pass 1: next
+// break: kept
+// continue: kept
+// array, pass 0: first
+// array, pass 1: next
+// while, pass 0: first
+// while, pass 1: next
+// if in loop, pass 0: first
+// if in loop, pass 1: next
+// if in loop, pass 2: last
+
+main {
+    const mode = trust $ echo "dev" $
+
+    const next_1 = "next"
+    let value_1 = "first"
+    for i in 0..2 {
+        echo("copied, pass {i}: {value_1}")
+        value_1 = next_1
+    }
+
+    let value_2 = trust $ echo "first" $
+    for i in 0..2 {
+        echo("command, pass {i}: {value_2}")
+        value_2 = "next"
+    }
+
+    const kept_3 = "kept"
+    let value_3 = ""
+    loop {
+        value_3 = kept_3
+        if mode == "dev" {
+            break
+        }
+        value_3 = "overwritten"
+    }
+    echo("break: {value_3}")
+
+    const kept_4 = "kept"
+    let value_4 = ""
+    for _i in [0, 1] {
+        value_4 = kept_4
+        if mode == "dev" {
+            continue
+        }
+        value_4 = "overwritten"
+    }
+    echo("continue: {value_4}")
+
+    const next_5 = "next"
+    let value_5 = "first"
+    for i in [0, 1] {
+        echo("array, pass {i}: {value_5}")
+        value_5 = next_5
+    }
+
+    const next_6 = "next"
+    let value_6 = "first"
+    let pass = 0
+    while pass < 2 {
+        echo("while, pass {pass}: {value_6}")
+        value_6 = next_6
+        pass += 1
+    }
+
+    const next_7 = "next"
+    const last_7 = "last"
+    let value_7 = "first"
+    for i in 0..3 {
+        echo("if in loop, pass {i}: {value_7}")
+        if i == 0 {
+            value_7 = next_7
+        } else {
+            value_7 = last_7
+        }
+    }
+}

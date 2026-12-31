@@ -1,0 +1,6 @@
+// Output
+// 'Number' is not a valid data type. Did you mean 'Num'?
+
+fun show(value: Number) {
+    echo(value)
+}

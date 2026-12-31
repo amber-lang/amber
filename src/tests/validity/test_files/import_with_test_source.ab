@@ -1,0 +1,7 @@
+pub fun hello(): Text {
+    return "hello"
+}
+
+test "is skipped by an import" {
+    fail 1
+}

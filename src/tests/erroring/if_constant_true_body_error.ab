@@ -1,0 +1,6 @@
+// Output
+// Function 'missing' does not exist
+
+if true {
+    missing()
+}
