@@ -2,7 +2,7 @@ use crate::utils;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::visit::Visit;
-use syn::{Field, Ident, PathSegment};
+use syn::{Field, Ident, Type};
 
 pub struct ManagerVisitor {
     name: Ident,
@@ -21,13 +21,13 @@ impl ManagerVisitor {
     /// scope, also when the body function panics.
     fn make_restore() -> TokenStream2 {
         quote! {
-            struct Restore<'a, C, V, F: FnMut(&mut C, &mut V)> {
+            struct __ContextRestore<'a, C, V, F: ::std::ops::FnMut(&mut C, &mut V)> {
                 context: &'a mut C,
                 value: V,
                 swap: F,
             }
 
-            impl<C, V, F: FnMut(&mut C, &mut V)> Drop for Restore<'_, C, V, F> {
+            impl<C, V, F: ::std::ops::FnMut(&mut C, &mut V)> ::std::ops::Drop for __ContextRestore<'_, C, V, F> {
                 fn drop(&mut self) {
                     (self.swap)(self.context, &mut self.value);
                 }
@@ -35,7 +35,7 @@ impl ManagerVisitor {
         }
     }
 
-    fn make_with(name: &Ident, segment: &PathSegment) -> TokenStream2 {
+    fn make_with(name: &Ident, ty: &Type) -> TokenStream2 {
         let concat = format!("with_{name}");
         let concat = Ident::new(&concat, name.span());
         let restore = Self::make_restore();
@@ -43,15 +43,15 @@ impl ManagerVisitor {
             /// Sets the field value (which must implement the `Copy` and
             /// `Clone` traits) and restores the previous value after the
             /// body function has returned.
-            pub fn #concat<T, B>(&mut self, #name: #segment, mut body: B) -> T
+            pub fn #concat<T, B>(&mut self, #name: #ty, mut body: B) -> T
             where
-                B: FnMut(&mut Self) -> T,
+                B: ::std::ops::FnMut(&mut Self) -> T,
             {
                 #restore
-                let mut restore = Restore {
+                let mut restore = __ContextRestore {
                     context: self,
                     value: #name,
-                    swap: |context: &mut Self, value: &mut #segment| std::mem::swap(&mut context.#name, value),
+                    swap: |context: &mut Self, value: &mut #ty| ::std::mem::swap(&mut context.#name, value),
                 };
                 (restore.swap)(restore.context, &mut restore.value);
                 body(restore.context)
@@ -59,7 +59,7 @@ impl ManagerVisitor {
         }
     }
 
-    fn make_with_ref(name: &Ident, segment: &PathSegment) -> TokenStream2 {
+    fn make_with_ref(name: &Ident, ty: &Type) -> TokenStream2 {
         let concat = format!("with_{name}_ref");
         let concat = Ident::new(&concat, name.span());
         let restore = Self::make_restore();
@@ -67,15 +67,15 @@ impl ManagerVisitor {
             /// Sets the field value by swapping the references, and
             /// restores the previous value after the body function has
             /// returned.
-            pub fn #concat<T, B>(&mut self, #name: &mut #segment, mut body: B) -> T
+            pub fn #concat<T, B>(&mut self, #name: &mut #ty, mut body: B) -> T
             where
-                B: FnMut(&mut Self) -> T,
+                B: ::std::ops::FnMut(&mut Self) -> T,
             {
                 #restore
-                let mut restore = Restore {
+                let mut restore = __ContextRestore {
                     context: self,
                     value: #name,
-                    swap: |context: &mut Self, value: &mut &mut #segment| std::mem::swap(&mut context.#name, *value),
+                    swap: |context: &mut Self, value: &mut &mut #ty| ::std::mem::swap(&mut context.#name, *value),
                 };
                 (restore.swap)(restore.context, &mut restore.value);
                 body(restore.context)
@@ -83,7 +83,7 @@ impl ManagerVisitor {
         }
     }
 
-    fn make_with_fn(name: &Ident, segment: &PathSegment) -> TokenStream2 {
+    fn make_with_fn(name: &Ident, ty: &Type) -> TokenStream2 {
         let concat = format!("with_{name}_fn");
         let concat = Ident::new(&concat, name.span());
         let restore = Self::make_restore();
@@ -98,16 +98,16 @@ impl ManagerVisitor {
             /// `#[context]`.
             pub fn #concat<V, S, T, B>(&mut self, mut setter: S, value: V, mut body: B) -> T
             where
-                S: FnMut(&mut #segment, V) -> V,
-                B: FnMut(&mut Self) -> T,
+                S: ::std::ops::FnMut(&mut #ty, V) -> V,
+                B: ::std::ops::FnMut(&mut Self) -> T,
             {
                 #restore
                 let previous = setter(&mut self.#name, value);
-                let mut restore = Restore {
+                let mut restore = __ContextRestore {
                     context: self,
-                    value: Some(previous),
-                    swap: |context: &mut Self, value: &mut Option<V>| {
-                        if let Some(previous) = value.take() {
+                    value: ::std::option::Option::Some(previous),
+                    swap: |context: &mut Self, value: &mut ::std::option::Option<V>| {
+                        if let ::std::option::Option::Some(previous) = value.take() {
                             setter(&mut context.#name, previous);
                         }
                     },
@@ -125,15 +125,14 @@ impl ManagerVisitor {
 impl<'a> Visit<'a> for ManagerVisitor {
     fn visit_field(&mut self, field: &'a Field) {
         if field.attrs.iter().any(utils::is_context) {
-            if let Some(name) = &field.ident {
-                match utils::get_type(field) {
-                    Ok(segment) => {
-                        self.functions.push(Self::make_with(name, segment));
-                        self.functions.push(Self::make_with_ref(name, segment));
-                        self.functions.push(Self::make_with_fn(name, segment));
-                    }
-                    Err(error) => self.functions.push(error.into_compile_error()),
+            match (utils::get_type(field), &field.ident) {
+                (Ok(ty), Some(name)) => {
+                    self.functions.push(Self::make_with(name, ty));
+                    self.functions.push(Self::make_with_ref(name, ty));
+                    self.functions.push(Self::make_with_fn(name, ty));
                 }
+                (Ok(_), None) => {}
+                (Err(error), _) => self.functions.push(error.into_compile_error()),
             }
         }
     }

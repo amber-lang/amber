@@ -37,7 +37,7 @@ mod context_tests {
                 panic()
             })
         }));
-        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().downcast_ref(), Some(&"panic"));
         assert!(!meta.context.is_loop_ctx);
 
         let mut meta = TranslateMetadata::new(meta, &CompilerOptions::default());
@@ -56,10 +56,40 @@ mod context_tests {
                     })
                 }
             }));
-            assert!(result.is_err());
+            assert_eq!(result.unwrap_err().downcast_ref(), Some(&"panic"));
             assert!(!meta.silenced);
         }
         assert!(silenced);
+    }
+
+    mod types {
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct Restore(pub u8);
+    }
+
+    #[test]
+    fn test_context_names_do_not_collide() {
+        use types::Restore;
+        #[allow(dead_code)]
+        struct Drop;
+        #[allow(dead_code)]
+        struct Option;
+
+        #[derive(amber_meta::ContextManager, amber_meta::ContextHelper)]
+        struct Example {
+            #[context]
+            short: Restore,
+            #[context]
+            long: types::Restore,
+        }
+
+        let mut example = Example { short: Restore(1), long: Restore(2) };
+        example.with_short(Restore(3), |example| assert_eq!(example.short, Restore(3)));
+        example.with_long_fn(|long, value| std::mem::replace(&mut long.0, value), 4, |example| {
+            assert_eq!(example.long, Restore(4));
+        });
+        assert_eq!(example.set_long(Restore(5)), Restore(2));
+        assert_eq!((example.short, example.long), (Restore(1), Restore(5)));
     }
 
     #[test]
