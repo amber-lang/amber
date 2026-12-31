@@ -7,6 +7,10 @@ import * from "std/text"
 // one
 // []
 // a b, *, -n
+// a&b\c&*"d
+// [x
+// -y
+// ]
 
 main {
     echo(join(["apple", "banana", "cherry"], ", "))
@@ -15,4 +19,8 @@ main {
     echo(join(["one"], ", "))
     echo("[{join([Text], ", ")}]")
     echo(join(["a b", "*", "-n"], ", "))
+    // Characters that are special in an expansion stay as they are
+    echo(join(["a", "b\\c", "*\"d"], "&"))
+    // Newlines at the end of items are kept
+    echo("[{join(["x\n", "y\n"], "-")}]")
 }
