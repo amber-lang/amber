@@ -214,6 +214,8 @@ pub fn create_bool_comparison(meta: &mut TranslateMetadata, left: String) -> Str
     match left.as_str() {
         "0" => "(( 0 ))".to_string(),
         "1" => "(( 1 ))".to_string(),
+        // Zero has many forms, such as `-0`, `00` and `0.0`
+        zero if zero.contains('0') && zero.chars().all(|c| "-.0".contains(c)) => "(( 0 ))".to_string(),
         _ => ConditionFragment::new(
             raw_fragment!("{left}"),
             ComparisonOperator::Neq,
