@@ -92,7 +92,7 @@ impl Return {
         // result into this function's return binding, so the re-assignment
         // would be a self-assignment (ShellCheck SC2269).
         let self_return = match &result {
-            FragmentKind::VarExpr(var) => Some(var.get_name())
+            FragmentKind::VarExpr(var) if var.is_plain_variable() => Some(var.get_name())
                 .filter(|name| *name == fun_name || name.starts_with(&format!("{fun_name}__"))),
             _ => None,
         };
