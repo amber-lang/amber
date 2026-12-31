@@ -2,7 +2,7 @@ use super::{
     handle_index_accessor, handle_variable_reference, prevent_constant_mutation,
     validate_index_accessor, variable_name_extensions,
 };
-use crate::modules::expression::access::{text_index, text_variable};
+use crate::modules::expression::access::{text_variable, TextIndex};
 use crate::modules::types::{Type, Typed};
 use crate::modules::{prelude::*, SymbolName};
 use crate::translate::fragments::var_expr::VarIndexValue;
@@ -133,21 +133,19 @@ impl TypeCheckModule for VariableSet {
 
 impl VariableSet {
     fn translate_text_index(&self, meta: &mut TranslateMetadata, index: &Expr) -> FragmentKind {
+        let index = TextIndex::capture(meta, index);
+        let replacement = self.expr.translate(meta);
         let target = VarExprFragment::new(&self.name.declared, Type::Text)
             .with_global_id(self.global_id)
             .with_ref(self.is_ref);
         let text = text_variable(meta, target.to_frag());
-        let offset = text_index(meta, &text, index);
+        let offset = index.checked_offset(meta, &text);
         let prefix = text
             .clone()
             .with_index_by_value(VarIndexValue::Range(raw_fragment!("0"), offset.clone()));
         let after = fragments!("$((", offset.with_quotes(false), " + 1))");
         let suffix = text.with_index_by_value(VarIndexValue::Range(after, FragmentKind::Empty));
-        let value = fragments!(
-            prefix.to_frag(),
-            self.expr.translate(meta),
-            suffix.to_frag()
-        );
+        let value = fragments!(prefix.to_frag(), replacement, suffix.to_frag());
         VarStmtFragment::new(&self.name.declared, Type::Text, value)
             .with_global_id(self.global_id)
             .with_ref(self.is_ref)

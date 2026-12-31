@@ -140,7 +140,7 @@ impl TranslateModule for Access {
                     text.with_index_by_value(VarIndexValue::Range(offset, length))
                 }
                 _ => {
-                    let offset = text_index(meta, &text, index);
+                    let offset = TextIndex::capture(meta, index).checked_offset(meta, &text);
                     text.with_char_index(offset)
                 }
             }
@@ -187,43 +187,54 @@ pub fn text_variable(meta: &mut TranslateMetadata, value: FragmentKind) -> VarEx
     }
 }
 
-// Shell substring expansions silently accept out-of-bounds offsets. Normalize
-// negative indices once and check them before either reading or replacing.
-pub fn text_index(
-    meta: &mut TranslateMetadata,
-    text: &VarExprFragment,
-    index: &Expr,
-) -> FragmentKind {
-    let value = index.translate(meta);
-    let id = meta.gen_value_id();
-    let pos = meta.push_ephemeral_variable(
-        VarStmtFragment::new("AMBER_INDEX", Type::Int, value).with_global_id(id),
-    );
-    let name = pos.clone().with_math_var(true).to_frag();
-    let len = text
-        .clone()
-        .with_length_getter(true)
-        .with_quotes(false)
-        .to_frag();
-    let location = format_position(index.position.as_ref()).unwrap_or_else(|| "unknown".into());
-    let location = crate::compiler::escape_shell_arg(&location);
-    meta.stmt_queue.push_back(fragments!(
-        "if (( ",
-        name.clone(),
-        " < 0 )); then (( ",
-        name.clone(),
-        " += ",
-        len.clone(),
-        " )) || true; fi"
-    ));
-    meta.stmt_queue.push_back(fragments!(
-        "(( ",
-        name.clone(),
-        " >= 0 && ",
-        name,
-        " < ",
-        len,
-        raw_fragment!(" )) || {{ echo \"Index out of bounds (at {location})\" >&2; exit 1; }}")
-    ));
-    pos.to_frag()
+pub struct TextIndex {
+    pos: VarExprFragment,
+    location: String,
+}
+
+impl TextIndex {
+    // Capture the index before the replacement expression can change it.
+    pub fn capture(meta: &mut TranslateMetadata, index: &Expr) -> Self {
+        let value = index.translate(meta);
+        let id = meta.gen_value_id();
+        let pos = meta.push_ephemeral_variable(
+            VarStmtFragment::new("AMBER_INDEX", Type::Int, value).with_global_id(id),
+        );
+        let location = format_position(index.position.as_ref()).unwrap_or_else(|| "unknown".into());
+        Self { pos, location }
+    }
+
+    // Normalize and check against the text as it exists at the time of access.
+    pub fn checked_offset(
+        self,
+        meta: &mut TranslateMetadata,
+        text: &VarExprFragment,
+    ) -> FragmentKind {
+        let name = self.pos.clone().with_math_var(true).to_frag();
+        let len = text
+            .clone()
+            .with_length_getter(true)
+            .with_quotes(false)
+            .to_frag();
+        let location = crate::compiler::escape_shell_arg(&self.location);
+        meta.stmt_queue.push_back(fragments!(
+            "if (( ",
+            name.clone(),
+            " < 0 )); then (( ",
+            name.clone(),
+            " += ",
+            len.clone(),
+            " )) || true; fi"
+        ));
+        meta.stmt_queue.push_back(fragments!(
+            "(( ",
+            name.clone(),
+            " >= 0 && ",
+            name,
+            " < ",
+            len,
+            raw_fragment!(" )) || {{ echo \"Index out of bounds (at {location})\" >&2; exit 1; }}")
+        ));
+        self.pos.to_frag()
+    }
 }
