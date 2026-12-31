@@ -131,29 +131,35 @@ impl TypeCheckModule for VariableSet {
     }
 }
 
+impl VariableSet {
+    fn translate_text_index(&self, meta: &mut TranslateMetadata, index: &Expr) -> FragmentKind {
+        let target = VarExprFragment::new(&self.name.declared, Type::Text)
+            .with_global_id(self.global_id)
+            .with_ref(self.is_ref);
+        let text = text_variable(meta, target.to_frag());
+        let offset = text_index(meta, &text, index);
+        let prefix = text
+            .clone()
+            .with_index_by_value(VarIndexValue::Range(raw_fragment!("0"), offset.clone()));
+        let after = fragments!("$((", offset.with_quotes(false), " + 1))");
+        let length = text.clone().with_length_getter(true).to_frag();
+        let suffix = text.with_index_by_value(VarIndexValue::Range(after, length));
+        let value = fragments!(
+            prefix.to_frag(),
+            self.expr.translate(meta),
+            suffix.to_frag()
+        );
+        VarStmtFragment::new(&self.name.declared, Type::Text, value)
+            .with_global_id(self.global_id)
+            .with_ref(self.is_ref)
+            .to_frag()
+    }
+}
+
 impl TranslateModule for VariableSet {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         if let (Type::Text, Some(index)) = (&self.var_type, &self.index) {
-            let target = VarExprFragment::new(&self.name.declared, Type::Text)
-                .with_global_id(self.global_id)
-                .with_ref(self.is_ref);
-            let text = text_variable(meta, target.to_frag());
-            let offset = text_index(meta, &text, index);
-            let prefix = text
-                .clone()
-                .with_index_by_value(VarIndexValue::Range(raw_fragment!("0"), offset.clone()));
-            let after = fragments!("$((", offset.with_quotes(false), " + 1))");
-            let length = text.clone().with_length_getter(true).to_frag();
-            let suffix = text.with_index_by_value(VarIndexValue::Range(after, length));
-            let value = fragments!(
-                prefix.to_frag(),
-                self.expr.translate(meta),
-                suffix.to_frag()
-            );
-            return VarStmtFragment::new(&self.name.declared, Type::Text, value)
-                .with_global_id(self.global_id)
-                .with_ref(self.is_ref)
-                .to_frag();
+            return self.translate_text_index(meta, index);
         }
         let index = self.index.as_ref().map(|v| v.translate(meta));
         let expr = self.expr.translate(meta);
