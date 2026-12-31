@@ -69,6 +69,9 @@ impl SyntaxModule<ParserMetadata> for IterLoop {
 
 impl TranslateModule for IterLoop {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        if self.iter_expr.get_type() == Type::Text {
+            return self.translate_text_loop(meta);
+        }
         let iter_lines = self.iterates_lines();
 
         // Optimize range loops
@@ -192,6 +195,7 @@ impl TypeCheckModule for IterLoop {
         // Determine iterator type after typechecking
         self.iter_type = match self.iter_expr.get_type() {
             Type::Array(kind) => *kind,
+            Type::Text => Type::Text,
             t if t.is_allowed_in(&Type::array_of(Type::Generic)) => Type::Generic,
             _ => {
                 let pos = self.iter_expr.get_position();
@@ -225,6 +229,52 @@ impl TypeCheckModule for IterLoop {
 }
 
 impl IterLoop {
+    fn translate_text_loop(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        // Snapshot the input like an array loop, even if the body changes it.
+        let value = self.iter_expr.translate(meta);
+        let id = meta.gen_value_id();
+        let text = meta.push_ephemeral_variable(
+            VarStmtFragment::new("AMBER_TEXT", Type::Text, value).with_global_id(id),
+        );
+        let pos = format!("__AMBER_POS_{id}");
+        let length = format!("__AMBER_LEN_{id}");
+        let item = get_variable_name(&self.iter_name, self.iter_global_id);
+        let index = self
+            .iter_index
+            .as_ref()
+            .map(|name| get_variable_name(name, self.iter_index_global_id));
+        let indent = TranslateMetadata::single_indent();
+        let mut statements = Vec::new();
+        if meta.is_fun_ctx() {
+            let index = index
+                .as_ref()
+                .map(|name| format!(" {name}"))
+                .unwrap_or_default();
+            statements.push(raw_fragment!("typeset {pos} {length} {item}{index}"));
+        }
+        statements.push(fragments!(
+            raw_fragment!("for (( {pos}=0, {length}="),
+            text.clone()
+                .with_length_getter(true)
+                .with_quotes(false)
+                .to_frag(),
+            raw_fragment!("; {pos} < {length}; {pos}++ )); do")
+        ));
+        if let Some(index) = index {
+            statements.push(raw_fragment!("{indent}{index}=${pos}"));
+        }
+        let character = text.with_index_by_value(VarIndexValue::Range(
+            raw_fragment!("${pos}"),
+            raw_fragment!("1"),
+        ));
+        statements.extend([
+            fragments!(raw_fragment!("{indent}{item}="), character.to_frag()),
+            self.block.translate(meta),
+            fragments!("done"),
+        ]);
+        BlockFragment::new(statements, false).to_frag()
+    }
+
     fn translate_indexed_array(
         &self,
         meta: &mut TranslateMetadata,

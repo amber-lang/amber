@@ -334,6 +334,11 @@ impl VarExprFragment {
         index: Option<Box<VarIndexValue>>,
     ) -> String {
         match (&self.kind, index.map(|var| *var)) {
+            (Type::Text, Some(VarIndexValue::Range(offset, length))) => {
+                let offset = offset.with_quotes(false).to_string(meta);
+                let length = length.with_quotes(false).to_string(meta);
+                format!(":{offset}:{length}")
+            }
             (Type::Array(_), Some(VarIndexValue::Range(offset, length))) => {
                 let offset = offset.with_quotes(false).to_string(meta);
                 let length = length.with_quotes(false).to_string(meta);

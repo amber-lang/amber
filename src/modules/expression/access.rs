@@ -3,9 +3,10 @@ use crate::modules::prelude::*;
 use crate::modules::typecheck::TypeCheckModule;
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::{validate_index_accessor, variable_name_extensions};
-use crate::translate::fragments::var_stmt::VarStmtFragment;
+use crate::translate::fragments::var_expr::{format_position, VarIndexValue};
 use crate::translate::module::TranslateModule;
 use crate::utils::{ParserMetadata, TranslateMetadata};
+use crate::{fragments, raw_fragment};
 use heraclitus_compiler::prelude::*;
 
 #[derive(Debug, Clone)]
@@ -112,14 +113,11 @@ impl TypeCheckModule for Access {
 
         if let Some(ref mut index_expr) = self.index.as_mut() {
             let pos = self.left.get_position();
-            if !self.kind.is_allowed_in(&Type::array_of(Type::Generic)) {
+            if self.kind != Type::Text && !self.kind.is_allowed_in(&Type::array_of(Type::Generic)) {
                 return error_pos!(
                     meta,
                     pos,
-                    format!(
-                        "Cannot index a non-array expression of type '{}'",
-                        self.kind
-                    )
+                    format!("Cannot index an expression of type '{}'", self.kind)
                 );
             }
 
@@ -134,6 +132,16 @@ impl TypeCheckModule for Access {
 impl TranslateModule for Access {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let left_frag = self.left.translate(meta);
+        if let (Type::Text, Some(index)) = (&self.kind, self.index.as_ref()) {
+            let text = text_variable(meta, left_frag);
+            let (offset, length) = match &index.value {
+                Some(ExprType::Range(range)) => range.get_array_index(meta),
+                _ => (text_index(meta, &text, index), raw_fragment!("1")),
+            };
+            return text
+                .with_index_by_value(VarIndexValue::Range(offset, length))
+                .to_frag();
+        }
         match left_frag {
             FragmentKind::VarExpr(mut var) => {
                 var.kind = self.get_type();
@@ -154,3 +162,64 @@ impl TranslateModule for Access {
 }
 
 crate::impl_documentation_noop!(Access);
+
+// A substring needs a plain scalar. Materialize references, expressions and
+// previous accesses so chaining a slice never overwrites an earlier index.
+pub fn text_variable(meta: &mut TranslateMetadata, value: FragmentKind) -> VarExprFragment {
+    match value {
+        FragmentKind::VarExpr(var)
+            if var.kind == Type::Text
+                && var.render_type == VarRenderType::BashValue
+                && var.is_plain_variable() =>
+        {
+            var
+        }
+        value => {
+            let id = meta.gen_value_id();
+            meta.push_ephemeral_variable(
+                VarStmtFragment::new("AMBER_TEXT", Type::Text, value).with_global_id(id),
+            )
+        }
+    }
+}
+
+// Shell substring expansions silently accept out-of-bounds offsets. Normalize
+// negative indices once and check them before either reading or replacing.
+pub fn text_index(
+    meta: &mut TranslateMetadata,
+    text: &VarExprFragment,
+    index: &Expr,
+) -> FragmentKind {
+    let value = index.translate(meta);
+    let id = meta.gen_value_id();
+    let pos = meta.push_ephemeral_variable(
+        VarStmtFragment::new("AMBER_INDEX", Type::Int, value).with_global_id(id),
+    );
+    let name = pos.clone().with_math_var(true).to_frag();
+    let len = text
+        .clone()
+        .with_length_getter(true)
+        .with_quotes(false)
+        .to_frag();
+    let location = format_position(index.position.as_ref()).unwrap_or_else(|| "unknown".into());
+    let location = crate::compiler::escape_shell_arg(&location);
+    meta.stmt_queue.push_back(fragments!(
+        "if (( ",
+        name.clone(),
+        " < 0 )); then (( ",
+        name.clone(),
+        " += ",
+        len.clone(),
+        " )) || true; fi"
+    ));
+    meta.stmt_queue.push_back(fragments!(
+        "(( ",
+        name.clone(),
+        " >= 0 && ",
+        name,
+        " < ",
+        len,
+        raw_fragment!(" )) || {{ echo \"Index out of bounds (at {location})\" >&2; exit 1; }}")
+    ));
+    pos.to_frag()
+}

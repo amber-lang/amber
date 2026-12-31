@@ -2,9 +2,12 @@ use super::{
     handle_index_accessor, handle_variable_reference, prevent_constant_mutation,
     validate_index_accessor, variable_name_extensions,
 };
-use crate::modules::{SymbolName, prelude::*};
+use crate::modules::expression::access::{text_index, text_variable};
 use crate::modules::types::{Type, Typed};
+use crate::modules::{prelude::*, SymbolName};
+use crate::translate::fragments::var_expr::VarIndexValue;
 use crate::utils::{ParserMetadata, TranslateMetadata};
+use crate::{fragments, raw_fragment};
 use crate::{modules::expression::expr::Expr, translate::module::TranslateModule};
 use heraclitus_compiler::prelude::*;
 
@@ -61,12 +64,14 @@ impl TypeCheckModule for VariableSet {
         meta.mark_var_modified(&self.name.used);
 
         if let Some(ref index_expr) = self.index {
-            if !matches!(variable.kind, Type::Array(_)) {
+            if !matches!(variable.kind, Type::Array(_) | Type::Text) {
                 let left_type = variable.kind.clone();
                 return error!(
                     meta,
                     self.tok.clone(),
-                    format!("Cannot assign a value to an index of a non-array variable of type '{left_type}'")
+                    format!(
+                        "Cannot assign a value to an index of a variable of type '{left_type}'"
+                    )
                 );
             }
 
@@ -81,26 +86,22 @@ impl TypeCheckModule for VariableSet {
 
         let expr_type = self.expr.get_type();
 
-        if self.index.is_some() {
-            if let Type::Array(kind) = &self.var_type {
-                // Handle type inference
-                if **kind == Type::Generic {
-                    let new_type = Type::array_of(expr_type.clone());
-                    meta.update_var_type(&self.name.used, new_type.clone());
-                    self.var_type = new_type;
-                    return Ok(());
-                }
+        if let (Some(_), Type::Array(kind)) = (&self.index, &self.var_type) {
+            // Handle type inference
+            if **kind == Type::Generic {
+                let new_type = Type::array_of(expr_type.clone());
+                meta.update_var_type(&self.name.used, new_type.clone());
+                self.var_type = new_type;
+                return Ok(());
+            }
 
-                if !expr_type.is_allowed_in(kind) {
-                    let tok = self.expr.get_position();
-                    return error_pos!(
-                        meta,
-                        tok,
-                        format!(
-                            "Cannot assign value of type '{expr_type}' to an array of '{kind}'"
-                        )
-                    );
-                }
+            if !expr_type.is_allowed_in(kind) {
+                let tok = self.expr.get_position();
+                return error_pos!(
+                    meta,
+                    tok,
+                    format!("Cannot assign value of type '{expr_type}' to an array of '{kind}'")
+                );
             }
         } else {
             // Check for type inference
@@ -132,6 +133,28 @@ impl TypeCheckModule for VariableSet {
 
 impl TranslateModule for VariableSet {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
+        if let (Type::Text, Some(index)) = (&self.var_type, &self.index) {
+            let target = VarExprFragment::new(&self.name.declared, Type::Text)
+                .with_global_id(self.global_id)
+                .with_ref(self.is_ref);
+            let text = text_variable(meta, target.to_frag());
+            let offset = text_index(meta, &text, index);
+            let prefix = text
+                .clone()
+                .with_index_by_value(VarIndexValue::Range(raw_fragment!("0"), offset.clone()));
+            let after = fragments!("$((", offset.with_quotes(false), " + 1))");
+            let length = text.clone().with_length_getter(true).to_frag();
+            let suffix = text.with_index_by_value(VarIndexValue::Range(after, length));
+            let value = fragments!(
+                prefix.to_frag(),
+                self.expr.translate(meta),
+                suffix.to_frag()
+            );
+            return VarStmtFragment::new(&self.name.declared, Type::Text, value)
+                .with_global_id(self.global_id)
+                .with_ref(self.is_ref)
+                .to_frag();
+        }
         let index = self.index.as_ref().map(|v| v.translate(meta));
         let expr = self.expr.translate(meta);
         VarStmtFragment::new(&self.name.declared, self.expr.get_type(), expr)
