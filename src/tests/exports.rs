@@ -67,10 +67,33 @@ export fun cmd_default(x: Text = trust $ false $): Text { return "[{x}]" }
 let state = "old"
 export fun reset(): Null { state = trust $ false $ }
 export fun current(): Text { return "<{state}>" }
+fun show_status(): Int { return status() }
+fun run_exit(code: Int): Int {
+    trust $ (exit {code}) $
+    return status()
+}
+export fun status_for_callee(): Int {
+    $ (exit 3) $ failed { return show_status() }
+    return 0
+}
+export fun status_on_same_line(): Text {
+    trust $ (exit 3) $
+    return "{status()}-{status()}-{status() + status()}"
+}
+export fun multiple_status_calls(): Text {
+    return "{run_exit(3)}-{run_exit(5)}-{status()}"
+}
+export fun failed_param_isolation(): Text {
+    $ (exit 3) $ failed(code) {
+        trust $ (exit 9) $
+        return "{code}-{status()}"
+    }
+    return "0"
+}
 export fun explicit_failure(): Null? { fail 7 }
 "#;
     let output = run_library(
-        "set -eu\n__status=mine",
+        "set -eu",
         source,
         r#"
 handled
@@ -78,12 +101,18 @@ trusted
 cmd_default
 reset
 current
+status_for_callee
+status_on_same_line
+multiple_status_calls
+failed_param_isolation
 explicit_failure || echo "failed $?"
-echo "$__status"
 "#,
     );
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(output.stdout, b"fallback\n[]\n[]\n<>\nfailed 7\nmine\n");
+    assert_eq!(
+        output.stdout,
+        b"fallback\n[]\n[]\n<>\n3\n3-3-6\n3-5-5\n3-9\nfailed 7\n"
+    );
 }
 
 #[test]

@@ -2,7 +2,6 @@ use itertools::izip;
 
 use crate::{
     modules::{
-        expression::literal::status::STATUS_VARIABLE,
         function::core::signature::{FunctionDeclId, FunctionVariantId, FunctionVariantParam},
         types::Type,
     },
@@ -162,12 +161,6 @@ impl FragmentRenderable for FunctionDeclFragment {
             result.push(format!("function {name} {{"));
         } else {
             result.push(format!("{name}() {{"));
-        }
-        // A sourced function must not overwrite the caller's last Amber status.
-        // Ksh uses static scope, so helpers need their own binding too.
-        if meta.has_exports {
-            let indent = TranslateMetadata::single_indent();
-            result.push(format!("{indent}typeset {STATUS_VARIABLE}"));
         }
         // Push prologue only if it's not empty
         let prologue = self.prologue.to_string(meta);
