@@ -38,9 +38,9 @@ pub fn get_type(field: &Field) -> Result<&Type, Error> {
 #[cfg(test)]
 mod tests {
     use super::get_type;
-    use crate::{helper::HelperVisitor, manager::ManagerVisitor};
+    use crate::{helper, manager};
     use quote::ToTokens;
-    use syn::{parse_quote, visit::Visit, Data, DeriveInput};
+    use syn::{parse_quote, Data, DeriveInput};
 
     #[test]
     fn only_named_types_are_supported() {
@@ -60,11 +60,7 @@ mod tests {
     #[test]
     fn unnamed_fields_need_a_named_type_too() {
         let input: DeriveInput = parse_quote! { struct Example(#[context] (bool, bool)); };
-        let mut helper = HelperVisitor::new(&input.ident);
-        helper.visit_derive_input(&input);
-        let mut manager = ManagerVisitor::new(&input.ident);
-        manager.visit_derive_input(&input);
-        for output in [helper.make_block(), manager.make_block()] {
+        for output in [helper::generate(&input), manager::generate(&input)] {
             assert!(output.to_string().contains("supports only named types"), "{output}");
         }
     }
