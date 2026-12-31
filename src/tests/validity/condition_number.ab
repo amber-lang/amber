@@ -11,6 +11,12 @@
 // reference: 0 false
 // union: 0 false
 // chain: 0 false
+// literal -0: false
+// constant -0: false
+// literal 00: false
+// constant 00: false
+// literal tiny: true
+// constant tiny: true
 
 fun same(value: Int): Int {
     return value
@@ -51,3 +57,16 @@ if {
     zero: echo("chain: 0 true")
     else: echo("chain: 0 false")
 }
+
+// A literal and a variable know the other forms of zero
+const negative = -0
+const zeros = 00
+if -0 { echo("literal -0: true") } else { echo("literal -0: false") }
+if negative { echo("constant -0: true") } else { echo("constant -0: false") }
+if 00 { echo("literal 00: true") } else { echo("literal 00: false") }
+if zeros { echo("constant 00: true") } else { echo("constant 00: false") }
+
+// This number is too small for a float, but it is not zero
+const tiny = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+if 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 { echo("literal tiny: true") } else { echo("literal tiny: false") }
+if tiny { echo("constant tiny: true") } else { echo("constant tiny: false") }
