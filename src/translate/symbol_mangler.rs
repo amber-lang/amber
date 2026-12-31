@@ -59,7 +59,19 @@ pub fn reserved_export_name(name: &str, shell: ShellType) -> bool {
         || is_generated_name(name)
         || match shell {
             ShellType::BashModern | ShellType::BashLegacy => {
-                matches!(name, "coproc" | "shopt" | "mapfile" | "readarray")
+                matches!(
+                    name,
+                    "coproc"
+                        | "shopt"
+                        | "mapfile"
+                        | "readarray"
+                        | "help"
+                        | "ulimit"
+                        | "hash"
+                        | "enable"
+                        | "pushd"
+                        | "popd"
+                )
             }
             ShellType::Zsh => matches!(name,
                 "coproc" | "end" | "float" | "integer" | "foreach" | "nocorrect" | "repeat" | "emulate" | "setopt" | "unsetopt"

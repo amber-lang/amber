@@ -116,7 +116,18 @@ fn reject_shell_and_runtime_name_collisions() {
     for (target, names) in [
         (ShellType::Ksh, &["times"][..]),
         (ShellType::Zsh, &["float", "integer"][..]),
-        (ShellType::BashModern, &["__amber_cleanup_locks"][..]),
+        (
+            ShellType::BashModern,
+            &[
+                "__amber_cleanup_locks",
+                "help",
+                "ulimit",
+                "hash",
+                "enable",
+                "pushd",
+                "popd",
+            ][..],
+        ),
     ] {
         for name in names {
             let source = format!("export fun {name}(): Int {{ return 1 }}");
