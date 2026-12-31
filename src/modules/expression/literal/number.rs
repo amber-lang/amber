@@ -49,11 +49,4 @@ impl TranslateModule for Number {
     }
 }
 
-impl Number {
-    pub fn get_integer_value(&self) -> Option<isize> {
-        let value = self.value.parse().unwrap_or_default();
-        Some(value)
-    }
-}
-
 crate::impl_documentation_noop!(Number);

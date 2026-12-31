@@ -1,0 +1,10 @@
+// Output
+// 255
+
+fun stop(): Null? {
+    fail 255
+}
+
+stop() failed(code) {
+    echo(code)
+}

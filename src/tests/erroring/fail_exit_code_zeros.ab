@@ -1,0 +1,10 @@
+// Output
+// Exit code cannot be '0' in a fail statement
+
+fun stop() {
+    fail 00
+}
+
+stop() failed(code) {
+    echo(code)
+}

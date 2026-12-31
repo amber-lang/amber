@@ -456,28 +456,46 @@ impl AmberCompiler {
         ))
     }
 
-    pub fn document(&self, block: Block, meta: ParserMetadata, output: Option<String>) {
-        let base_path = meta
-            .get_path()
-            .map(PathBuf::from)
-            .expect("Input file must exist in docs generation");
-        let base_dir = fs::canonicalize(base_path).map(|val| {
-            val.parent()
-                .expect("Parent dir must exist in docs generation")
-                .to_owned()
-                .clone()
+    fn check_stdin_docs_collision(base_dir: &Path, ast_forest: &[(SourcePath, Block)]) {
+        let collides = ast_forest.iter().any(|(path, _)| {
+            matches!(path, SourcePath::File { canonical, .. }
+                if canonical.parent() == Some(base_dir)
+                    && canonical.file_stem().is_some_and(|stem| stem.eq_ignore_ascii_case("stdin"))
+            )
         });
-        let base_dir = base_dir.unwrap_or_else(|err| {
-            Message::new_err_msg("Couldn't get the absolute path to the provided input file")
-                .comment(err.to_string())
-                .show();
+        if collides {
+            Message::new_err_msg(
+                "Cannot generate docs for standard input when importing a file named 'STDIN.ab'",
+            )
+            .comment("Rename the imported file or write the documentation to stdout with '-'")
+            .show();
             std::process::exit(1);
-        });
+        }
+    }
+
+    pub fn document(&self, block: Block, meta: ParserMetadata, output: Option<String>) {
+        // A script from the standard input belongs to the current directory
+        let base_dir = match meta.get_path() {
+            Some(path) => fs::canonicalize(path)
+                .expect("Input file must exist in docs generation")
+                .parent()
+                .expect("Parent dir must exist in docs generation")
+                .to_owned(),
+            None => std::env::current_dir()
+                .and_then(fs::canonicalize)
+                .expect("Couldn't get the current directory"),
+        };
         let ast_forest = self.get_sorted_ast_forest(block, &meta);
+        if output.is_some() && meta.get_path().is_none() {
+            Self::check_stdin_docs_collision(&base_dir, &ast_forest);
+        }
+        let stdin_path = base_dir.join("STDIN.ab");
         let mut paths = vec![];
         for (path, block) in ast_forest {
-            let SourcePath::File { canonical: dep_path, .. } = &path else {
-                continue;
+            let dep_path = match path {
+                SourcePath::File { canonical, .. } => canonical,
+                SourcePath::Stdin => stdin_path.clone(),
+                SourcePath::StdLib(_) => continue,
             };
             if !dep_path.starts_with(&base_dir) {
                 continue;
@@ -504,8 +522,10 @@ impl AmberCompiler {
                 }
                 let filename = dep_path.file_stem().unwrap().to_string_lossy();
                 let path = dir_path.join(format!("{filename}.md"));
-                let mut file = fs::File::create(path.clone()).unwrap();
-                file.write_all(document.as_bytes()).unwrap();
+                if let Err(err) = fs::write(&path, document) {
+                    Message::new_err_msg(format!("Could not write '{}': {err}", path.display())).show();
+                    std::process::exit(1);
+                }
                 paths.push(String::from(path.to_string_lossy()));
             } else {
                 // Write to standard output.
@@ -573,7 +593,15 @@ impl AmberCompiler {
                 code = format!("set -- {}\n{}", args.join(" "), code);
             }
 
-            command.arg("-c").arg(code).spawn()?.wait()
+            let shell = command.get_program().to_string_lossy().to_string();
+            command
+                .arg("-c")
+                .arg(code)
+                .spawn()
+                .map_err(|err| {
+                    std::io::Error::new(err.kind(), format!("Could not run the shell '{shell}': {err}"))
+                })?
+                .wait()
         } else {
             let error = std::io::Error::new(ErrorKind::NotFound, "Failed to find shell");
             Err(error)

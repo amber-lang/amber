@@ -1,0 +1,12 @@
+// Output
+// a b c
+// b c
+// c
+// 0
+
+// The end of these slices is the largest number, so there is no number after it
+const letters = ["a", "b", "c"]
+echo(letters[0..=9223372036854775807])
+echo(letters[1..=(9223372036854775807)])
+echo(letters[2..=9223372036854775807])
+echo(len(letters[0..-9223372036854775808]))

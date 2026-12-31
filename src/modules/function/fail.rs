@@ -23,6 +23,23 @@ impl Typed for Fail {
     }
 }
 
+impl Fail {
+    /// Shells keep only the last 8 bits of an exit code, so `256` would be a success like `0`
+    fn check_exit_code(meta: &ParserMetadata, pos: PositionInfo, code: Option<isize>) -> SyntaxResult {
+        match code {
+            Some(0) => error_pos!(meta, pos => {
+                message: "Exit code cannot be '0' in a fail statement",
+                comment: "Zero code indicates success, not failure"
+            }),
+            Some(code) if code % 256 == 0 => error_pos!(meta, pos => {
+                message: format!("Exit code cannot be '{code}' in a fail statement"),
+                comment: "Exit codes go up to 255, and the shell would change this one to zero, which indicates success"
+            }),
+            _ => Ok(()),
+        }
+    }
+}
+
 impl SyntaxModule<ParserMetadata> for Fail {
     syntax_name!("Fail");
 
@@ -46,12 +63,7 @@ impl SyntaxModule<ParserMetadata> for Fail {
         self.is_main = meta.context.is_main_ctx;
         match integer(meta, vec![]) {
             Ok(value) => {
-                if value == "0" {
-                    return error!(meta, tok => {
-                        message: "Exit code cannot be '0' in a fail statement",
-                        comment: "Zero code indicates success, not failure"
-                    });
-                }
+                Self::check_exit_code(meta, PositionInfo::from_token(meta, tok), value.parse().ok())?;
                 self.code = value;
             }
             Err(_) => {
@@ -78,15 +90,7 @@ impl TypeCheckModule for Fail {
                 });
             }
 
-            if let Some(val) = self.expr.get_integer_value() {
-                if val == 0 {
-                    let tok = meta.get_current_token();
-                    return error!(meta, tok => {
-                        message: "Exit code cannot be '0' in a fail statement",
-                        comment: "Zero code indicates success, not failure"
-                    });
-                }
-            }
+            Self::check_exit_code(meta, self.expr.get_position(), self.expr.get_integer_value())?;
         }
         Ok(())
     }
