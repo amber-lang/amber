@@ -81,8 +81,11 @@ impl TranslateModule for IterLoop {
         let iter_name_str = get_variable_name(&self.iter_name, self.iter_global_id);
         let iter_name = raw_fragment!("{}", iter_name_str);
 
-        let fifo_var = format!("__AMBER_FIFO_{}", meta.gen_value_id());
+        let fifo_id = meta.gen_value_id();
+        let fifo_var = format!("__AMBER_FIFO_{fifo_id}");
         let pid_var = format!("__AMBER_PID_{}", meta.gen_value_id());
+        // Set once `read` hits the end, to tell a full read from a `break`
+        let eof_var = format!("__AMBER_EOF_{fifo_id}");
 
         let for_loop_prefix = match iter_lines.clone() {
             // NOTE: The same read-loop pattern also exists in lines.rs (LinesInvocation::translate).
@@ -126,8 +129,9 @@ impl TranslateModule for IterLoop {
                         raw_fragment!("mkfifo \"${fifo_var}\" || exit 1"),
                         producer,
                         raw_fragment!("{pid_var}=$!"),
+                        raw_fragment!("{eof_var}="),
                         raw_fragment!(
-                            "while IFS= read -r {iter_name_str} || [ -n \"${iter_name_str}\" ]; do"
+                            "while IFS= read -r {iter_name_str} || {{ {eof_var}=1; [ -n \"${iter_name_str}\" ]; }}; do"
                         ),
                     ],
                     false,
@@ -149,8 +153,9 @@ impl TranslateModule for IterLoop {
             Some(lines) => BlockFragment::new(
                 vec![
                     raw_fragment!("done <\"${fifo_var}\""),
-                    raw_fragment!("wait ${pid_var}"),
                     raw_fragment!("rm -f \"${fifo_var}\""),
+                    // A `break` leaves `cat` with a broken pipe, which is not a failure
+                    raw_fragment!("wait ${pid_var} || [ -z \"${eof_var}\" ]"),
                     lines.propagation.translate(meta),
                 ],
                 false,

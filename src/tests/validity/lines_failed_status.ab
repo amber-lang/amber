@@ -1,0 +1,42 @@
+// Output
+// read failed 1
+// loop failed 1
+// first 1
+// done
+
+import { temp_dir_create } from "std/fs"
+
+fun print_lines(path: Text): Null? {
+    for line in suppress lines(path)? {
+        echo(line)
+    }
+}
+
+fun first_line(path: Text): Null? {
+    for line in lines(path)? {
+        echo("first {line}")
+        break
+    }
+}
+
+main {
+    const dir = temp_dir_create("amber-lines-XXXXXX", true, true)?
+    const all = suppress lines("{dir}/missing") failed(code) {
+        echo("read failed {code}")
+    }
+    for line in all {
+        echo(line)
+    }
+
+    print_lines("{dir}/missing") failed(code) {
+        echo("loop failed {code}")
+    }
+
+    // Leaving the loop early is not a failure, even with unread data left
+    $ seq 100000 > "{dir}/numbers" $?
+    first_line("{dir}/numbers") failed {
+        echo("break failed")
+    }
+
+    echo("done")
+}
