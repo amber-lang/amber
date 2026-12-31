@@ -1,0 +1,49 @@
+// Output
+// lines() failed
+// the loop failed
+// the loop with an index failed
+// still running
+
+// When the FIFO cannot be created, `lines()` has to fail instead of ending the script
+fun count_lines(path: Text): Int? {
+    let count = 0
+    for line in lines(path)? {
+        echo("unexpected {line}")
+        count += 1
+    }
+    return count
+}
+
+fun last_index(path: Text): Int? {
+    let last = 0
+    for index, line in lines(path)? {
+        echo("unexpected {line}")
+        last = index
+    }
+    return last
+}
+
+main {
+    const path = trust $ mktemp $
+    trust $ echo "text" > "{path}" $
+    trust $ export TMPDIR="{path}/missing" $
+    // Hide the errors of `mktemp` and `mkfifo`, which depend on the system
+    trust $ exec 2>/dev/null $
+
+    lines(path) failed {
+        echo("lines() failed")
+    }
+    count_lines(path) failed {
+        echo("the loop failed")
+    }
+    last_index(path) failed {
+        echo("the loop with an index failed")
+    }
+    trust {
+        for line in lines(path) {
+            echo("unexpected {line}")
+        }
+    }
+    echo("still running")
+    trust $ rm "{path}" $
+}
