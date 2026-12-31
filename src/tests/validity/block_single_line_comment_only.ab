@@ -1,0 +1,8 @@
+// Output
+// end
+
+main {
+    if len([1]) > 1: // Nothing here
+}
+
+echo("end")

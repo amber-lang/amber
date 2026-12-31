@@ -20,13 +20,12 @@ use crate::modules::types::Type;
 use crate::modules::variable::variable_name_extensions;
 use crate::modules::SymbolName;
 use crate::raw_fragment;
-use crate::utils::cc_flags::{get_ccflag_by_name, CCFlags};
+use crate::utils::cc_flags::{parse_cc_flags, CCFlags};
 use crate::utils::context::{Context, FunctionEnv};
 use crate::utils::ParserMetadata;
 use amber_meta::AutoKeyword;
 use heraclitus_compiler::prelude::*;
 use itertools::{izip, Itertools};
-use std::collections::HashSet;
 
 #[derive(Debug, Clone, AutoKeyword)]
 #[keyword = "ref"]
@@ -45,7 +44,7 @@ pub struct FunctionDeclaration {
     pub returns: Type,
     pub id: FunctionDeclId,
     pub is_public: bool,
-    pub flags: HashSet<CCFlags>,
+    pub flags: CCFlags,
     pub comment: Option<CommentDoc>,
     /// Function signature prepared for docs generation
     pub doc_signature: Option<String>,
@@ -65,7 +64,7 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
             name: String::new(),
             params: vec![],
             returns: Type::Generic,
-            flags: HashSet::new(),
+            flags: CCFlags::empty(),
             id: FunctionDeclId::new(0),
             is_public: false,
             comment: None,
@@ -84,12 +83,7 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
             self.comment = Some(comment);
         }
         // The statement has read the flags unless a comment stands above them
-        self.flags = meta.context.cc_flags.clone();
-        while let Ok(flag) = token_by(meta, |val| val.starts_with("#[")) {
-            // Push to the flags vector as it is more safe in case of parsing errors
-            self.flags
-                .insert(get_ccflag_by_name(&flag[2..flag.len() - 1]));
-        }
+        self.flags = meta.context.cc_flags | parse_cc_flags(meta)?;
         let doc_index = meta.get_index();
         // Check if this function is public
         if token(meta, "pub").is_ok() {
@@ -126,7 +120,7 @@ impl SyntaxModule<ParserMetadata> for FunctionDeclaration {
                 let was_fun_ctx = meta.context.is_fun_ctx;
                 meta.context.is_fun_ctx = true;
                 let result =
-                    meta.with_context_fn(Context::set_cc_flags, self.flags.clone(), |meta| {
+                    meta.with_context_fn(Context::set_cc_flags, self.flags, |meta| {
                         syntax(meta, &mut block)
                     });
                 meta.context.is_fun_ctx = was_fun_ctx;
@@ -161,7 +155,7 @@ impl TypeCheckModule for FunctionDeclaration {
         // Check if function already exists
         handle_existing_function(meta, &self.name_token)?;
 
-        meta.with_context_fn(Context::set_cc_flags, self.flags.clone(), |meta| {
+        meta.with_context_fn(Context::set_cc_flags, self.flags, |meta| {
             validate_unique_param_names(meta, &self.params)?;
             validate_optional_params(meta, &mut self.params)?;
 
@@ -170,7 +164,7 @@ impl TypeCheckModule for FunctionDeclaration {
             let env = FunctionEnv {
                 file_id: meta.context.file_id,
                 var_watermark: meta.current_global_var_watermark(),
-                cc_flags: meta.context.cc_flags.clone(),
+                cc_flags: meta.context.cc_flags,
             };
 
             let signature = FunctionSignature {
