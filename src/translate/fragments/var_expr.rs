@@ -427,6 +427,7 @@ impl VarExprFragment {
 impl FragmentRenderable for VarExprFragment {
     fn to_string(self, meta: &mut TranslateMetadata) -> String {
         match self.render_type {
+            VarRenderType::NameOf if self.with_condition => empty_text_comparison(meta, self.get_name()),
             VarRenderType::NameOf => self.get_name(),
             VarRenderType::BashRef => self.render_variable_reference(meta),
             VarRenderType::BashValue | VarRenderType::ArrayKeys => self.render_variable_value(meta),

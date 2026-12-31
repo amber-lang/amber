@@ -1,0 +1,20 @@
+// Output
+// joined
+// empty
+// not empty
+// chain
+// and
+
+// `true` and `false` are also commands, so running the text would give other results
+const no = "lse"
+const nothing = ""
+
+if "fa" + no { echo("joined") } else { echo("wrong") }
+if nothing + nothing { echo("wrong") } else { echo("empty") }
+if not (nothing + nothing) { echo("not empty") } else { echo("wrong") }
+if {
+    nothing + nothing: echo("wrong")
+    "fa" + no: echo("chain")
+    else: echo("wrong")
+}
+if ("fa" + no) and ("fa" + no) { echo("and") } else { echo("wrong") }

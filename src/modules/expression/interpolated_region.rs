@@ -19,13 +19,9 @@ impl InterpolatedRegionType {
     }
 }
 
-/// Returns true if the words contain an even number of `\`.
-fn is_escaped(word: &str, symbol: char) -> bool {
+/// Returns true if the last symbol of the word has an odd number of `\` before it.
+fn is_escaped(word: &str) -> bool {
     let mut backslash_count = 0;
-
-    if !word.ends_with(symbol) {
-        return false;
-    }
 
     for letter in word.chars().rev().skip(1) {
         if letter == '\\' {
@@ -104,7 +100,7 @@ fn parse_complex_region(
                     parts.push(TextPart::Expr(Box::new(expr)));
                     meta.offset_index(-1);
                 } else {
-                    if tok.word.ends_with(letter) && !is_escaped(&tok.word, letter) {
+                    if tok.word.ends_with(letter) && !is_escaped(&tok.word) {
                         meta.increment_index();
                         let content = &tok.word[..tok.word.len() - 1];
                         parts.push(TextPart::String(parse_escaped_string(
@@ -136,7 +132,7 @@ pub fn parse_interpolated_region(
         word.starts_with(letter)
             && word.ends_with(letter)
             && word.len() > 1
-            && !is_escaped(word, letter)
+            && !is_escaped(word)
     }) {
         return Ok(parse_simple_region(&word, interpolated_type));
     }
@@ -148,6 +144,14 @@ pub fn parse_interpolated_region(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::SourcePath;
+
+    #[test]
+    fn test_parse_complex_region_without_end() {
+        let mut meta = ParserMetadata::new(vec![], SourcePath::Stdin, "");
+        let parts = parse_complex_region(&mut meta, "\"a".to_string(), '"', &InterpolatedRegionType::Text);
+        assert!(matches!(parts, Err(Failure::Quiet(_))));
+    }
 
     #[test]
     fn test_parse_escaped_string() {
@@ -163,6 +167,7 @@ mod tests {
         assert_eq!(parse_escaped_string("\t".to_string(), &text_type), "\t");
         assert_eq!(parse_escaped_string("\r".to_string(), &text_type), "\r");
         assert_eq!(parse_escaped_string("\0".to_string(), &text_type), "\0");
+        assert_eq!(parse_escaped_string(r"a\0b".to_string(), &text_type), "a\0b");
         assert_eq!(
             parse_escaped_string(r#"\\"#.to_string(), &text_type),
             r#"\"#

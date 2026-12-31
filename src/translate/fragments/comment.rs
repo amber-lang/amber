@@ -24,9 +24,3 @@ impl FragmentRenderable for CommentFragment {
         FragmentKind::Comment(self)
     }
 }
-
-impl From<String> for CommentFragment {
-    fn from(value: String) -> Self {
-        Self::new(value.as_str())
-    }
-}

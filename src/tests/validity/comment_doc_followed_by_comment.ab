@@ -1,0 +1,11 @@
+// Output
+// 1
+
+/// Describes nothing
+// A regular comment
+
+/// And again
+
+/// And again
+const a = 1
+echo(a)

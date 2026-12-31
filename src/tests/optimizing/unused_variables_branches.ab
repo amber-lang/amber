@@ -1,0 +1,12 @@
+let used = "used"
+let other = "other"
+let unused = "unused"
+let result = "overwritten"
+let write_only = ""
+result = "start"
+if {
+    result == "a": result = used
+    result == "b": write_only = unused
+    else: result = other
+}
+echo(result)

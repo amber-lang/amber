@@ -1,5 +1,18 @@
 import * from "std/fs"
 
+// Output
+// Succeeded
+// [hello
+// world]
+// [a
+//
+// ]
+// [same
+// ]
+// []
+// []
+// failed
+
 main {
     const tmpdir = temp_dir_create("amber-XXXX", true, true)?
     trust cd(tmpdir)
@@ -8,4 +21,22 @@ main {
         echo("Failed" )
     }
     echo(f)
+
+    // One newline at the end belongs to the file, the others to the text
+    trust $ printf 'hello\\nworld\\n' > "test.txt" $
+    echo("[{file_read("test.txt")?}]")
+    trust $ printf 'a\\n\\n\\n' > "test.txt" $
+    echo("[{file_read("test.txt")?}]")
+
+    file_write("test.txt", "same\n")?
+    echo("[{file_read("test.txt")?}]")
+    file_write("test.txt", "")?
+    echo("[{file_read("test.txt")?}]")
+    trust $ : > "test.txt" $
+    echo("[{file_read("test.txt")?}]")
+
+    trust $ exec 2> /dev/null $
+    file_read("missing.txt") failed {
+        echo("failed")
+    }
 }

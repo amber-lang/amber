@@ -9,6 +9,12 @@ use crate::utils::ParserMetadata;
 struct TestType;
 impl_documentation_noop!(TestType);
 
+#[test]
+fn types_without_documentation_are_empty() {
+    let meta = ParserMetadata::new(vec![], SourcePath::Stdin, "");
+    assert_eq!(TestType.document(&meta), "");
+}
+
 #[cfg(test)]
 mod documentation_tests {
     use super::*;

@@ -1,0 +1,8 @@
+// Output
+// function
+// 1
+
+import * from "./src/tests/validity/test_files/same_name.ab"
+
+both()
+echo(both)
