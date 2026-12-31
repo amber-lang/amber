@@ -360,7 +360,7 @@ print_file "$library"
 #[test]
 fn sudo_lookup_ignores_shell_functions() {
     let output = run_library(
-        "set -eu\ndoas() { echo shadowed; }\nsaved_path=$PATH\nPATH=/nonexistent",
+        "set -eu\nshopt -s expand_aliases 2>/dev/null || :\nalias sudo='sudo -n'\ndoas() { echo shadowed; }\nsaved_path=$PATH\nPATH=/nonexistent",
         r#"
 export fun doas(): Text { return "exported" }
 export fun elevated(): Null? { sudo $ true $? }
