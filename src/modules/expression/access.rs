@@ -134,13 +134,17 @@ impl TranslateModule for Access {
         let left_frag = self.left.translate(meta);
         if let (Type::Text, Some(index)) = (&self.kind, self.index.as_ref()) {
             let text = text_variable(meta, left_frag);
-            let (offset, length) = match &index.value {
-                Some(ExprType::Range(range)) => range.get_array_index(meta),
-                _ => (text_index(meta, &text, index), raw_fragment!("1")),
-            };
-            return text
-                .with_index_by_value(VarIndexValue::Range(offset, length))
-                .to_frag();
+            return match &index.value {
+                Some(ExprType::Range(range)) => {
+                    let (offset, length) = range.get_array_index(meta);
+                    text.with_index_by_value(VarIndexValue::Range(offset, length))
+                }
+                _ => {
+                    let offset = text_index(meta, &text, index);
+                    text.with_char_index(offset)
+                }
+            }
+            .to_frag();
         }
         match left_frag {
             FragmentKind::VarExpr(mut var) => {

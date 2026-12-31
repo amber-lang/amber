@@ -169,6 +169,13 @@ impl VarExprFragment {
         self
     }
 
+    pub fn with_char_index(self, offset: FragmentKind) -> Self {
+        self.with_index_by_value(VarIndexValue::Range(
+            offset,
+            RawFragment::new("1").to_frag(),
+        ))
+    }
+
     pub fn with_index_by_value<T: Into<Option<VarIndexValue>>>(mut self, index: T) -> Self {
         self.index = index.into().map(Box::new);
         self

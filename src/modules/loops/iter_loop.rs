@@ -263,10 +263,7 @@ impl IterLoop {
         if let Some(index) = index {
             statements.push(raw_fragment!("{indent}{index}=${pos}"));
         }
-        let character = text.with_index_by_value(VarIndexValue::Range(
-            raw_fragment!("${pos}"),
-            raw_fragment!("1"),
-        ));
+        let character = text.with_char_index(raw_fragment!("${pos}"));
         statements.extend([
             fragments!(raw_fragment!("{indent}{item}="), character.to_frag()),
             self.block.translate(meta),
