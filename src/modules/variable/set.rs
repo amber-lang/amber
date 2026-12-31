@@ -142,8 +142,7 @@ impl VariableSet {
             .clone()
             .with_index_by_value(VarIndexValue::Range(raw_fragment!("0"), offset.clone()));
         let after = fragments!("$((", offset.with_quotes(false), " + 1))");
-        let length = text.clone().with_length_getter(true).to_frag();
-        let suffix = text.with_index_by_value(VarIndexValue::Range(after, length));
+        let suffix = text.with_index_by_value(VarIndexValue::Range(after, FragmentKind::Empty));
         let value = fragments!(
             prefix.to_frag(),
             self.expr.translate(meta),

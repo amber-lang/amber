@@ -344,7 +344,11 @@ impl VarExprFragment {
             (Type::Text, Some(VarIndexValue::Range(offset, length))) => {
                 let offset = offset.with_quotes(false).to_string(meta);
                 let length = length.with_quotes(false).to_string(meta);
-                format!(":{offset}:{length}")
+                if length.is_empty() {
+                    format!(":{offset}")
+                } else {
+                    format!(":{offset}:{length}")
+                }
             }
             (Type::Array(_), Some(VarIndexValue::Range(offset, length))) => {
                 let offset = offset.with_quotes(false).to_string(meta);
