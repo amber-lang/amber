@@ -159,6 +159,11 @@ export fun welcome(name: Text, prefix: Text = greeting, suffix: Text = "!"): Tex
 }
 greeting = "new"
 
+let values = ["a b", "c"]
+export fun join_default(value: Text = "{values}", suffix: Text = "!"): Text {
+    return "{value}{suffix}"
+}
+
 export fun recover(): Null {
     $ false $ failed {
         echo("handled")
@@ -169,6 +174,7 @@ export fun recover(): Null {
 set -eu
 welcome 'a b'
 welcome '*' '' ''
+join_default
 recover
 "#,
     );
@@ -177,7 +183,7 @@ recover
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(output.stdout, b"new a b!\n *\nhandled\n");
+    assert_eq!(output.stdout, b"new a b!\n *\na b c!\nhandled\n");
 }
 
 #[test]
