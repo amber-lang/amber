@@ -1,0 +1,48 @@
+fun replace(ref value: Text, pos: Int, replacement: Text) {
+    value[pos] = replacement
+    echo(value[-1])
+}
+
+let word = "Test"
+word[0] = "A"
+echo(word)
+echo(word[3])
+replace(word, -1, "!")
+echo(word)
+const start = 1
+echo(word[start..3])
+echo(word[start..=3])
+echo("abcdef"[1..4][1])
+echo(["one", "two"][1][0])
+echo("({word[-2..2]})({word[4..8]})({word[3..1]})")
+let edited = "abc"
+edited[1] = edited[2] + " * "
+edited[0] = ""
+echo(edited)
+echo(word[-4])
+for i, char in word {
+    word = ""
+    if i == 1: continue
+    echo("{i}={char}")
+}
+for char in "a *": echo("[{char}]")
+for char in "": echo(char)
+
+// Output
+// Aest
+// t
+// !
+// Aes!
+// es
+// es!
+// c
+// t
+// (Ae)()()
+// c * c
+// A
+// 0=A
+// 2=s
+// 3=!
+// [a]
+// [ ]
+// [*]

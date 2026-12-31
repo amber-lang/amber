@@ -1,0 +1,6 @@
+// Output
+// Index out of bounds (at src/tests/runtime/index_out_of_bounds_text_set.ab:5:6)
+
+let word = "abc"
+word[-4] = "x"
+echo(word)

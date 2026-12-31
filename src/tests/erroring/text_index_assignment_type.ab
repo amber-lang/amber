@@ -1,0 +1,5 @@
+// Output
+// Cannot assign value of type 'Int' to a variable of type 'Text'
+
+let word = "abc"
+word[1] = 2

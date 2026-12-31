@@ -1,0 +1,6 @@
+// Output
+// Index out of bounds (at src/tests/runtime/index_out_of_bounds_text.ab:6:21)
+
+const word = "abc"
+const pos = len(word)
+const unused = word[pos]

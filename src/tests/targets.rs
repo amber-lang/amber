@@ -42,6 +42,7 @@ fn test_scripts_on_target(target: ShellType) {
         "lines_",
         "nameof_",
         "ref_",
+        "text_iterable",
         "type_inference_array_",
         "variable_ref_",
     ];
