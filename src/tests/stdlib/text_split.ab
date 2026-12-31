@@ -6,7 +6,7 @@ import * from "std/text"
 // 3: a||b
 // 2: |
 // 3
-// 3 d
+// 3 1
 
 fun show(parts: [Text]) {
     echo("{len(parts)}: {join(parts, "|")}")
@@ -28,5 +28,5 @@ main {
     // A control character in the text does not cut it off
     const text = trust $ printf 'a,b\\001c,d' $
     const parts = split(text, ",")
-    echo("{len(parts)} {parts[2]}")
+    echo("{len(parts)} {join(parts, ",") == text}")
 }
