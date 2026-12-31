@@ -112,14 +112,25 @@ pub fun split(text: Text, delimiter: Text): [Text] {
     // zsh uses -A for array, bash uses -a, ksh is VERY bad at splitting anything
     trust {
         if {
-            shellname() == "zsh": $ IFS="{delimiter}" read -rd '' -A {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            // A newline is IFS whitespace, so `read` into an array would drop blank lines
+            shellname() == "zsh" {
+                if delimiter == "\n":
+                    $ {nameof(result)}=("\$\{(@f){nameof(text)}}") $
+                else:
+                    $ IFS="{delimiter}" read -rd '' -A {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            }
             shellname() == "ksh" {
                 if delimiter == "\n":
                     $ while read -r -d \$'\\n'; do {nameof(result)}+=("\$REPLY"); done < <(echo "\${nameof(text)}") $
                 else:
                     $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
             } 
-            shellname() == "bash": $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            shellname() == "bash" {
+                if delimiter == "\n":
+                    $ while IFS= read -r REPLY || [ -n "\$REPLY" ]; do {nameof(result)}+=("\$REPLY"); done < <(printf %s "\${nameof(text)}") $
+                else:
+                    $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            }
         }
     }
 
@@ -160,7 +171,35 @@ pub fun split_words(text: Text): [Text] {
 /// echo(joined) // "a,b,c"
 /// ```
 pub fun join(list: [Text], delimiter: Text): Text {
-    return trust $ IFS="{delimiter}" ; printf "%s\n" "\$\{{nameof(list)}[*]}" $
+    let result = ""
+    // bash and zsh put all items together at once. Appending them one by one gets slower as the text grows
+    if {
+        shellname() == "zsh": trust $ {nameof(result)}="\$\{(pj:\${nameof(delimiter)}:){nameof(list)}[*]}" $
+        // Put the delimiter before each item, then remove the first one
+        shellname() == "bash" {
+            trust $ typeset IFS="" $
+            if shellversion() >= [4, 3] {
+                trust $ {nameof(result)}="\$\{{nameof(list)}[*]/#/"\$\{{nameof(delimiter)}}"}" $
+            } else {
+                trust $ {nameof(result)}="\$\{{nameof(list)}[*]/#/\$\{{nameof(delimiter)}}}" $
+            }
+            trust $ {nameof(result)}="\$\{{nameof(result)}#"\$\{{nameof(delimiter)}}"}" $
+        }
+        // ksh cannot prefix items this way, so they are collected in pieces first
+        else {
+            let piece = ""
+            for index, item in list {
+                if index > 0: piece += delimiter
+                piece += item
+                if index % 100 == 0 {
+                    result += piece
+                    piece = ""
+                }
+            }
+            result += piece
+        }
+    }
+    return result
 }
 
 /// Trims the spaces at top of the text using `sed`.
