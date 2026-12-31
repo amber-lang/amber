@@ -11,20 +11,20 @@ expression: ast
 test_index__0_v0() {
     local byref_3="${1}"
     for (( index_4=-4; index_4 <= -1; index_4++ )); do
-        eval "local byref_3_deref_3_array=(\"\${${byref_3}[@]}\")"
-        echo "Value at ${index_4}: \"${byref_3_deref_3_array[${index_4}]?"Index out of bounds (at unknown:9:42)"}\""
+        eval "local byref_3_deref_6_array=(\"\${${byref_3}[@]}\")"
+        echo "Value at ${index_4}: \"${byref_3_deref_6_array[${index_4}]?"Index out of bounds (at unknown:9:42)"}\""
 done
 }
 
-left_comp=("${__EXEC_SHELL_VERSION[@]}")
-array_1=(4 3)
-right_comp=("${array_1[@]}")
-comp="$(
+____LEFT_COMP_1=("${__EXEC_SHELL_VERSION[@]}")
+array_2=(4 3)
+____RIGHT_COMP_3=("${array_2[@]}")
+____COMP_4="$(
     # Compare if left array < right array
-    len_comp="$( (( "${#left_comp[@]}" < "${#right_comp[@]}" )) && echo "${#left_comp[@]}"|| echo "${#right_comp[@]}")"
+    len_comp="$( (( "${#____LEFT_COMP_1[@]}" < "${#____RIGHT_COMP_3[@]}" )) && echo "${#____LEFT_COMP_1[@]}"|| echo "${#____RIGHT_COMP_3[@]}")"
     for (( i=0; i<len_comp; i++ )); do
-        left="${left_comp[i]?"Index out of bounds (at unknown)"}"
-        right="${right_comp[i]?"Index out of bounds (at unknown)"}"
+        left="${____LEFT_COMP_1[i]?"Index out of bounds (at unknown)"}"
+        right="${____RIGHT_COMP_3[i]?"Index out of bounds (at unknown)"}"
         if (( left < right )); then
             echo 1
             exit
@@ -33,12 +33,12 @@ comp="$(
             exit
         fi
     done
-    (( "${#left_comp[@]}" < "${#right_comp[@]}" )) && echo 1 || echo 0
+    (( "${#____LEFT_COMP_1[@]}" < "${#____RIGHT_COMP_3[@]}" )) && echo 1 || echo 0
 )"
-if { (( 1 )) && [[ "${comp}" != 0 ]]; }; then
+if { (( 1 )) && [[ "${____COMP_4}" != 0 ]]; }; then
     echo "Succeeded"
     exit 0
 fi
-array_2=("zero" "one" "two" "three")
-array_0=("${array_2[@]}")
+array_5=("zero" "one" "two" "three")
+array_0=("${array_5[@]}")
 test_index__0_v0 "array_0"

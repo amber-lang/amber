@@ -55,10 +55,10 @@ impl IfChain {
     }
 
     fn warn_dead_code(meta: &mut ParserMetadata, pos: PositionInfo, reason: &str) {
-        if meta.context.cc_flags.contains(&CCFlags::AllowDeadCode) {
+        if meta.context.cc_flags.contains(CCFlags::ALLOW_DEAD_CODE) {
             return;
         }
-        let flag_name = get_ccflag_name(CCFlags::AllowDeadCode);
+        let flag_name = get_ccflag_name(CCFlags::ALLOW_DEAD_CODE);
         let message = Message::new_warn_at_position(meta, pos)
             .message(reason)
             .comment(format!(
@@ -263,7 +263,7 @@ impl TranslateModule for IfChain {
           }
 
           let comments: Vec<_> = branch.comments.iter().map(|comment| comment.translate(meta)).collect();
-          let is_text = matches!(branch.cond.value, Some(ExprType::Text(_)));
+          let is_text = branch.cond.value.as_ref().is_some_and(ExprType::is_text_literal);
           let (stmts, condition) = meta.capture_stmt_queue(|meta| branch.cond.translate(meta));
           let condition = condition.with_quotes(is_text).with_condition(true);
 

@@ -24,7 +24,6 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 use colored::Colorize;
 use heraclitus_compiler::prelude::*;
-use similar_string::find_best_similarity;
 use std::error::Error;
 use std::fs::create_dir_all;
 use std::io::{prelude::*, stdin};
@@ -323,7 +322,7 @@ fn handle_eval_with_target(
     command: EvalCommand,
     cli_target: Option<ShellType>,
 ) -> Result<i32, Box<dyn Error>> {
-    let target = resolve_command_target(command.target, cli_target);
+    let target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli_target));
     let options = CompilerOptions::default()
         .with_target(target)
         .with_env_vars();
@@ -386,13 +385,16 @@ fn handle_build(
         return Ok(())
     }
 
-    validate_input_existence(&command.input)?;
+    validate_input_existence(&command.input).unwrap_or_else(|message| show_error(message));
 
     if command.input.is_dir() {
-        validate_output_dir(&command.output)?;
+        validate_output_dir(&command.output).unwrap_or_else(|message| show_error(message));
 
         let mut files = Vec::new();
         find_amber_files(&command.input, &mut files)?;
+        if files.is_empty() {
+            show_error(format!("No Amber files found in '{}'", command.input.display()));
+        }
 
         for file in files {
             let output = create_output_dir(&command, &file);
@@ -410,24 +412,32 @@ fn handle_build(
     Ok(())
 }
 
+fn show_error(message: String) -> ! {
+    Message::new_err_msg(message).show();
+    std::process::exit(1);
+}
+
 /// Validates the existence of the provided input file.
-fn validate_input_existence(input: &Path) -> Result<(), Box<dyn Error>> {
+fn validate_input_existence(input: &Path) -> Result<(), String> {
     if !input.exists() {
-        return Err("Input does not exist".into());
+        return Err(format!("Input '{}' does not exist", input.display()));
     }
 
     Ok(())
 }
 
 /// Validates the provided output actually points to a directory.
-fn validate_output_dir(output: &Option<PathBuf>) -> Result<(), Box<dyn Error>> {
-    if let Some(ref output) = output {
-        if !output.is_dir() {
-            return Err("Output is not a directory".into());
+fn validate_output_dir(output: &Option<PathBuf>) -> Result<(), String> {
+    match output {
+        Some(output) if !output.exists() => Err(format!(
+            "Output directory '{}' does not exist (create it first)",
+            output.display()
+        )),
+        Some(output) if !output.is_dir() => {
+            Err(format!("Output '{}' is not a directory", output.display()))
         }
+        _ => Ok(()),
     }
-
-    Ok(())
 }
 
 /// Determines the output path that should be used in directory mode for the given input.
@@ -462,6 +472,21 @@ pub(crate) fn handle_completion_with_output(output: &mut dyn std::io::Write) {
     clap_complete::generate(Shell::Bash, &mut command, name, output);
 }
 
+/// Finds the command that was meant by a mistyped or shortened name
+fn find_similar_command<'a>(input: &str, commands: &[&'a str]) -> Option<&'a str> {
+    let is_prefix = |command: &&&str| input.len() >= 3 && command.starts_with(input);
+    if let Some(command) = commands.iter().find(is_prefix) {
+        return Some(command);
+    }
+    // Swapped neighbours count as one mistake
+    commands
+        .iter()
+        .map(|command| (strsim::osa_distance(input, command), *command))
+        .min()
+        .filter(|(distance, command)| *distance <= (command.len() / 3).max(1))
+        .map(|(_, command)| command)
+}
+
 fn handle_bad_command_name(
     input: &Path,
     no_proc: &[String],
@@ -482,14 +507,12 @@ fn handle_bad_command_name(
             std::process::exit(1);
         }
 
-        if let Some((match_name, score)) = find_best_similarity(&input_str, &subcommands) {
-            if score >= 0.75 {
-                eprintln!("Error: Unknown command: {}", input_str);
-                eprintln!("Did you mean '{}'?", match_name);
-                Cli::command().print_help().unwrap();
-                println!();
-                std::process::exit(1);
-            }
+        if let Some(match_name) = find_similar_command(&input_str, &subcommands) {
+            eprintln!("Error: Unknown command: {}", input_str);
+            eprintln!("Did you mean '{}'?", match_name);
+            Cli::command().print_help().unwrap();
+            println!();
+            std::process::exit(1);
         }
 
         eprintln!("Error: File not found: {}", input_str);
@@ -498,6 +521,7 @@ fn handle_bad_command_name(
         std::process::exit(1);
     }
 
+    let target = AmberCompiler::target_for_execution(target);
     let options = CompilerOptions::from_args(no_proc, false, false, None)
         .with_target(target)
         .with_trace(debug)
@@ -506,11 +530,30 @@ fn handle_bad_command_name(
     execute_output(code, args, messages, target)
 }
 
+/// Quotes a path for a command that the user can copy
+fn quote_for_shell(path: &str) -> String {
+    if path.chars().all(|c| c.is_alphanumeric() || "_-./~".contains(c)) {
+        path.to_string()
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
+    }
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(err) => err.exit(),
     };
+
+    if let (Some(input), Some(_)) = (&cli.input, &cli.command) {
+        let matches = Cli::command().get_matches();
+        let name = matches.subcommand_name().unwrap_or_default();
+        let input = input.display().to_string();
+        Message::new_err_msg(format!("Cannot use the script '{input}' and the command '{name}' together"))
+            .comment(format!("To pass '{name}' to the script, use `amber run {} {name}`", quote_for_shell(&input)))
+            .show();
+        std::process::exit(1);
+    }
 
     if let Some(ref input) = cli.input {
         std::process::exit(handle_bad_command_name(
@@ -531,7 +574,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let exit_code = match command {
         CommandKind::Eval(command) => handle_eval_with_target(command, cli.target)?,
         CommandKind::Run(command) => {
-            let target = resolve_command_target(command.target, cli.target);
+            let target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli.target));
             let options = CompilerOptions::from_args(&command.no_proc, false, false, None)
                 .with_target(target)
                 .with_trace(command.debug || cli.debug)
@@ -567,7 +610,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             0
         }
         CommandKind::Test(mut command) => {
-            command.target = resolve_command_target(command.target, cli.target);
+            command.target = AmberCompiler::target_for_execution(resolve_command_target(command.target, cli.target));
             testing::handle_test(command)?
         }
     };

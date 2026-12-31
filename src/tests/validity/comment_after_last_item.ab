@@ -1,0 +1,31 @@
+// Output
+// 1
+// 2 3
+// 5
+
+import {
+    // Before the first name
+    math_abs, // After the comma
+    math_floor // After the last name
+} from "std/math"
+
+echo(math_abs(-1))
+
+const items = [
+    2, // After the comma
+    3 // After the last value
+    // On its own line
+]
+echo(items)
+
+fun add(
+    left: Int, // After the comma
+    right: Int // After the last parameter
+): Int {
+    return left + right
+}
+
+echo(add(
+    2, // After the comma
+    math_floor(3.5) // After the last argument
+))

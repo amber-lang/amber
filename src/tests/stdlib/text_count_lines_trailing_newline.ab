@@ -1,0 +1,14 @@
+// Output
+// 1
+// 2
+// 2
+// 1
+
+import { count_lines } from "std/text"
+
+main {
+    echo(count_lines("one\n"))
+    echo(count_lines("one\ntwo"))
+    echo(count_lines("a\n\n"))
+    echo(count_lines("\n"))
+}

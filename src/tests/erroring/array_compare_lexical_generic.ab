@@ -1,0 +1,12 @@
+// Output
+// Cannot compare arrays whose element type is unknown
+
+fun first(): [] {
+  return [2]
+}
+
+fun second(): [] {
+  return [1, 0]
+}
+
+echo(first() > second())
