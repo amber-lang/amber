@@ -124,17 +124,25 @@ impl TranslateModule for LinesInvocation {
                 .to_frag();
 
         meta.stmt_queue.extend([
-            raw_fragment!("{fifo_var}=$(mktemp -u) || exit 1"), // panic if fifo cannot be created
-            raw_fragment!("mkfifo \"${fifo_var}\" || exit 1"),
-            producer,
-            raw_fragment!("{pid_var}=$!"),
-            // NOTE: The same read-loop pattern also exists in iter_loop.rs (IterLoop::translate).
-            // If you change this, update that one too.
-            raw_fragment!("while IFS= read -r {temp} || [ -n \"${temp}\" ]; do"),
-            raw_fragment!("{indent}{}+=(\"${}\")", var_expr.get_name(), temp),
-            raw_fragment!("done <\"${fifo_var}\""),
-            raw_fragment!("wait ${pid_var}"),
-            raw_fragment!("rm -f \"${fifo_var}\""),
+            raw_fragment!("if {fifo_var}=$(mktemp -u) && mkfifo \"${fifo_var}\"; then"),
+            BlockFragment::new(
+                vec![
+                    producer,
+                    raw_fragment!("{pid_var}=$!"),
+                    // NOTE: The same read-loop pattern also exists in iter_loop.rs (IterLoop::translate).
+                    // If you change this, update that one too.
+                    raw_fragment!("while IFS= read -r {temp} || [ -n \"${temp}\" ]; do"),
+                    raw_fragment!("{indent}{}+=(\"${}\")", var_expr.get_name(), temp),
+                    raw_fragment!("done <\"${fifo_var}\""),
+                    raw_fragment!("wait ${pid_var}"),
+                    raw_fragment!("rm -f \"${fifo_var}\""),
+                ],
+                true,
+            )
+            .to_frag(),
+            raw_fragment!("else"),
+            raw_fragment!("{indent}false"), // lets the handler see that the FIFO was not created
+            raw_fragment!("fi"),
             handler,
         ]);
         var_expr.to_frag()
