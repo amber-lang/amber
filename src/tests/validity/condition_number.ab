@@ -1,0 +1,72 @@
+// Output
+// literal: 0 false
+// literal: 0.0 false
+// literal: 2 true
+// constant: 0 false
+// constant: 2 true
+// number: 0.0 false
+// number: 0.5 true
+// element: 0 false
+// function: 0 false
+// reference: 0 false
+// union: 0 false
+// chain: 0 false
+// literal -0: false
+// constant -0: false
+// literal 00: false
+// constant 00: false
+// literal tiny: true
+// constant tiny: true
+
+fun same(value: Int): Int {
+    return value
+}
+
+fun check_reference(ref value: Int) {
+    value += 0
+    if value { echo("reference: {value} true") } else { echo("reference: {value} false") }
+}
+
+fun check_union(value: Int | Text) {
+    if value { echo("union: {value} true") } else { echo("union: {value} false") }
+}
+
+if 0 { echo("literal: 0 true") } else { echo("literal: 0 false") }
+if 0.0 { echo("literal: 0.0 true") } else { echo("literal: 0.0 false") }
+if 2 { echo("literal: 2 true") } else { echo("literal: 2 false") }
+
+const zero = 0
+const two = 2
+if zero { echo("constant: 0 true") } else { echo("constant: 0 false") }
+if two { echo("constant: 2 true") } else { echo("constant: 2 false") }
+
+const no_part = 0.0
+const half = 0.5
+if no_part { echo("number: 0.0 true") } else { echo("number: 0.0 false") }
+if half { echo("number: 0.5 true") } else { echo("number: 0.5 false") }
+
+const items = [0, 1]
+if items[0] { echo("element: 0 true") } else { echo("element: 0 false") }
+if same(0) { echo("function: 0 true") } else { echo("function: 0 false") }
+
+let changed = 0
+check_reference(changed)
+check_union(0)
+
+if {
+    zero: echo("chain: 0 true")
+    else: echo("chain: 0 false")
+}
+
+// A literal and a variable know the other forms of zero
+const negative = -0
+const zeros = 00
+if -0 { echo("literal -0: true") } else { echo("literal -0: false") }
+if negative { echo("constant -0: true") } else { echo("constant -0: false") }
+if 00 { echo("literal 00: true") } else { echo("literal 00: false") }
+if zeros { echo("constant 00: true") } else { echo("constant 00: false") }
+
+// This number is too small for a float, but it is not zero
+const tiny = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+if 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 { echo("literal tiny: true") } else { echo("literal tiny: false") }
+if tiny { echo("constant tiny: true") } else { echo("constant tiny: false") }

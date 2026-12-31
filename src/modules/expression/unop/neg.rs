@@ -8,7 +8,6 @@ use crate::translate::module::TranslateModule;
 use crate::utils::metadata::ParserMetadata;
 use crate::utils::TranslateMetadata;
 use heraclitus_compiler::prelude::*;
-use std::ops::Neg as _;
 
 #[derive(Debug, Clone)]
 pub struct Neg {
@@ -81,7 +80,7 @@ impl TranslateModule for Neg {
 
 impl Neg {
     pub fn get_integer_value(&self) -> Option<isize> {
-        self.expr.get_integer_value().map(isize::neg)
+        self.expr.get_integer_value().map(isize::wrapping_neg)
     }
 
     pub fn get_array_index(&self, meta: &mut TranslateMetadata) -> FragmentKind {

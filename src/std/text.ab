@@ -115,7 +115,13 @@ pub fun split(text: Text, delimiter: Text): [Text] {
     // zsh uses -A for array, bash uses -a, ksh is VERY bad at splitting anything
     trust {
         if {
-            shellname() == "zsh": $ IFS="{delimiter}" read -rd '' -A {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            // A newline is IFS whitespace, so `read` into an array would drop blank lines
+            shellname() == "zsh" {
+                if delimiter == "\n":
+                    $ {nameof(result)}=("\$\{(@f){nameof(text)}}") $
+                else:
+                    $ IFS="{delimiter}" read -rd '' -A {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            }
             shellname() == "ksh" {
                 if delimiter == "\n":
                     $ while read -r -d \$'\\n'; do {nameof(result)}+=("\$REPLY"); done < <(echo "\${nameof(text)}") $
@@ -123,7 +129,12 @@ pub fun split(text: Text, delimiter: Text): [Text] {
                     // Only an empty delimiter gets here, which leaves the text whole
                     $ {nameof(result)}=("\${nameof(text)}") $
             }
-            shellname() == "bash": $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            shellname() == "bash" {
+                if delimiter == "\n":
+                    $ while IFS= read -r REPLY || [ -n "\$REPLY" ]; do {nameof(result)}+=("\$REPLY"); done < <(printf %s "\${nameof(text)}") $
+                else:
+                    $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
+            }
         }
     }
 
@@ -164,7 +175,35 @@ pub fun split_words(text: Text): [Text] {
 /// echo(joined) // "a,b,c"
 /// ```
 pub fun join(list: [Text], delimiter: Text): Text {
-    return trust $ IFS="{delimiter}" ; printf "%s\n" "\$\{{nameof(list)}[*]}" $
+    let result = ""
+    // bash and zsh put all items together at once. Appending them one by one gets slower as the text grows
+    if {
+        shellname() == "zsh": trust $ {nameof(result)}="\$\{(pj:\${nameof(delimiter)}:){nameof(list)}[*]}" $
+        // Put the delimiter before each item, then remove the first one
+        shellname() == "bash" {
+            trust $ typeset IFS="" $
+            if shellversion() >= [4, 3] {
+                trust $ {nameof(result)}="\$\{{nameof(list)}[*]/#/"\$\{{nameof(delimiter)}}"}" $
+            } else {
+                trust $ {nameof(result)}="\$\{{nameof(list)}[*]/#/\$\{{nameof(delimiter)}}}" $
+            }
+            trust $ {nameof(result)}="\$\{{nameof(result)}#"\$\{{nameof(delimiter)}}"}" $
+        }
+        // ksh cannot prefix items this way, so they are collected in pieces first
+        else {
+            let piece = ""
+            for index, item in list {
+                if index > 0: piece += delimiter
+                piece += item
+                if index % 100 == 0 {
+                    result += piece
+                    piece = ""
+                }
+            }
+            result += piece
+        }
+    }
+    return result
 }
 
 /// Trims the spaces at top of the text using `sed`.
@@ -258,6 +297,8 @@ pub fun uppercase(text: Text): Text {
 /// ```
 #[allow_absurd_cast]
 pub fun parse_int(text: Text): Int? {
+    // sed processes each line separately and would ignore invalid lines.
+    if text_contains(text, "\n"): fail 1
     // Shells read a number with leading zeros as octal
     const number = trust $ sed -nE 's/^[[:space:]]*(\\+|(-))?0*([0-9]+)[[:space:]]*\$/\\2\\3/p' <<< "{text}" $
     $ [ -n "{number}" ] && [ "{number}" -eq "{number}" ] 2>/dev/null $?
@@ -608,7 +649,9 @@ pub fun count_words(text: Text): Int {
 /// ```
 #[allow_absurd_cast]
 pub fun count_chars(text: Text): Int {
-    return trust $ printf "%s" "{text}" | wc -m | tr -d ' ' $ as Int
+    // In UTF-8 every character has one byte that does not continue another one.
+    // `wc -m` would depend on the locale. On macOS and BSD, `wc` puts spaces before the number
+    return trust $ printf "%s" "{text}" | LC_ALL=C tr -d '\\200-\\277' | LC_ALL=C wc -c | tr -d ' ' $ as Int
 }
 
 /// Sorts lines of text in ascending, descending or numerial order.
