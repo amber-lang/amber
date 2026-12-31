@@ -147,7 +147,7 @@ impl FunctionDeclaration {
             // Materialize Text defaults into a scalar temporary so array-only interpolations
             // like `"{values}"` (`"${values[@]}"`) still append as a single positional argument.
             let value = if param.kind == Type::Text {
-                let temp = VarStmtFragment::new("default", Type::Text, value)
+                let temp = VarStmtFragment::new("__AMBER_DEFAULT", Type::Text, value)
                     .with_local(true)
                     .with_global_id(meta.gen_value_id());
                 let expr = VarExprFragment::from_stmt(&temp).to_frag();

@@ -193,6 +193,11 @@ export fun date(): Int { return date_now() }
 fn exported_defaults_use_current_globals_and_preserve_arguments() {
     let output = call_shell_exports(
         r#"
+let default = "global"
+export fun read_default(value: Text = "arg", later: Text = default): Text {
+    return "{value}:{later}:{default}"
+}
+
 let greeting = "old"
 export fun welcome(name: Text, prefix: Text = greeting, suffix: Text = "!"): Text {
     return "{prefix} {name}{suffix}"
@@ -212,6 +217,8 @@ export fun recover(): Null {
 "#,
         r#"
 set -eu
+read_default
+read_default x y
 welcome 'a b'
 welcome '*' '' ''
 join_default
@@ -223,7 +230,10 @@ recover
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(output.stdout, b"new a b!\n *\na b c!\nhandled\n");
+    assert_eq!(
+        output.stdout,
+        b"arg:global:global\nx:y:global\nnew a b!\n *\na b c!\nhandled\n"
+    );
 }
 
 #[test]
