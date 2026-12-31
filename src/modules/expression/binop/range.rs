@@ -232,15 +232,13 @@ impl Range {
 
     pub fn get_array_index(&self, meta: &mut TranslateMetadata) -> (FragmentKind, FragmentKind) {
         if let Some(from) = self.from.get_integer_value() {
-            if let Some(mut to) = self.to.get_integer_value() {
-                // Make the upper bound exclusive.
-                if !self.neq {
-                    to = to.saturating_add(1);
-                }
+            if let Some(to) = self.to.get_integer_value() {
                 // Cap the lower bound at zero.
                 let offset = max(from, 0);
-                // Cap the slice length at zero. Ksh returns nothing for a length above 32 bits.
-                let length = to.saturating_sub(offset).clamp(0, i32::MAX as isize);
+                // Compute length in i128 to handle inclusive `isize::MAX` without overflow;
+                // clamp to [0, i32::MAX] since ksh returns nothing for lengths above 32 bits.
+                let length = (to as i128 - offset as i128 + i128::from(!self.neq))
+                    .clamp(0, i32::MAX as i128);
                 return (
                     RawFragment::from(offset.to_string()).to_frag(),
                     RawFragment::from(length.to_string()).to_frag(),
