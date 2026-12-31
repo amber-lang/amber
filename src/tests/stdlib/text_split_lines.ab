@@ -5,6 +5,17 @@ import { split_lines } from "std/text"
 // line: world
 // [a]
 // []
+// 3 <a><><b>
+// 2 <><a>
+
+fun show(text: Text) {
+    const parts = split_lines(text)
+    let shown = ""
+    for part in parts {
+        shown += "<{part}>"
+    }
+    echo("{len(parts)} {shown}")
+}
 
 main {
     for line in split_lines("hello\nworld") {
@@ -14,4 +25,7 @@ main {
     for line in split_lines("a\n") {
         echo("[{line}]")
     }
+    // Blank lines are lines too
+    show("a\n\nb")
+    show("\na")
 }
