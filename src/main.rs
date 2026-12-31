@@ -230,22 +230,7 @@ pub(crate) fn set_file_permission(file: &fs::File, path: String) -> io::Result<(
 
 fn compile_input(input: PathBuf, options: CompilerOptions) -> (String, bool) {
     let input = input.to_string_lossy().to_string();
-    let (amber_code, source_path) = if input == "-" {
-        let mut code = String::new();
-        match stdin().read_to_string(&mut code) {
-            Ok(_) => (code, SourcePath::Stdin),
-            Err(err) => handle_err(err),
-        }
-    } else {
-        let source_path = match SourcePath::file(&input) {
-            Ok(path) => path,
-            Err(err) => handle_err(err)
-        };
-        match fs::read_to_string(&input) {
-            Ok(code) => (code, source_path),
-            Err(err) => handle_err(err),
-        }
-    };
+    let (amber_code, source_path) = read_input(&input);
     let compiler = AmberCompiler::new(amber_code, source_path, options);
     let (messages, bash_code) = match compiler.compile() {
         Ok(result) => result,
@@ -256,6 +241,25 @@ fn compile_input(input: PathBuf, options: CompilerOptions) -> (String, bool) {
     };
     messages.iter().for_each(|m| m.show());
     (bash_code, !messages.is_empty())
+}
+
+/// Reads a script from a file, or from the standard input if the path is `-`
+fn read_input(input: &str) -> (String, SourcePath) {
+    let source = if input == "-" {
+        let mut code = String::new();
+        stdin().read_to_string(&mut code).map(|_| (code, SourcePath::Stdin))
+    } else {
+        read_source(input)
+    };
+    let name = if input == "-" { "the standard input".to_string() } else { format!("'{input}'") };
+    source.unwrap_or_else(|err| handle_err(io::Error::new(err.kind(), format!("Could not read {name}: {err}"))))
+}
+
+/// Reads a script together with its path
+pub fn read_source(path: impl AsRef<Path>) -> io::Result<(String, SourcePath)> {
+    let source_path = SourcePath::file(&path)?;
+    let code = fs::read_to_string(path)?;
+    Ok((code, source_path))
 }
 
 fn handle_err(err: std::io::Error) -> ! {
@@ -309,18 +313,13 @@ pub(crate) fn write_output(output: PathBuf, code: String) {
     if output == "-" {
         print!("{code}");
     } else {
-        match fs::File::create(&output) {
-            Ok(mut file) => {
-                write!(file, "{code}").unwrap();
-                if let Err(err) = set_file_permission(&file, output) {
-                    handle_err(err);
-                }
-            }
-            Err(err) => {
-                Message::new_err_msg(err.to_string()).show();
-                std::process::exit(1);
-            }
-        }
+        let name = output.clone();
+        fs::File::create(&output)
+            .and_then(|mut file| {
+                write!(file, "{code}")?;
+                set_file_permission(&file, output)
+            })
+            .unwrap_or_else(|err| handle_err(io::Error::new(err.kind(), format!("Could not write '{name}': {err}"))));
     }
 }
 
@@ -353,17 +352,7 @@ fn handle_eval_with_target(
 
 fn handle_docs(command: DocsCommand) -> Result<(), Box<dyn Error>> {
     let input = command.input.to_string_lossy().to_string();
-    let code = match fs::read_to_string(&input) {
-        Ok(code) => code,
-        Err(err) => {
-            Message::new_err_msg(err.to_string()).show();
-            std::process::exit(1);
-        }
-    };
-    let source_path = match SourcePath::file(&input) {
-        Ok(path) => path,
-        Err(err) => handle_err(err)
-    };
+    let (code, source_path) = read_input(&input);
     let options = CompilerOptions::default().with_env_vars();
     let compiler = AmberCompiler::new(code, source_path, options);
     let output = command.output.unwrap_or_else(|| PathBuf::from("docs"));

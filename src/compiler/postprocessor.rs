@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -45,13 +45,9 @@ impl PostProcessor {
         let mut spawned = self.cmd().borrow_mut().spawn()?;
 
         // send to stdin
-        if let Some(stdin) = spawned.stdin.as_mut() {
-            let mut writer = BufWriter::new(stdin);
-            writer.write_all(code.as_bytes())?;
-            writer.flush()?;
-        } else {
-            return Err(String::new().into());
-        }
+        let stdin = spawned.stdin.as_mut().ok_or("Standard input is not available")?;
+        stdin.write_all(code.as_bytes())?;
+        stdin.flush()?;
 
         // read from stdout or stderr
         let res = spawned.wait_with_output()?;
