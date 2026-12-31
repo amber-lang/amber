@@ -16,6 +16,7 @@ import * from "std/text"
 // [1.5] failed
 // [0x10] failed
 // [+-5] failed
+// multiline failed
 
 main {
     echo(parse_int("123")?)
@@ -34,5 +35,9 @@ main {
         parse_int(text) failed {
             echo("[{text}] failed")
         }
+    }
+
+    parse_int("abc\n007\njunk") failed {
+        echo("multiline failed")
     }
 }

@@ -171,7 +171,35 @@ pub fun split_words(text: Text): [Text] {
 /// echo(joined) // "a,b,c"
 /// ```
 pub fun join(list: [Text], delimiter: Text): Text {
-    return trust $ IFS="{delimiter}" ; printf "%s\n" "\$\{{nameof(list)}[*]}" $
+    let result = ""
+    // bash and zsh put all items together at once. Appending them one by one gets slower as the text grows
+    if {
+        shellname() == "zsh": trust $ {nameof(result)}="\$\{(pj:\${nameof(delimiter)}:){nameof(list)}[*]}" $
+        // Put the delimiter before each item, then remove the first one
+        shellname() == "bash" {
+            trust $ typeset IFS="" $
+            if shellversion() >= [4, 3] {
+                trust $ {nameof(result)}="\$\{{nameof(list)}[*]/#/"\$\{{nameof(delimiter)}}"}" $
+            } else {
+                trust $ {nameof(result)}="\$\{{nameof(list)}[*]/#/\$\{{nameof(delimiter)}}}" $
+            }
+            trust $ {nameof(result)}="\$\{{nameof(result)}#"\$\{{nameof(delimiter)}}"}" $
+        }
+        // ksh cannot prefix items this way, so they are collected in pieces first
+        else {
+            let piece = ""
+            for index, item in list {
+                if index > 0: piece += delimiter
+                piece += item
+                if index % 100 == 0 {
+                    result += piece
+                    piece = ""
+                }
+            }
+            result += piece
+        }
+    }
+    return result
 }
 
 /// Trims the spaces at top of the text using `sed`.
@@ -265,6 +293,8 @@ pub fun uppercase(text: Text): Text {
 /// ```
 #[allow_absurd_cast]
 pub fun parse_int(text: Text): Int? {
+    // sed processes each line separately and would ignore invalid lines.
+    if text_contains(text, "\n"): fail 1
     // Shells read a number with leading zeros as octal
     const number = trust $ sed -nE 's/^[[:space:]]*(\\+|(-))?0*([0-9]+)[[:space:]]*\$/\\2\\3/p' <<< "{text}" $
     $ [ -n "{number}" ] && [ "{number}" -eq "{number}" ] 2>/dev/null $?

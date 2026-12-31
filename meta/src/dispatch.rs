@@ -99,3 +99,35 @@ fn generate_dispatch_inner(input: &DeriveInput) -> Result<TokenStream, Error> {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::generate_dispatch;
+    use syn::parse_quote;
+
+    #[test]
+    fn attributes_change_the_translation() {
+        let output = generate_dispatch(&parse_quote! {
+            enum Example {
+                Plain(A),
+                #[dispatch(translate_discard)]
+                Discard(B),
+                #[dispatch(translate_handler)]
+                Handler(C),
+            }
+        })
+        .to_string();
+        assert!(output.contains("Example :: Plain (inner) => inner . translate (meta)"), "{output}");
+        assert!(output.contains("Example :: Discard (inner) => { inner . translate (meta) ; FragmentKind :: Empty }"), "{output}");
+        assert!(output.contains("Example :: Handler (inner) => inner . translate (meta , None)"), "{output}");
+    }
+
+    #[test]
+    fn only_enums_with_one_field_are_supported() {
+        let message = "StatementDispatch requires tuple variants with exactly one field";
+        assert!(generate_dispatch(&parse_quote! { enum Example { Unit } }).to_string().contains(message));
+        assert!(generate_dispatch(&parse_quote! { enum Example { Two(A, B) } }).to_string().contains(message));
+        let message = "StatementDispatch can only be derived for enums";
+        assert!(generate_dispatch(&parse_quote! { struct Example; }).to_string().contains(message));
+    }
+}

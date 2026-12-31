@@ -68,6 +68,7 @@ impl SyntaxModule<ParserMetadata> for Array {
                     // Parse array value
                     let mut value = Expr::new();
                     syntax(meta, &mut value)?;
+                    while skip_comments_and_newlines(meta) {}
                     let tok = meta.get_current_token();
                     if token(meta, "]").is_ok() {
                         self.exprs.push(value);
