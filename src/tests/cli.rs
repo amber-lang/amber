@@ -634,13 +634,60 @@ fn test_cli_missing_shell() {
         command.env_remove("AMBER_TEST_STRATEGY").env("AMBER_SHELL", "/missing/shell");
         command
     };
-    amber().args(["eval", "echo(1)"]).assert().failure().stderr(predicate::str::contains("NotFound"));
+    for args in [["eval", "echo(1)"], ["run", "src/tests/validity/hello_world.ab"]] {
+        amber()
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("Could not run the shell '/missing/shell': "));
+    }
     amber()
         .arg("test")
         .arg(&file)
         .assert()
         .failure()
         .stdout(predicate::str::contains("Error executing shell"));
+}
+
+// Windows always runs `bash.exe`
+#[cfg(not(windows))]
+#[test]
+fn test_cli_missing_target_shell() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    for shell in ["zsh", "ksh"] {
+        Command::new(amber_bin())
+            .env_remove("AMBER_TEST_STRATEGY")
+            .env_remove("AMBER_SHELL")
+            .env("PATH", dir.path())
+            .args(["run", "--target", shell, "src/tests/validity/hello_world.ab"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(format!("Could not run the shell '{shell}'")));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn test_cli_exit_code_of_killed_script() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    for (code, expected) in [("trust $ kill -9 \\$\\$ $", 137), ("trust $ kill -15 \\$\\$ $", 143), ("exit(42)", 42)] {
+        std::fs::write(&file, code).expect("Failed to write the script");
+        Command::new(amber_bin()).args(["run", "--no-proc", "*"]).arg(&file).assert().code(expected);
+        Command::new(amber_bin()).args(["eval", code]).assert().code(expected);
+        for shell in ["bash", "zsh", "ksh"] {
+            if std::process::Command::new(shell).args(["-c", ":"]).output().is_err() {
+                continue;
+            }
+            let amber = || {
+                let mut command = Command::new(amber_bin());
+                command.env_remove("AMBER_TEST_STRATEGY").env_remove("AMBER_SHELL");
+                command
+            };
+            amber().args(["run", "--no-proc", "*", "--target", shell]).arg(&file).assert().code(expected);
+            amber().args(["eval", "--target", shell, code]).assert().code(expected);
+        }
+    }
 }
 
 #[test]

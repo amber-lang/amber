@@ -573,7 +573,15 @@ impl AmberCompiler {
                 code = format!("set -- {}\n{}", args.join(" "), code);
             }
 
-            command.arg("-c").arg(code).spawn()?.wait()
+            let shell = command.get_program().to_string_lossy().to_string();
+            command
+                .arg("-c")
+                .arg(code)
+                .spawn()
+                .map_err(|err| {
+                    std::io::Error::new(err.kind(), format!("Could not run the shell '{shell}': {err}"))
+                })?
+                .wait()
         } else {
             let error = std::io::Error::new(ErrorKind::NotFound, "Failed to find shell");
             Err(error)

@@ -281,8 +281,19 @@ fn execute_output(
         render_dash();
     }
 
-    let exit_status = AmberCompiler::execute_with_target(code, args, target)?;
-    Ok(exit_status.code().unwrap_or(1))
+    Ok(run_script(code, args, target))
+}
+
+/// Runs a compiled script and returns its exit code
+fn run_script(code: String, args: Vec<String>, target: Option<ShellType>) -> i32 {
+    let status = AmberCompiler::execute_with_target(code, args, target)
+        .unwrap_or_else(|err| handle_err(err));
+    // Without a code the script was killed by a signal. Shells report it in the same way
+    #[cfg(unix)]
+    let signal_code = std::os::unix::process::ExitStatusExt::signal(&status).map(|signal| 128 + signal);
+    #[cfg(not(unix))]
+    let signal_code = None;
+    status.code().or(signal_code).unwrap_or(1)
 }
 
 pub(crate) fn resolve_command_target(
@@ -331,8 +342,7 @@ fn handle_eval_with_target(
         Ok((messages, code)) => {
             messages.iter().for_each(|m| m.show());
             (!messages.is_empty()).then(render_dash);
-            let exit_status = AmberCompiler::execute_with_target(code, vec![], target)?;
-            Ok(exit_status.code().unwrap_or(1))
+            Ok(run_script(code, vec![], target))
         }
         Err(err) => {
             err.show();
