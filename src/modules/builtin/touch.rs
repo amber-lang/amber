@@ -95,8 +95,4 @@ impl TranslateModule for Touch {
     }
 }
 
-impl DocumentationModule for Touch {
-    fn document(&self, _meta: &ParserMetadata) -> String {
-        String::new()
-    }
-}
+crate::impl_documentation_noop!(Touch);

@@ -70,10 +70,6 @@ impl ShellType {
             ShellType::Ksh => "ksh",
         }
     }
-
-    pub fn is_bash_legacy(self) -> bool {
-        matches!(self, ShellType::BashLegacy)
-    }
 }
 
 #[derive(ContextManager)]

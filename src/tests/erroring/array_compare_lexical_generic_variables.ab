@@ -1,0 +1,6 @@
+// Output
+// Cannot compare arrays whose element type is unknown
+
+const left = []
+const right = []
+echo(left < right)
