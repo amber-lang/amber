@@ -97,11 +97,8 @@ impl Return {
             _ => None,
         };
         if let Some(binding) = self_return {
-            // Returning a call to the same function already writes the
-            // callee's result into this function's return binding: drop the
-            // ephemeral callsite binding instead of re-assigning the variable
-            // to itself (ShellCheck SC2269). The failure check of the call may
-            // come after the binding, and it has to stay.
+            // Drop the ephemeral callsite binding instead of re-assigning it
+            // and keep any failure check that follows in the queue
             meta.stmt_queue.retain(|fragment| {
                 !matches!(fragment, FragmentKind::VarStmt(stmt)
                     if stmt.is_ephemeral && stmt.get_name() == binding)
