@@ -523,23 +523,20 @@ fn test_cli_docs_of_standard_input() {
     docs(&["docs", "-", "-"])
         .stdout(predicate::str::contains("From the input").and(predicate::str::contains("From a file")));
     docs(&["docs", "-"]);
-    let text = std::fs::read_to_string(dir.path().join("docs/stdin.md")).expect("Failed to read the docs");
+    let text = std::fs::read_to_string(dir.path().join("docs/STDIN.md")).expect("Failed to read the docs");
     assert!(text.contains("From the input"), "{text}");
     assert!(dir.path().join("docs/other.md").is_file());
 
-    // The docs of an imported `stdin.ab` are kept
-    std::fs::write(dir.path().join("stdin.ab"), "/// From another file\npub fun another(): Null {}\n")
+    // Importing a file that collides with `STDIN.md` fails when writing to a directory
+    std::fs::write(dir.path().join("STDIN.ab"), "/// From another file\npub fun another(): Null {}\n")
         .expect("Failed to write a script");
     Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
         .current_dir(dir.path())
         .args(["docs", "-"])
-        .write_stdin("import * from \"./stdin.ab\"\n/// From the input\npub fun first(): Null {}\n")
+        .write_stdin("import * from \"./STDIN.ab\"\n/// From the input\npub fun first(): Null {}\n")
         .assert()
-        .success();
-    for (name, expected) in [("stdin.md", "From another file"), ("stdin_script.md", "From the input")] {
-        let text = std::fs::read_to_string(dir.path().join("docs").join(name)).expect("Failed to read the docs");
-        assert!(text.contains(expected), "{name}: {text}");
-    }
+        .failure()
+        .stderr(predicate::str::contains("Cannot generate docs for standard input"));
 }
 
 #[test]

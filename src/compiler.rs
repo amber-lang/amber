@@ -456,6 +456,23 @@ impl AmberCompiler {
         ))
     }
 
+    fn check_stdin_docs_collision(base_dir: &Path, ast_forest: &[(SourcePath, Block)]) {
+        let collides = ast_forest.iter().any(|(path, _)| {
+            matches!(path, SourcePath::File { canonical, .. }
+                if canonical.parent() == Some(base_dir)
+                    && canonical.file_stem().is_some_and(|stem| stem.eq_ignore_ascii_case("stdin"))
+            )
+        });
+        if collides {
+            Message::new_err_msg(
+                "Cannot generate docs for standard input when importing a file named 'STDIN.ab'",
+            )
+            .comment("Rename the imported file or write the documentation to stdout with '-'")
+            .show();
+            std::process::exit(1);
+        }
+    }
+
     pub fn document(&self, block: Block, meta: ParserMetadata, output: Option<String>) {
         // A script from the standard input belongs to the current directory
         let base_dir = match meta.get_path() {
@@ -469,10 +486,10 @@ impl AmberCompiler {
                 .expect("Couldn't get the current directory"),
         };
         let ast_forest = self.get_sorted_ast_forest(block, &meta);
-        // The script from the standard input must not replace the documentation of an imported `stdin.ab`
-        let stdin_path = base_dir.join("stdin.ab");
-        let is_imported = |(path, _): &(SourcePath, Block)| matches!(path, SourcePath::File { canonical, .. } if *canonical == stdin_path);
-        let stdin_path = if ast_forest.iter().any(is_imported) { base_dir.join("stdin_script.ab") } else { stdin_path.clone() };
+        if output.is_some() && meta.get_path().is_none() {
+            Self::check_stdin_docs_collision(&base_dir, &ast_forest);
+        }
+        let stdin_path = base_dir.join("STDIN.ab");
         let mut paths = vec![];
         for (path, block) in ast_forest {
             let dep_path = match path {
