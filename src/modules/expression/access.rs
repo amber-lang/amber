@@ -187,54 +187,85 @@ pub fn text_variable(meta: &mut TranslateMetadata, value: FragmentKind) -> VarEx
     }
 }
 
+enum TextPosition {
+    Literal(isize),
+    Dynamic(VarExprFragment),
+}
+
 pub struct TextIndex {
-    pos: VarExprFragment,
+    pos: TextPosition,
     location: String,
 }
 
 impl TextIndex {
     // Capture the index before the replacement expression can change it.
     pub fn capture(meta: &mut TranslateMetadata, index: &Expr) -> Self {
-        let value = index.translate(meta);
-        let id = meta.gen_value_id();
-        let pos = meta.push_ephemeral_variable(
-            VarStmtFragment::new("AMBER_INDEX", Type::Int, value).with_global_id(id),
-        );
+        let pos = match index.get_integer_value() {
+            Some(value) => TextPosition::Literal(value),
+            None => {
+                let value = index.translate(meta);
+                let id = meta.gen_value_id();
+                TextPosition::Dynamic(meta.push_ephemeral_variable(
+                    VarStmtFragment::new("AMBER_INDEX", Type::Int, value).with_global_id(id),
+                ))
+            }
+        };
         let location = format_position(index.position.as_ref()).unwrap_or_else(|| "unknown".into());
         Self { pos, location }
     }
 
     // Normalize and check against the text as it exists at the time of access.
     pub fn checked_offset(
-        self,
+        &self,
         meta: &mut TranslateMetadata,
         text: &VarExprFragment,
     ) -> FragmentKind {
-        let name = self.pos.clone().with_math_var(true).to_frag();
         let len = text
             .clone()
             .with_length_getter(true)
             .with_quotes(false)
             .to_frag();
         let location = crate::compiler::escape_shell_arg(&self.location);
-        meta.stmt_queue.push_back(fragments!(
-            "if (( ",
-            name.clone(),
-            " < 0 )); then (( ",
-            name.clone(),
-            " += ",
-            len.clone(),
-            " )) || true; fi"
-        ));
+        let (condition, offset) = match &self.pos {
+            TextPosition::Literal(i) if *i >= 0 => (
+                fragments!(raw_fragment!("{i} < "), len),
+                raw_fragment!("{i}"),
+            ),
+            TextPosition::Literal(i) => (
+                fragments!(len.clone(), raw_fragment!(" + ({i}) >= 0")),
+                fragments!("$((", len, raw_fragment!(" + ({i})))")),
+            ),
+            TextPosition::Dynamic(pos) => {
+                let name = pos.clone().with_math_var(true).to_frag();
+                meta.stmt_queue.push_back(fragments!(
+                    "if (( ",
+                    name.clone(),
+                    " < 0 )); then (( ",
+                    name.clone(),
+                    " += ",
+                    len.clone(),
+                    " )) || true; fi"
+                ));
+                (
+                    fragments!(name.clone(), " >= 0 && ", name, " < ", len),
+                    pos.clone().to_frag(),
+                )
+            }
+        };
         meta.stmt_queue.push_back(fragments!(
             "(( ",
-            name.clone(),
-            " >= 0 && ",
-            name,
-            " < ",
-            len,
+            condition,
             raw_fragment!(" )) || {{ echo \"Index out of bounds (at {location})\" >&2; exit 1; }}")
         ));
-        self.pos.to_frag()
+        offset
+    }
+
+    pub fn suffix_offset(&self, offset: FragmentKind) -> FragmentKind {
+        if let TextPosition::Literal(i) = self.pos {
+            if i >= 0 {
+                return raw_fragment!("{}", i.saturating_add(1));
+            }
+        }
+        fragments!("$((", offset.with_quotes(false), " + 1))")
     }
 }
