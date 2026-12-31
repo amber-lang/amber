@@ -85,7 +85,7 @@ pub fun file_append(path: Text, content: Text): Text? {
 /// ```
 pub fun symlink_create(origin: Text, destination: Text): Null? {
     if file_exists(origin) {
-        $ ln -fs "{origin}" "{destination}" $?
+        $ ln -fs -- "{origin}" "{destination}" $?
         return null
     }
 
@@ -103,7 +103,7 @@ pub fun symlink_create(origin: Text, destination: Text): Null? {
 /// ```
 pub fun dir_create(path: Text): Null? {
     if not dir_exists(path) {
-        $ mkdir -p "{path}" $?
+        $ mkdir -p -- "{path}" $?
     }
 }
 
@@ -227,7 +227,7 @@ pub fun temp_dir_create(
 /// ```
 pub fun file_chmod(path: Text, mode: Text): Null? {
     if file_exists(path) {
-        $ chmod "{mode}" "{path}" $?
+        $ chmod -- "{mode}" "{path}" $?
         return null
     }
 
@@ -247,7 +247,7 @@ pub fun file_chmod(path: Text, mode: Text): Null? {
 /// ```
 pub fun file_chown(path: Text, user: Text): Null? {
     if file_exists(path) or dir_exists(path) {
-        $ chown -R "{user}" "{path}" $?
+        $ chown -R -- "{user}" "{path}" $?
         return null
     }
 
