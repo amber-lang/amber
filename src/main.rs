@@ -257,7 +257,7 @@ fn read_input(input: &str) -> (String, SourcePath) {
 }
 
 /// Reads a script together with its path
-pub(crate) fn read_source(path: impl AsRef<Path>) -> io::Result<(String, SourcePath)> {
+pub fn read_source(path: impl AsRef<Path>) -> io::Result<(String, SourcePath)> {
     let source_path = SourcePath::file(&path)?;
     let code = fs::read_to_string(path)?;
     Ok((code, source_path))
