@@ -522,8 +522,10 @@ impl AmberCompiler {
                 }
                 let filename = dep_path.file_stem().unwrap().to_string_lossy();
                 let path = dir_path.join(format!("{filename}.md"));
-                let mut file = fs::File::create(path.clone()).unwrap();
-                file.write_all(document.as_bytes()).unwrap();
+                if let Err(err) = fs::write(&path, document) {
+                    Message::new_err_msg(format!("Could not write '{}': {err}", path.display())).show();
+                    std::process::exit(1);
+                }
                 paths.push(String::from(path.to_string_lossy()));
             } else {
                 // Write to standard output.
