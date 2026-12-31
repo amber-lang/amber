@@ -1,10 +1,23 @@
 import * from "std/text"
 
 // Output
+// 3: hello|world|example
+// 1: one
 // 3: a|b|
+// 2: a	b|c
+// 4: *|?|[a]|$HOME
+
+fun show(text: Text) {
+    const words = split_words(text)
+    echo("{len(words)}: {join(words, "|")}")
+}
 
 main {
+    show("hello world example")
+    show("one")
     // Runs of spaces count as one delimiter
-    const words = split_words("  a   b ")
-    echo("{len(words)}: {join(words, "|")}")
+    show("  a   b ")
+    // Only spaces separate words
+    show("a\tb c")
+    show("* ? [a] $HOME")
 }
