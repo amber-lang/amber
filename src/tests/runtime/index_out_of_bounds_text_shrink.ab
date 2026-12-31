@@ -1,0 +1,11 @@
+// Output
+// Index out of bounds (at src/tests/runtime/index_out_of_bounds_text_shrink.ab:10:6)
+
+fun shrink(ref text: Text): Text {
+    text = "a"
+    return "X"
+}
+
+let word = "abcdef"
+word[4] = shrink(word)
+echo(word)
