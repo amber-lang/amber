@@ -473,8 +473,7 @@ fn test_cli_missing_script() {
             .args([command, "missing_script.ab"])
             .assert()
             .failure()
-            .stderr(predicate::str::contains("missing_script.ab: No such file or directory")
-                .or(predicate::str::contains("Could not read 'missing_script.ab': No such file or directory")));
+            .stderr(predicate::str::contains("Could not read 'missing_script.ab': No such file or directory"));
     }
 }
 
@@ -1036,7 +1035,7 @@ fn test_cli_test_of_invalid_files() {
         .arg(dir.path())
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Failed to read file"));
+        .stderr(predicate::str::contains(format!("Could not read '{}': ", file.display())));
 }
 
 #[cfg(unix)]

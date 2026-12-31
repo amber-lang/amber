@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::utils::io::find_amber_files;
 
 fn read_error(file: &Path, err: std::io::Error) -> Message {
-    Message::new_err_msg(format!("Failed to read file {}: {}", file.display(), err))
+    Message::new_err_msg(format!("Could not read '{}': {}", file.display(), err))
 }
 
 pub fn get_tests_to_run(
