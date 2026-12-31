@@ -2,12 +2,19 @@ import { file_chmod, temp_dir_create } from "std/fs"
 
 // Output
 // created
+// created
 
 main {
     const tmpdir = temp_dir_create("amber-XXXX", true, true)?
     trust touch("{tmpdir}/amber-symbolic")
     trust file_chmod("{tmpdir}/amber-symbolic", "+x")
     if status() == 0 {
+        echo("created")
+    }
+    // A name that starts with a dash is not an option
+    trust cd(tmpdir)
+    trust $ touch -- "-f" $
+    file_chmod("-f", "600") succeeded {
         echo("created")
     }
 } 

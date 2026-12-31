@@ -1,6 +1,7 @@
-import { symlink_create, temp_dir_create } from "std/fs"
+import { file_exists, symlink_create, temp_dir_create } from "std/fs"
 
 // Output
+// Succeeded
 // Succeeded
 // Succeeded
 
@@ -21,4 +22,9 @@ main {
     } else {
         echo("failed")
     }
-} 
+    // A name that starts with a dash is not an option
+    trust cd(tmpdir)
+    trust $ touch -- "-f" $
+    symlink_create("-f", "-l")?
+    if file_exists("-l"): echo("Succeeded")
+}
