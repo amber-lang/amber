@@ -639,7 +639,7 @@ fn test_cli_missing_shell() {
             .args(args)
             .assert()
             .failure()
-            .stderr(predicate::str::contains("Could not run the shell '/missing/shell': No such file or directory"));
+            .stderr(predicate::str::contains("Could not run the shell '/missing/shell': "));
     }
     amber()
         .arg("test")
@@ -649,6 +649,8 @@ fn test_cli_missing_shell() {
         .stdout(predicate::str::contains("Error executing shell"));
 }
 
+// Windows always runs `bash.exe`
+#[cfg(not(windows))]
 #[test]
 fn test_cli_missing_target_shell() {
     let dir = TempDir::new().expect("Failed to create a directory");
@@ -671,8 +673,20 @@ fn test_cli_exit_code_of_killed_script() {
     let file = dir.path().join("script.ab");
     for (code, expected) in [("trust $ kill -9 \\$\\$ $", 137), ("trust $ kill -15 \\$\\$ $", 143), ("exit(42)", 42)] {
         std::fs::write(&file, code).expect("Failed to write the script");
-        Command::new(amber_bin()).arg("run").arg(&file).assert().code(expected);
+        Command::new(amber_bin()).args(["run", "--no-proc", "*"]).arg(&file).assert().code(expected);
         Command::new(amber_bin()).args(["eval", code]).assert().code(expected);
+        for shell in ["bash", "zsh", "ksh"] {
+            if std::process::Command::new(shell).args(["-c", ":"]).output().is_err() {
+                continue;
+            }
+            let amber = || {
+                let mut command = Command::new(amber_bin());
+                command.env_remove("AMBER_TEST_STRATEGY").env_remove("AMBER_SHELL");
+                command
+            };
+            amber().args(["run", "--no-proc", "*", "--target", shell]).arg(&file).assert().code(expected);
+            amber().args(["eval", "--target", shell, code]).assert().code(expected);
+        }
     }
 }
 
