@@ -1,0 +1,6 @@
+// Output
+// Exit code cannot be '256' in a fail statement
+
+fun stop() {
+    fail 256
+}

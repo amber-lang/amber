@@ -299,10 +299,11 @@ impl VarExprFragment {
         };
 
         if with_condition {
-            if matches!(kind, Type::Bool | Type::Array(_)) {
-                create_bool_comparison(meta, result)
-            } else {
-                empty_text_comparison(meta, result)
+            match kind {
+                Type::Bool | Type::Array(_) => create_bool_comparison(meta, result),
+                // Zero has many forms, such as `-0`, `00` and `0.0`, but only other numbers have another digit
+                Type::Int | Type::Num => format!("[[ {result} == *[1-9]* ]]"),
+                _ => empty_text_comparison(meta, result),
             }
         } else {
             result
