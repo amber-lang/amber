@@ -1,4 +1,10 @@
 // Output
+// mkfifo fails
+// lines() failed
+// the loop failed
+// the loop with an index failed
+// still running
+// mktemp fails
 // lines() failed
 // the loop failed
 // the loop with an index failed
@@ -23,12 +29,7 @@ fun last_index(path: Text): Int? {
     return last
 }
 
-main {
-    const path = trust $ mktemp $
-    trust $ echo "text" > "{path}" $
-    // Not every system fails here when `TMPDIR` is missing, so replace `mkfifo`
-    trust $ mkfifo() \{ return 1; } $
-
+fun read_all(path: Text) {
     lines(path) failed {
         echo("lines() failed")
     }
@@ -44,5 +45,22 @@ main {
         }
     }
     echo("still running")
+}
+
+main {
+    const path = trust $ mktemp $
+    trust $ echo "text" > "{path}" $
+
+    // Not every system fails here when `TMPDIR` is missing, so replace the commands
+    echo("mkfifo fails")
+    trust $ mkfifo() \{ return 1; } $
+    read_all(path)
+    trust $ unset -f mkfifo $
+
+    echo("mktemp fails")
+    trust $ mktemp() \{ return 1; } $
+    read_all(path)
+    trust $ unset -f mktemp $
+
     trust $ rm "{path}" $
 }
