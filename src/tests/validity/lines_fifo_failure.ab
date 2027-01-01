@@ -26,9 +26,8 @@ fun last_index(path: Text): Int? {
 main {
     const path = trust $ mktemp $
     trust $ echo "text" > "{path}" $
-    trust $ export TMPDIR="{path}/missing" $
-    // Hide the errors of `mktemp` and `mkfifo`, which depend on the system
-    trust $ exec 2>/dev/null $
+    // Not every system fails here when `TMPDIR` is missing, so replace `mkfifo`
+    trust $ mkfifo() \{ return 1; } $
 
     lines(path) failed {
         echo("lines() failed")
