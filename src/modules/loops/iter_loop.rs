@@ -155,7 +155,7 @@ impl TranslateModule for IterLoop {
                     raw_fragment!("done <\"${fifo_var}\""),
                     raw_fragment!("rm -f \"${fifo_var}\""),
                     // A `break` leaves `cat` with a broken pipe, which is not a failure
-                    raw_fragment!("wait ${pid_var} || [ -z \"${eof_var}\" ]"),
+                    raw_fragment!("if [ -n \"${eof_var}\" ]; then wait ${pid_var}; else wait ${pid_var} || true; fi"),
                     lines.propagation.translate(meta),
                 ],
                 false,

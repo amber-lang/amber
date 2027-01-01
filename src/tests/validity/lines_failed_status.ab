@@ -2,6 +2,7 @@
 // read failed 1
 // loop failed 1
 // first 1
+// loop failed 3
 // done
 
 import { temp_dir_create } from "std/fs"
@@ -36,6 +37,13 @@ main {
     $ seq 100000 > "{dir}/numbers" $?
     first_line("{dir}/numbers") failed {
         echo("break failed")
+    }
+
+    // The handler gets the reader's own exit code
+    $ echo "exit 3" > "{dir}/cat" && chmod +x "{dir}/cat" $?
+    $ PATH="{dir}:\$PATH" $?
+    print_lines("{dir}/numbers") failed(code) {
+        echo("loop failed {code}")
     }
 
     echo("done")
