@@ -99,12 +99,15 @@ pub fun replace_regex(source: Text, search: Text, replace_text: Text, extended: 
 /// ```
 pub fun split(text: Text, delimiter: Text): [Text] {
     let result = [Text]
-    // `read` splits at each character of IFS, not at the whole delimiter
-    if len(delimiter) > 1 {
+    // `read` splits at each character of IFS, not at the whole delimiter.
+    // It also needs a record delimiter on ksh93u+, which the text may contain, so ksh does not use it here
+    if len(delimiter) > 1 or (shellname() == "ksh" and delimiter != "\n" and delimiter != "") {
         loop {
             let part = ""
             trust $ {nameof(part)}="\$\{{nameof(text)}%%"\$\{{nameof(delimiter)}}"*}" $
-            result += [part]
+            // As with `read` in zsh and bash, runs of spaces or tabs count as one delimiter,
+            // but an empty field at the end is kept
+            if part != "" or part == text or (delimiter != " " and delimiter != "\t"): result += [part]
             if part == text: return result
             trust $ {nameof(text)}="\$\{{nameof(text)}#*"\$\{{nameof(delimiter)}}"}" $
         }
@@ -123,8 +126,9 @@ pub fun split(text: Text, delimiter: Text): [Text] {
                 if delimiter == "\n":
                     $ while read -r -d \$'\\n'; do {nameof(result)}+=("\$REPLY"); done < <(echo "\${nameof(text)}") $
                 else:
-                    $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
-            } 
+                    // Only an empty delimiter gets here, which leaves the text whole
+                    $ {nameof(result)}=("\${nameof(text)}") $
+            }
             shellname() == "bash" {
                 if delimiter == "\n":
                     $ while IFS= read -r REPLY || [ -n "\$REPLY" ]; do {nameof(result)}+=("\$REPLY"); done < <(printf %s "\${nameof(text)}") $
