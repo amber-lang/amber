@@ -32,9 +32,12 @@ silent $ exit{suffix} 1 $ failed {
     echo("joined")
 }
 
-// This is only compiled, because `sudo` may be missing, and because zsh and ksh
-// end the script if the redirection of `exit` fails
+// This is only compiled, because `sudo` may be missing, and because some shells
+// end the script here
 fun not_called() {
+    $ exit --help $ failed {
+        echo("help")
+    }
     $ exit 1 >/dev/null/missing $ failed {
         echo("redirection")
     }

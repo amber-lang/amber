@@ -90,9 +90,10 @@ impl Command {
         }
         let mut words = list.lines().next().unwrap_or_default().split_whitespace();
         let is_exit = words.next() == Some("exit");
-        // With more than one argument the shell reports an error and goes on
+        // With more than one argument the shell reports an error and goes on. Bash also goes on
+        // after `exit --help`, so there is no warning for an argument with a dash
         let is_plain = words.next().unwrap_or_default().chars().all(|c| {
-            c.is_ascii_alphanumeric() || "_$?-".contains(c)
+            c.is_ascii_alphanumeric() || "_$?".contains(c)
         });
         is_exit && is_plain && words.next().is_none()
     }
