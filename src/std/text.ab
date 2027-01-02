@@ -124,7 +124,7 @@ pub fun split(text: Text, delimiter: Text): [Text] {
             }
             shellname() == "ksh" {
                 if delimiter == "\n":
-                    $ while read -r -d \$'\\n'; do {nameof(result)}+=("\$REPLY"); done < <(echo "\${nameof(text)}") $
+                    $ while IFS= read -r -d \$'\\n'; do {nameof(result)}+=("\$REPLY"); done < <(printf '%s\\n' "\${nameof(text)}") $
                 else:
                     // Only an empty delimiter gets here, which leaves the text whole
                     $ {nameof(result)}=("\${nameof(text)}") $
