@@ -4,7 +4,7 @@ use crate::modules::block::Block;
 use crate::modules::function::core::signature::FunctionSignature;
 use crate::modules::prelude::*;
 use crate::modules::skip_comments_and_newlines;
-use crate::modules::variable::variable_name_extensions;
+use crate::modules::variable::{handle_identifier_name, variable_name_extensions};
 use crate::stdlib;
 use crate::utils::context::{Context, VariableDecl};
 use amber_meta::AutoKeyword;
@@ -18,6 +18,7 @@ use std::fs;
 pub struct ImportWant {
     pub name: String,
     pub alias: Option<String>,
+    pub alias_token: Option<Token>,
     pub token: Option<Token>,
 }
 
@@ -26,12 +27,6 @@ pub struct ImportWant {
 #[kind = "stmt"]
 #[allow(dead_code)]
 pub struct Pub;
-
-impl ImportWant {
-    pub fn new(name: String, alias: Option<String>, token: Option<Token>) -> Self {
-        ImportWant { name, alias, token }
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct Import {
@@ -52,7 +47,7 @@ impl Import {
     ) -> SyntaxResult {
         if !self.is_all {
             for def in self.wants.iter() {
-                let ImportWant { name, alias, token } = def;
+                let ImportWant { name, alias, token, .. } = def;
 
                 match (pub_funs.get_mut(name), pub_vars.get_mut(name)) {
                     (None, None) => {
@@ -236,11 +231,14 @@ impl SyntaxModule<ParserMetadata> for Import {
                             });
                         }
                         let name = variable(meta, variable_name_extensions())?;
-                        let alias = match token(meta, "as") {
-                            Ok(_) => Some(variable(meta, variable_name_extensions())?),
-                            Err(_) => None,
+                        let (alias, alias_token) = if token(meta, "as").is_ok() {
+                            let alias_token = meta.get_current_token();
+                            let alias = variable(meta, variable_name_extensions())?;
+                            (Some(alias), alias_token)
+                        } else {
+                            (None, None)
                         };
-                        wants.push(ImportWant::new(name, alias, tok));
+                        wants.push(ImportWant { name, alias, token: tok, alias_token });
                         while skip_comments_and_newlines(meta) {}
                         if token(meta, "}").is_ok() {
                             break;
@@ -284,6 +282,11 @@ impl TypeCheckModule for Import {
                 self.token_import.clone(),
                 "Imports must be in the global scope"
             );
+        }
+        for want in &self.wants {
+            if let Some(alias) = &want.alias {
+                handle_identifier_name(meta, alias, &want.alias_token)?;
+            }
         }
         self.path.resolve_path(meta, self.token_path.clone())?;
         self.add_import_path_to_cache(meta, &self.path.source_path)?;

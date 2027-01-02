@@ -1,0 +1,6 @@
+// Output
+// Identifier 'export' is a reserved keyword
+
+main {
+    $ false $ failed(export) {}
+}

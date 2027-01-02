@@ -26,10 +26,10 @@ pub fun math_sum(list) {
 #[allow_absurd_cast]
 pub fun math_round(number: Num): Int {
     if number > 0 {
-        return trust $ awk 'BEGIN \{ printf "%d", (ARGV[1]+0.5)/1 }' "{number}" $ as Int
+        return trust $ command awk 'BEGIN \{ printf "%d", (ARGV[1]+0.5)/1 }' "{number}" $ as Int
     }
 
-    return trust $ awk 'BEGIN \{ printf "%d", (ARGV[1]-0.5)/1 }' "{number}" $ as Int
+    return trust $ command awk 'BEGIN \{ printf "%d", (ARGV[1]-0.5)/1 }' "{number}" $ as Int
 }
 
 /// Returns the largest integer less than or equal to a number
@@ -42,7 +42,7 @@ pub fun math_round(number: Num): Int {
 #[allow_absurd_cast]
 pub fun math_floor(number: Num): Int {
     // Keep whole numbers as strings to preserve digits beyond awk's numeric precision.
-    return trust $ awk '
+    return trust $ command awk '
         /^-?[1-9][0-9]*([.]0+)?\$/ \{ sub(/[.]0+\$/, ""); print \$0; next }
         \{i = int(\$1); printf "%.0f", (i > \$1 ? i - 1 : i) + 0}
     ' <<< "{number}" $ as Int
@@ -58,7 +58,7 @@ pub fun math_floor(number: Num): Int {
 #[allow_absurd_cast]
 pub fun math_ceil(number: Num): Int {
     // Keep whole numbers as strings to preserve digits beyond awk's numeric precision.
-    return trust $ awk '
+    return trust $ command awk '
         /^-?[1-9][0-9]*([.]0+)?\$/ \{ sub(/[.]0+\$/, ""); print \$0; next }
         \{i = int(\$1); printf "%.0f", (i < \$1 ? i + 1 : i) + 0}
     ' <<< "{number}" $ as Int
@@ -134,7 +134,7 @@ pub fun math_max(first, second) {
 /// ```
 #[allow_absurd_cast]
 pub fun math_pow(base: Num, exponent: Num): Num? {
-    return $ awk 'BEGIN \{
+    return $ command awk 'BEGIN \{
         base = ARGV[1] + 0
         exponent = ARGV[2] + 0
         if (base == 0 && exponent < 0) exit 1
@@ -171,7 +171,7 @@ pub fun math_pow(base: Num, exponent: Num): Num? {
 #[allow_absurd_cast]
 pub fun math_sqrt(number: Num): Num? {
     if number < 0: fail 1
-    return $ awk 'BEGIN \{
+    return $ command awk 'BEGIN \{
         number = ARGV[1] + 0
         # Infinity
         if (sprintf("%.15g", number) ~ /[nN]/) exit 1

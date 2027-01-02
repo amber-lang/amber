@@ -1,3 +1,4 @@
+import { temp_dir_create } from "std/fs"
 import * from "std/text"
 
 // Output
@@ -18,6 +19,9 @@ main {
     echo("[{reversed("a\n")}]")
 
     // Nothing is left of the text if a tool fails
-    trust $ awk() \{ cat > /dev/null; return 1; } $
+    const dir = temp_dir_create("amber-XXXX", true, true)?
+    $ printf '%s\n' '#!/bin/sh' 'cat > /dev/null' 'exit 1' > "{dir}/awk" $?
+    $ chmod +x "{dir}/awk" $?
+    trust $ PATH="{dir}:\$PATH" $
     echo("[{reversed("abc")}]")
 }

@@ -9,7 +9,6 @@ use crate::modules::function::core::signature::{
     FunctionDeclId, FunctionFragmentSignature, FunctionVariant,
 };
 use crate::modules::prelude::*;
-use crate::modules::types::Type;
 use crate::raw_fragment;
 use crate::translate::compute::ArithType;
 use crate::utils::function_cache::FunctionCache;
@@ -70,12 +69,24 @@ impl ShellType {
             ShellType::Ksh => "ksh",
         }
     }
+
+    /// Shell compatibility settings allowing similar behavior across shells
+    pub fn shell_options(self) -> Vec<FragmentKind> {
+        match self {
+            ShellType::Zsh => {
+                vec![raw_fragment!("emulate -L ksh"), raw_fragment!("setopt BSD_echo")]
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 #[derive(ContextManager)]
 pub struct TranslateMetadata {
     /// Contains information about specified target output.
     pub target: TargetShell,
+    /// Set when an entry-point wrapper is emitted, before generating the preamble.
+    pub has_exports: bool,
     /// The arithmetic module that is used to evaluate math.
     pub arith_module: ArithType,
     /// A cache of defined functions - their body and metadata.
@@ -125,6 +136,7 @@ impl TranslateMetadata {
             target: TargetShell {
                 shell: target_shell,
             },
+            has_exports: false,
             arith_module: ArithType::Awk,
             fun_cache: meta.fun_cache,
             fun_frag_sig: None,
@@ -221,9 +233,7 @@ impl TranslateMetadata {
     pub fn gen_sudo_prefix(&mut self) -> FragmentKind {
         if self.sudoed {
             self.sudo_used = true;
-            let var_name = "__sudo";
-            let var_expr = VarExprFragment::new(var_name, Type::Text).with_quotes(false);
-            var_expr.to_frag()
+            raw_fragment!(r#"${{__sudo:+"$__sudo"}}"#)
         } else {
             FragmentKind::Empty
         }

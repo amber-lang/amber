@@ -15,6 +15,7 @@ pub mod cli;
 pub mod compiling;
 pub mod documentation;
 mod erroring;
+mod exports;
 pub mod extra;
 mod fragments;
 mod functional;

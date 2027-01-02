@@ -5,10 +5,10 @@ use crate::{
         function::core::signature::{FunctionDeclId, FunctionVariantId, FunctionVariantParam},
         types::Type,
     },
+    translate::symbol_mangler::SymbolMangler,
     translate::fragments::{
         block::BlockFragment,
         fragment::{FragmentKind, FragmentRenderable},
-        get_function_name,
         var_expr::VarExprFragment,
         var_stmt::VarStmtFragment,
     },
@@ -17,16 +17,15 @@ use crate::{
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionDeclFragment {
-    pub name: String,
-    pub declaration_id: FunctionDeclId,
-    pub variant_id: FunctionVariantId,
+    /// Final shell name, including any variant suffix.
+    name: String,
     pub prologue: Box<FragmentKind>,
     pub body: Box<FragmentKind>,
 }
 
 impl FunctionDeclFragment {
     pub fn new(
-        name: impl Into<String>,
+        name: &str,
         declaration_id: FunctionDeclId,
         variant_id: FunctionVariantId,
         body: FragmentKind,
@@ -34,10 +33,17 @@ impl FunctionDeclFragment {
         shell_type: ShellType,
     ) -> Self {
         FunctionDeclFragment {
-            name: name.into(),
-            declaration_id,
-            variant_id,
+            name: SymbolMangler::function_name(name, declaration_id, variant_id),
             prologue: Box::new(Self::params_to_variables(params, shell_type)),
+            body: Box::new(body),
+        }
+    }
+
+    /// Shell entry points forward positional arguments and need no parameter bindings.
+    pub fn export(name: &str, body: FragmentKind) -> Self {
+        Self {
+            name: name.into(),
+            prologue: Box::new(FragmentKind::Empty),
             body: Box::new(body),
         }
     }
@@ -149,7 +155,7 @@ impl FunctionDeclFragment {
 impl FragmentRenderable for FunctionDeclFragment {
     fn to_string(self, meta: &mut TranslateMetadata) -> String {
         let mut result = vec![];
-        let name = get_function_name(&self.name, self.declaration_id, self.variant_id);
+        let name = self.name;
         // ksh needs the `function` keyword to give the body a local scope
         if matches!(meta.target.shell, ShellType::Ksh) {
             result.push(format!("function {name} {{"));

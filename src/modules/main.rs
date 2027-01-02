@@ -1,6 +1,6 @@
 use heraclitus_compiler::prelude::*;
 
-use super::variable::variable_name_extensions;
+use super::variable::{handle_identifier_name, variable_name_extensions};
 use crate::modules::block::Block;
 use crate::modules::prelude::*;
 use crate::modules::types::Type;
@@ -74,7 +74,8 @@ impl TypeCheckModule for Main {
         // Typecheck the main block content
         meta.with_push_scope(true, |meta| {
             // Create variables for main arguments
-            for arg in self.args.iter() {
+            if let Some(arg) = &self.args {
+                handle_identifier_name(meta, arg, &self.args_tok)?;
                 let var = VariableDecl::new(arg.clone(), Type::Array(Box::new(Type::Text)))
                     .with_const(true)
                     .with_warn(VariableDeclWarn::from_token(meta, self.args_tok.clone()));

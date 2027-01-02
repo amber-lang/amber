@@ -5,6 +5,7 @@ pub mod compare;
 pub mod compute;
 pub mod fragments;
 pub mod module;
+pub mod symbol_mangler;
 
 pub fn check_all_blocks(meta: &ParserMetadata) -> SyntaxResult {
     let mut stack = 0;

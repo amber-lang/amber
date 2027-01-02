@@ -5,9 +5,9 @@ use crate::{
         function::core::signature::{FunctionDeclId, FunctionVariantId},
         prelude::*,
     },
+    translate::symbol_mangler::SymbolMangler,
     translate::fragments::{
         fragment::{FragmentKind, FragmentRenderable},
-        get_function_name,
         var_expr::{VarExprFragment, VarRenderType},
     },
     utils::{ShellType, TranslateMetadata},
@@ -136,7 +136,7 @@ impl FunctionCallFragment {
 
 impl FragmentRenderable for FunctionCallFragment {
     fn to_string(self, meta: &mut TranslateMetadata) -> String {
-        let name = get_function_name(&self.name, self.declaration_id, self.variant_id);
+        let name = SymbolMangler::function_name(&self.name, self.declaration_id, self.variant_id);
         let args = self
             .args
             .into_iter()

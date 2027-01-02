@@ -311,7 +311,7 @@ main {
 
     // With separate preamble files, both shellname and shellversion blocks should appear
     assert_eq!(
-        result.matches(r#"if [ -n "$ZSH_VERSION" ]; then"#).count(),
+        result.matches(r#"if [ -n "${ZSH_VERSION:-}" ]; then"#).count(),
         2,
         "Both shellname.sh and shellversion.sh should generate preamble blocks"
     );
@@ -330,11 +330,11 @@ main {
         .expect("Couldn't translate Amber code");
 
     assert!(
-        result.contains(r#"[ "$EUID" -ne 0 ] && { { command -v sudo >/dev/null 2>&1 && __sudo=sudo; } || { command -v doas >/dev/null 2>&1 && __sudo=doas; }; }"#),
+        result.contains(include_str!("../preambles/sudo.sh").trim_end()),
         "Output should contain the correct sudo preamble"
     );
     assert!(
-        result.contains(r#"${__sudo} echo"#),
+        result.contains(r#"${__sudo:+"$__sudo"} echo"#),
         "Output should contain sudo echo command with spaces"
     );
 }
@@ -398,7 +398,7 @@ fn test_translate_sudo_lines() {
     ] {
         let result = translate_amber_code_with_target(code, Some(ShellType::BashModern))
             .expect("Couldn't translate Amber code");
-        assert!(result.contains("${__sudo} cat \"data.txt\""), "{code} generated {result}");
+        assert!(result.contains(r#"command ${__sudo:+"$__sudo"} cat "data.txt""#), "{code} generated {result}");
     }
 }
 

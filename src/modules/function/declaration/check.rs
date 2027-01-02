@@ -46,14 +46,15 @@ pub fn validate_failability(
     Ok(())
 }
 
-/// Rejects a parameter list that names the same parameter twice.
-pub fn validate_unique_param_names(
+/// Checks parameter names and rejects duplicates.
+pub fn validate_param_names(
     meta: &mut ParserMetadata,
     params: &[FunctionParam],
 ) -> Result<(), Failure> {
     let mut seen = HashSet::new();
     for param in params {
-        if !seen.insert(param.name.clone()) {
+        handle_identifier_name(meta, &param.name, &param.token)?;
+        if !seen.insert(&param.name) {
             return error!(
                 meta,
                 param.token.clone(),

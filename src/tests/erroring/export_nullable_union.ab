@@ -1,0 +1,7 @@
+// Output
+// An exported function cannot return a union containing an array or Null
+
+export fun maybe(empty: Bool): Text | Null {
+    if empty: return null
+    return "a"
+}

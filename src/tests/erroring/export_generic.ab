@@ -1,0 +1,6 @@
+// Output
+// Argument 'value' of an exported function cannot be passed from the shell
+
+export fun identity(value) {
+    return value
+}

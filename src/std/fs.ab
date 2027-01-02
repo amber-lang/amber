@@ -110,7 +110,7 @@ pub fun dir_create(path: Text): Null? {
 /// Determine whether mktemp is macOS's.
 fun is_mac_os_mktemp(): Bool {
     // macOS's mktemp does not have --version
-    silent $ mktemp --version $ failed {
+    silent $ command mktemp --version $ failed {
         return true
     }
     return false
@@ -191,9 +191,9 @@ pub fun temp_dir_create(
     if is_mac_os_mktemp() {
         // usage: mktemp [-d] [-p tmpdir] [-q] [-t prefix] [-u] template ...
         //        mktemp [-d] [-p tmpdir] [-q] [-u] -t prefix
-        filename = $ mktemp -d -p "\$TMPDIR" "{template}" $?
+        filename = $ command mktemp -d -p "\$TMPDIR" "{template}" $?
     } else {
-        filename = $ mktemp -d -p "\$TMPDIR" -t "{template}" $?
+        filename = $ command mktemp -d -p "\$TMPDIR" -t "{template}" $?
     }
     if filename == "" {
         echo("Failed to make a temporary directory")
@@ -298,7 +298,7 @@ fun file_extract_single(tool: Text, extension: Text, path: Text, target: Text): 
     const destination = "{target}/{name}"
     if dir_exists(destination): fail(1)
 
-    const temp = $ mktemp -d -- "{target}/.extract-XXXXXX" $?
+    const temp = $ command mktemp -d -- "{target}/.extract-XXXXXX" $?
     const copy = "{temp}/out.{extension}"
     trust $
         cp -p -- "{path}" "{copy}" &&

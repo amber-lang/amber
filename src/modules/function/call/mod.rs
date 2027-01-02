@@ -12,7 +12,7 @@ use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
 use crate::modules::variable::variable_name_extensions;
 use crate::translate::fragments::function_call::FunctionCallFragment;
-use crate::translate::fragments::{return_variable_name, returned_value_variable_name};
+use crate::translate::symbol_mangler::SymbolMangler;
 use heraclitus_compiler::prelude::*;
 use itertools::izip;
 
@@ -200,17 +200,11 @@ impl FunctionCall {
         // Store the return value in a separate variable so that
         // the value persists when this function is called
         // twice or more in this expression
-        let return_var_name = return_variable_name(&self.name.declared, self.decl_id, self.variant_id);
+        let return_var_name = SymbolMangler::return_name(&self.name.declared, self.decl_id, self.variant_id);
         let return_var_expr = VarExprFragment::new(&return_var_name, self.return_type.clone()).to_frag();
 
         // Name of the callsite variable
-        let callsite_var_name = returned_value_variable_name(
-            &self.name.declared,
-            self.decl_id,
-            self.variant_id,
-            self.line,
-            self.col,
-        );
+        let callsite_var_name = SymbolMangler::callsite_name(&return_var_name, self.line, self.col);
         let callsite_var_stmt = VarStmtFragment::new(
             &callsite_var_name,
             self.return_type.clone(),

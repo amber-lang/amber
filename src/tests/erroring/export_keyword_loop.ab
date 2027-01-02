@@ -1,0 +1,6 @@
+// Output
+// Identifier 'export' is a reserved keyword
+
+main {
+    for export in [1, 2] {}
+}

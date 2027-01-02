@@ -2,7 +2,7 @@ use crate::modules::expression::expr::Expr;
 use crate::modules::prelude::FragmentKind;
 use crate::modules::prelude::*;
 use crate::modules::types::{Type, Typed};
-use crate::translate::fragments::return_variable_name;
+use crate::translate::symbol_mangler::SymbolMangler;
 use crate::translate::module::TranslateModule;
 use crate::utils::metadata::{ParserMetadata, TranslateMetadata};
 use crate::{fragments, raw_fragment};
@@ -112,7 +112,7 @@ impl TranslateModule for Fail {
                 .as_ref()
                 .expect("Function name and return type not set");
             let stmt = VarStmtFragment::new(
-                &return_variable_name(&fun.name, fun.declaration_id, fun.variant_id),
+                &SymbolMangler::return_name(&fun.name, fun.declaration_id, fun.variant_id),
                 fun.return_type.clone(),
                 fun.default_return(),
             );

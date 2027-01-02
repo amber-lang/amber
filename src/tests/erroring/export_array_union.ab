@@ -1,0 +1,7 @@
+// Output
+// An exported function cannot return a union containing an array or Null
+
+export fun items(empty: Bool): [Text] | Text {
+    if empty: return ""
+    return ["a", "b"]
+}
