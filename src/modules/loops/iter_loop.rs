@@ -122,8 +122,6 @@ impl TranslateModule for IterLoop {
 
                 BlockFragment::new(
                     vec![
-                        raw_fragment!("{fifo_var}=$(mktemp -u) || exit 1"), // panic if fifo cannot be created
-                        raw_fragment!("mkfifo \"${fifo_var}\" || exit 1"),
                         producer,
                         raw_fragment!("{pid_var}=$!"),
                         raw_fragment!(
@@ -145,13 +143,12 @@ impl TranslateModule for IterLoop {
             },
         };
 
-        let for_loop_suffix = match iter_lines {
-            Some(lines) => BlockFragment::new(
+        let for_loop_suffix = match &iter_lines {
+            Some(_) => BlockFragment::new(
                 vec![
                     raw_fragment!("done <\"${fifo_var}\""),
                     raw_fragment!("wait ${pid_var}"),
                     raw_fragment!("rm -f \"${fifo_var}\""),
-                    lines.propagation.translate(meta),
                 ],
                 false,
             )
@@ -159,7 +156,7 @@ impl TranslateModule for IterLoop {
             None => fragments!("done"),
         };
 
-        match (self.iter_index.as_ref(), self.iter_index_global_id) {
+        let for_loop = match (self.iter_index.as_ref(), self.iter_index_global_id) {
             (Some(index), global_id) => {
                 let indent = TranslateMetadata::single_indent();
                 let index = get_variable_name(index, global_id);
@@ -181,6 +178,25 @@ impl TranslateModule for IterLoop {
                 false,
             )
             .to_frag(),
+        };
+
+        match iter_lines {
+            Some(lines) => {
+                let indent = TranslateMetadata::single_indent();
+                BlockFragment::new(
+                    vec![
+                        raw_fragment!("if {fifo_var}=$(mktemp -u) && mkfifo \"${fifo_var}\"; then"),
+                        BlockFragment::new(vec![for_loop], true).to_frag(),
+                        raw_fragment!("else"),
+                        raw_fragment!("{indent}false"), // lets the handler see that the FIFO was not created
+                        raw_fragment!("fi"),
+                        lines.propagation.translate(meta),
+                    ],
+                    false,
+                )
+                .to_frag()
+            }
+            None => for_loop,
         }
     }
 }

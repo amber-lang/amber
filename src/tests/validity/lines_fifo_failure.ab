@@ -1,0 +1,70 @@
+// Output
+// mkfifo fails
+// lines() failed
+// the loop failed
+// the loop with an index failed
+// still running
+// mktemp fails
+// lines() failed
+// the loop failed
+// the loop with an index failed
+// still running
+
+// When the FIFO cannot be created, `lines()` has to fail instead of ending the script
+fun count_lines(path: Text): Int? {
+    let count = 0
+    for line in lines(path)? {
+        echo("unexpected {line}")
+        count += 1
+    }
+    return count
+}
+
+fun last_index(path: Text): Int? {
+    let last = 0
+    for index, line in lines(path)? {
+        echo("unexpected {line}")
+        last = index
+    }
+    return last
+}
+
+fun read_all(path: Text) {
+    lines(path) failed {
+        echo("lines() failed")
+    }
+    count_lines(path) failed {
+        echo("the loop failed")
+    }
+    last_index(path) failed {
+        echo("the loop with an index failed")
+    }
+    trust {
+        for line in lines(path) {
+            echo("unexpected {line}")
+        }
+    }
+    echo("still running")
+}
+
+main {
+    const path = trust $ mktemp $
+    trust $ echo "text" > "{path}" $
+
+    const dir = trust $ mktemp -d $
+    const old_path = trust $ echo "\$PATH" $
+
+    // Not every system fails here when `TMPDIR` is missing, so replace the commands.
+    // They are files in `PATH`, because `command` ignores shell functions
+    for name in ["mkfifo", "mktemp"] {
+        echo("{name} fails")
+        trust $ mkdir "{dir}/{name}" $
+        trust $ printf '#!/bin/sh\nexit 1\n' > "{dir}/{name}/{name}" $
+        trust $ chmod +x "{dir}/{name}/{name}" $
+        trust $ PATH="{dir}/{name}:{old_path}" $
+        read_all(path)
+    }
+
+    trust $ PATH="{old_path}" $
+    trust $ rm -r "{path}" "{dir}" $
+}
