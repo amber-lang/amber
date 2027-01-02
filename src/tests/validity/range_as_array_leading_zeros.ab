@@ -1,0 +1,14 @@
+// Output
+// 3
+// 8 9 10
+// -8 -7
+// 9
+
+// Leading zeros do not make a number octal
+const start = 08
+const numbers = start..=10
+echo(len(numbers))
+echo(numbers)
+const below = -08
+echo(below..=-7)
+echo(start + 1)

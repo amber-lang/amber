@@ -1,0 +1,20 @@
+// Output
+// 2
+// 9223372036854775806 9223372036854775807
+// 1
+// 9223372036854775807
+
+// The other shells cannot count up to the largest number
+if shellname() != "bash" {
+    echo("Succeeded")
+    exit(0)
+}
+
+// The range stops at its end, although the next number wraps around
+const known = 9223372036854775806..=9223372036854775807
+echo(len(known))
+echo(known)
+const largest = 9223372036854775807
+const single = largest..=largest
+echo(len(single))
+echo(single)
