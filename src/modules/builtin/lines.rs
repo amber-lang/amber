@@ -133,8 +133,9 @@ impl TranslateModule for LinesInvocation {
             raw_fragment!("while IFS= read -r {temp} || [ -n \"${temp}\" ]; do"),
             raw_fragment!("{indent}{}+=(\"${}\")", var_expr.get_name(), temp),
             raw_fragment!("done <\"${fifo_var}\""),
-            raw_fragment!("wait ${pid_var}"),
             raw_fragment!("rm -f \"${fifo_var}\""),
+            // Keep `wait` last, so the handler reads the producer's status
+            raw_fragment!("wait ${pid_var}"),
             handler,
         ]);
         var_expr.to_frag()
