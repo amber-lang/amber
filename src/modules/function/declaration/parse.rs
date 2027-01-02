@@ -41,10 +41,8 @@ pub fn is_functions_comment_doc(meta: &mut ParserMetadata) -> bool {
     let index = meta.get_index();
     let mut is_comment_doc = true;
     let mut last_line = 0;
-    if let Some(tok) = meta.get_current_token() {
-        if !tok.word.starts_with("///") {
-            return false;
-        }
+    if !meta.get_current_token().is_some_and(|tok| tok.word.starts_with("///")) {
+        return false;
     }
     while let Some(tok) = meta.get_current_token() {
         // If there was a longer break, it means the comment ended

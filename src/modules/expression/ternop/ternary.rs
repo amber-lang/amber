@@ -128,16 +128,14 @@ impl TypeCheckModule for Ternary {
                 return Ok(());
             }
 
-            if let (Some(true_expr), Some(false_expr)) = (&self.true_expr, &self.false_expr) {
-                let pos = get_binop_position_info(meta, true_expr, false_expr);
-                let msg = Message::new_err_at_position(meta, pos)
-                    .message("Ternary operation can only evaluate to value of one type.")
-                    .comment(format!(
-                        "Provided branches of type '{}' and '{}'.",
-                        true_type, false_type
-                    ));
-                return Err(Failure::Loud(msg));
-            }
+            let pos = get_binop_position_info(meta, true_expr, false_expr);
+            let msg = Message::new_err_at_position(meta, pos)
+                .message("Ternary operation can only evaluate to value of one type.")
+                .comment(format!(
+                    "Provided branches of type '{}' and '{}'.",
+                    true_type, false_type
+                ));
+            return Err(Failure::Loud(msg));
         }
         Ok(())
     }

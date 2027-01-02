@@ -102,51 +102,28 @@ impl TypeCheckModule for Array {
             }
         }
 
-        // Then determine the array type
         if self.exprs.is_empty() {
             // Empty array keeps its existing type (from explicit type annotation or default)
             return Ok(());
         }
 
-        match self.kind {
-            Type::Generic => {
-                // Infer type from first element
-                self.kind = Type::Array(Box::new(self.exprs[0].get_type()));
-            }
-            Type::Array(ref expected_type) => {
-                // Type already specified, validate all elements match
-                for expr in &self.exprs {
-                    let expr_type = expr.get_type();
-                    if expr_type != **expected_type {
-                        let pos = expr.get_position();
-                        return error_pos!(
-                            meta,
-                            pos,
-                            format!("Expected array value of type '{expected_type}'")
-                        );
-                    }
-                }
-            }
-            _ => unimplemented!("Unexpected array type state {0}.", self.kind),
-        }
-
-        // Validate all elements have the same type
-        if let Type::Array(ref element_type) = self.kind {
-            for expr in &self.exprs[1..] {
-                let expr_type = expr.get_type();
-                if expr_type != **element_type {
-                    let pos = expr.get_position();
-                    return error_pos!(
-                        meta,
-                        pos,
-                        format!(
-                            "Array elements must have the same type. Expected '{}', found '{}'",
-                            element_type, expr_type
-                        )
-                    );
-                }
+        // The first element decides the type and the others have to match it
+        let element_type = self.exprs[0].get_type();
+        for expr in &self.exprs[1..] {
+            let expr_type = expr.get_type();
+            if expr_type != element_type {
+                let pos = expr.get_position();
+                return error_pos!(
+                    meta,
+                    pos,
+                    format!(
+                        "Array elements must have the same type. Expected '{}', found '{}'",
+                        element_type, expr_type
+                    )
+                );
             }
         }
+        self.kind = Type::array_of(element_type);
 
         Ok(())
     }

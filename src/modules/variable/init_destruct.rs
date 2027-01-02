@@ -15,6 +15,7 @@ use crate::utils::metadata::ParserMetadata;
 pub struct VariableInitDestruct {
     names: Vec<String>,
     pub expr: Box<Expr>,
+    element_type: Type,
     global_ids: Vec<Option<usize>>,
     is_const: bool,
     is_public: bool,
@@ -28,6 +29,7 @@ impl SyntaxModule<ParserMetadata> for VariableInitDestruct {
         VariableInitDestruct {
             names: vec![],
             expr: Box::new(Expr::new()),
+            element_type: Type::Generic,
             global_ids: vec![],
             is_const: false,
             is_public: false,
@@ -114,6 +116,7 @@ impl TypeCheckModule for VariableInitDestruct {
             }
         };
 
+        self.element_type = inner_type.clone();
         for (name, tok) in self.names.iter().zip(self.toks.iter()) {
             handle_identifier_name(meta, name, tok)?;
             handle_symbol_scope_declaration(meta, name, tok)?;
@@ -172,10 +175,7 @@ impl VariableInitDestruct {
 
     /// Declares the variable at the given index with a value
     fn declare_variable_fragment(&self, meta: &TranslateMetadata, index: usize, value: FragmentKind) -> FragmentKind {
-        let Type::Array(inner_type) = self.expr.get_type() else {
-            unreachable!("Type of expression must be array in init descruct")
-        };
-        VarStmtFragment::new(&self.names[index], *inner_type, value)
+        VarStmtFragment::new(&self.names[index], self.element_type.clone(), value)
             .with_global_id(self.global_ids[index])
             .with_local(meta.is_fun_ctx())
             .to_frag()

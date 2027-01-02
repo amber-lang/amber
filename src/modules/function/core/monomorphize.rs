@@ -303,21 +303,15 @@ fn prepend_call_site_trace(
     callee_path: &SourcePath,
     call_site: Option<&PositionInfo>,
 ) -> Failure {
-    match failure {
-        Failure::Loud(mut msg) => {
-            let mut new_trace = Vec::new();
-            if caller_path != callee_path {
-                new_trace.extend(caller_trace.to_vec());
-            }
-            if let Some(pos) = call_site {
-                new_trace.push(pos.clone());
-            }
-            new_trace.extend(msg.trace);
-            msg.trace = new_trace;
-            Failure::Loud(msg)
-        }
-        other => other,
+    let mut msg = failure.unwrap_loud();
+    let mut new_trace = Vec::new();
+    if caller_path != callee_path {
+        new_trace.extend(caller_trace.to_vec());
     }
+    new_trace.extend(call_site.cloned());
+    new_trace.extend(msg.trace);
+    msg.trace = new_trace;
+    Failure::Loud(msg)
 }
 
 pub fn arity_mismatch(fun: &FunctionSignature, given: usize) -> String {

@@ -144,19 +144,18 @@ impl ParserMetadata {
             let scope = self.context.scopes.pop().unwrap();
             // Check for unused variables and const correctness
             for (_, mut var) in scope.vars {
-                if let Some(warn) = var.warn.as_mut() {
-                    if warn.on_unused && !var.is_used && !var.name.used.starts_with('_') {
-                        let message = Message::new_warn_at_position(self, warn.pos.take().unwrap())
-                            .message(format!("Unused variable '{}'", var.name.used));
-                        self.add_message(message);
-                    } else if !var.is_const && !var.is_modified && warn.on_unmodified {
-                        let message = Message::new_warn_at_position(self, warn.pos.take().unwrap())
-                            .message(format!(
-                                "Variable '{}' is never modified, consider using 'const'",
-                                var.name.used
-                            ));
-                        self.add_message(message);
-                    }
+                let Some(mut warn) = var.warn.take() else { continue };
+                if warn.on_unused && !var.is_used && !var.name.used.starts_with('_') {
+                    let message = Message::new_warn_at_position(self, warn.pos.take().unwrap())
+                        .message(format!("Unused variable '{}'", var.name.used));
+                    self.add_message(message);
+                } else if !var.is_const && !var.is_modified && warn.on_unmodified {
+                    let message = Message::new_warn_at_position(self, warn.pos.take().unwrap())
+                        .message(format!(
+                            "Variable '{}' is never modified, consider using 'const'",
+                            var.name.used
+                        ));
+                    self.add_message(message);
                 }
             }
         }
@@ -231,57 +230,31 @@ impl ParserMetadata {
 
     /// Marks a variable as used
     fn mark_var_used(&mut self, name: &str) {
-        for scope in self.context.scopes.iter_mut().rev() {
-            if let Some(var) = scope.vars.get_mut(name) {
-                var.is_used = true;
-                return;
-            }
-        }
-        if let Some(var) = self.get_global_var_mut(name) {
-            var.is_used = true;
-        }
+        self.change_var(name, |var| var.is_used = true);
     }
 
     /// Marks a variable as modified
     pub fn mark_var_modified(&mut self, name: &str) {
+        self.change_var(name, |var| var.is_modified = true);
+    }
+
+    /// Changes a variable from the current scope or any parent scope
+    fn change_var(&mut self, name: &str, change: impl FnOnce(&mut VariableDecl)) {
         for scope in self.context.scopes.iter_mut().rev() {
             if let Some(var) = scope.vars.get_mut(name) {
-                var.is_modified = true;
+                change(var);
                 return;
             }
         }
         if let Some(var) = self.get_global_var_mut(name) {
-            var.is_modified = true;
+            change(var);
         }
     }
 
-    /// Updates the type of a variable, every alias that refers to it and exported variables with `pub import`
+    /// Updates the type of a variable and every alias that refers to it. Exported variables
+    /// always have a known type, so they do not change
     pub fn update_var_type(&mut self, name: &str, new_type: Type) {
-        let global_id = if let Some(var) = self
-            .context
-            .scopes
-            .iter_mut()
-            .rev()
-            .find_map(|scope| scope.vars.get_mut(name))
-        {
-            match var.global_id {
-                Some(id) => id,
-                None => {
-                    var.kind = new_type;
-                    return;
-                }
-            }
-        } else if let Some(var) = self.get_global_var_mut(name) {
-            match var.global_id {
-                Some(id) => id,
-                None => {
-                    var.kind = new_type;
-                    return;
-                }
-            }
-        } else {
-            return;
-        };
+        let Some(global_id) = self.get_var(name).and_then(|var| var.global_id) else { return };
         // Update original variable and all aliases already declared with the new variable type
         for scope in self.context.scopes.iter_mut() {
             for var in scope.vars.values_mut() {
@@ -309,12 +282,6 @@ impl ParserMetadata {
         self.import_cache
             .get_global_scope_mut(file_id)
             .update_var_type(global_id, &new_type);
-        // Exported variables must also match the type
-        for var in self.context.pub_vars.values_mut() {
-            if var.global_id == Some(global_id) {
-                var.kind = new_type.clone();
-            }
-        }
     }
 
     /* Functions */
@@ -326,29 +293,18 @@ impl ParserMetadata {
         FunctionDeclId::new(id)
     }
 
-    /// Registers a freshly declared function in the current scope and adds
-    /// a new cache entry with the declaration-time environment and body.
-    /// Returns false if function under such name already exists in the scope
-    pub fn declare_function(&mut self, fun: FunctionSignature, env: FunctionEnv, block: Block) -> bool {
+    /// Registers a freshly declared function and adds a new cache entry with the
+    /// declaration-time environment and body. The name has to be free.
+    /// Functions are always global, so there is no other scope to add it to
+    pub fn declare_function(&mut self, fun: FunctionSignature, env: FunctionEnv, block: Block) {
         let id = fun.id;
         // Add the function to the public function list
         if fun.is_public {
             self.context.pub_funs.insert(fun.name.used.clone(), fun.clone());
         }
-        // Add the function to the current scope
-        let added = if let Some(scope) = self.context.scopes.last_mut() {
-            scope.add_fun(fun)
-        } else {
-            let file_id = self.context.file_id;
-            self.import_cache
-                .get_global_scope_mut(file_id)
-                .add_fun(fun)
-        };
-        if added {
-            // Add the function to the function cache
-            self.fun_cache.add_declaration(id, env, block);
-        }
-        added
+        let file_id = self.context.file_id;
+        self.import_cache.get_global_scope_mut(file_id).add_fun(fun);
+        self.fun_cache.add_declaration(id, env, block);
     }
 
     /// Adds a function declaration that was already parsed - this function is probably imported.
@@ -360,15 +316,9 @@ impl ParserMetadata {
         if fun.is_public {
             self.context.pub_funs.insert(fun.name.used.clone(), fun.clone());
         }
-        // Add the function to the current scope
-        if let Some(scope) = self.context.scopes.last_mut() {
-            scope.add_fun(fun)
-        } else {
-            let file_id = self.context.file_id;
-            self.import_cache
-                .get_global_scope_mut(file_id)
-                .add_fun(fun)
-        }
+        // Imports are always global
+        let file_id = self.context.file_id;
+        self.import_cache.get_global_scope_mut(file_id).add_fun(fun)
     }
 
     /// Adds a variable declaration that was already parsed (this variable is probably imported)
@@ -380,14 +330,9 @@ impl ParserMetadata {
         if var.is_public {
             self.context.pub_vars.insert(var.name.used.clone(), var.clone());
         }
-        let added = if let Some(scope) = self.context.scopes.last_mut() {
-            scope.add_var(var)
-        } else {
-            let file_id = self.context.file_id;
-            self.import_cache
-                .get_global_scope_mut(file_id)
-                .add_var(var)
-        };
+        // Imports are always global
+        let file_id = self.context.file_id;
+        let added = self.import_cache.get_global_scope_mut(file_id).add_var(var);
         added.then_some(global_id)
     }
 

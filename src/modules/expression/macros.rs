@@ -294,14 +294,3 @@ macro_rules! translate_expression {
         }
     }
 }
-
-#[macro_export]
-macro_rules! document_expression {
-    ($meta:expr, $value:expr, [$($item:ident),*]) => {
-        match $value {
-            $(
-                ExprType::$item(module) => module.document($meta)
-            ),*
-        }
-    }
-}
