@@ -522,8 +522,70 @@ fn test_cli_missing_script() {
             .args([command, "missing_script.ab"])
             .assert()
             .failure()
-            .stderr(predicate::str::contains("No such file or directory"));
+            .stderr(predicate::str::contains("Could not read 'missing_script.ab': No such file or directory"));
     }
+}
+
+#[test]
+fn test_cli_errors_name_the_file() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("binary.ab");
+    std::fs::write(&file, b"\xff").expect("Failed to write a file");
+    for path in [dir.path(), file.as_path()] {
+        for command in ["run", "check", "docs"] {
+            Command::new(amber_bin())
+                .arg(command)
+                .arg(path)
+                .assert()
+                .failure()
+                .stderr(predicate::str::contains(format!("Could not read '{}': ", path.display())));
+        }
+    }
+    Command::new(amber_bin())
+        .args(["run", "-"])
+        .write_stdin(vec![0xff])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Could not read the standard input: "));
+    Command::new(amber_bin())
+        .args(["build", "src/tests/validity/hello_world.ab"])
+        .arg(dir.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(format!("Could not write '{}': ", dir.path().display())));
+}
+
+#[test]
+fn test_cli_docs_of_standard_input() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    std::fs::write(dir.path().join("other.ab"), "/// From a file\npub fun other(): Null {}\n")
+        .expect("Failed to write a script");
+    let code = "import * from \"./other.ab\"\n/// From the input\npub fun first(): Null {}\n";
+    let docs = |args: &[&str]| {
+        Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+            .current_dir(dir.path())
+            .args(args)
+            .write_stdin(code)
+            .assert()
+            .success()
+    };
+    docs(&["docs", "-", "-"])
+        .stdout(predicate::str::contains("From the input").and(predicate::str::contains("From a file")));
+    docs(&["docs", "-"]);
+    let text = std::fs::read_to_string(dir.path().join("docs/STDIN.md")).expect("Failed to read the docs");
+    assert!(text.contains("From the input"), "{text}");
+    assert!(dir.path().join("docs/other.md").is_file());
+
+    // Importing a file that collides with `STDIN.md` fails when writing to a directory
+    std::fs::write(dir.path().join("STDIN.ab"), "/// From another file\npub fun another(): Null {}\n")
+        .expect("Failed to write a script");
+    Command::new(std::path::absolute(amber_bin()).expect("Failed to locate amber binary"))
+        .current_dir(dir.path())
+        .args(["docs", "-"])
+        .write_stdin("import * from \"./STDIN.ab\"\n/// From the input\npub fun first(): Null {}\n")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Cannot generate docs for standard input"));
 }
 
 #[test]
@@ -634,13 +696,60 @@ fn test_cli_missing_shell() {
         command.env_remove("AMBER_TEST_STRATEGY").env("AMBER_SHELL", "/missing/shell");
         command
     };
-    amber().args(["eval", "echo(1)"]).assert().failure().stderr(predicate::str::contains("NotFound"));
+    for args in [["eval", "echo(1)"], ["run", "src/tests/validity/hello_world.ab"]] {
+        amber()
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("Could not run the shell '/missing/shell': "));
+    }
     amber()
         .arg("test")
         .arg(&file)
         .assert()
         .failure()
         .stdout(predicate::str::contains("Error executing shell"));
+}
+
+// Windows always runs `bash.exe`
+#[cfg(not(windows))]
+#[test]
+fn test_cli_missing_target_shell() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    for shell in ["zsh", "ksh"] {
+        Command::new(amber_bin())
+            .env_remove("AMBER_TEST_STRATEGY")
+            .env_remove("AMBER_SHELL")
+            .env("PATH", dir.path())
+            .args(["run", "--target", shell, "src/tests/validity/hello_world.ab"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(format!("Could not run the shell '{shell}'")));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn test_cli_exit_code_of_killed_script() {
+    let dir = TempDir::new().expect("Failed to create a directory");
+    let file = dir.path().join("script.ab");
+    for (code, expected) in [("trust $ kill -9 \\$\\$ $", 137), ("trust $ kill -15 \\$\\$ $", 143), ("exit(42)", 42)] {
+        std::fs::write(&file, code).expect("Failed to write the script");
+        Command::new(amber_bin()).args(["run", "--no-proc", "*"]).arg(&file).assert().code(expected);
+        Command::new(amber_bin()).args(["eval", code]).assert().code(expected);
+        for shell in ["bash", "zsh", "ksh"] {
+            if std::process::Command::new(shell).args(["-c", ":"]).output().is_err() {
+                continue;
+            }
+            let amber = || {
+                let mut command = Command::new(amber_bin());
+                command.env_remove("AMBER_TEST_STRATEGY").env_remove("AMBER_SHELL");
+                command
+            };
+            amber().args(["run", "--no-proc", "*", "--target", shell]).arg(&file).assert().code(expected);
+            amber().args(["eval", "--target", shell, code]).assert().code(expected);
+        }
+    }
 }
 
 #[test]
@@ -1054,7 +1163,7 @@ fn test_cli_test_of_invalid_files() {
         .arg(dir.path())
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Failed to read file"));
+        .stderr(predicate::str::contains(format!("Could not read '{}': ", file.display())));
 }
 
 #[cfg(unix)]

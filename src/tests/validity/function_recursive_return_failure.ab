@@ -1,0 +1,36 @@
+// Output
+// failed with 3
+// ok 5
+// inner 3
+// 7
+
+fun down(n: Int, code: Int): Int? {
+    if n == 0 {
+        if code == 0 {
+            return 5
+        }
+        fail 3
+    }
+    return down(n - 1, code)?
+}
+
+const a = down(2, 1) failed(code) {
+    echo("failed with {code}")
+}
+
+const b = down(2, 0) failed {
+    echo("not expected")
+}
+echo("ok {b}")
+
+fun rescue(n: Int): Int? {
+    if n == 0 {
+        fail 3
+    }
+    return rescue(n - 1) failed(code) {
+        echo("inner {code}")
+        return 7
+    }
+}
+
+echo(trust rescue(1))

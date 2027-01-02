@@ -99,12 +99,15 @@ pub fun replace_regex(source: Text, search: Text, replace_text: Text, extended: 
 /// ```
 pub fun split(text: Text, delimiter: Text): [Text] {
     let result = [Text]
-    // `read` splits at each character of IFS, not at the whole delimiter
-    if len(delimiter) > 1 {
+    // `read` splits at each character of IFS, not at the whole delimiter.
+    // It also needs a record delimiter on ksh93u+, which the text may contain, so ksh does not use it here
+    if len(delimiter) > 1 or (shellname() == "ksh" and delimiter != "\n" and delimiter != "") {
         loop {
             let part = ""
             trust $ {nameof(part)}="\$\{{nameof(text)}%%"\$\{{nameof(delimiter)}}"*}" $
-            result += [part]
+            // As with `read` in zsh and bash, runs of spaces or tabs count as one delimiter,
+            // but an empty field at the end is kept
+            if part != "" or part == text or (delimiter != " " and delimiter != "\t"): result += [part]
             if part == text: return result
             trust $ {nameof(text)}="\$\{{nameof(text)}#*"\$\{{nameof(delimiter)}}"}" $
         }
@@ -123,8 +126,9 @@ pub fun split(text: Text, delimiter: Text): [Text] {
                 if delimiter == "\n":
                     $ while read -r -d \$'\\n'; do {nameof(result)}+=("\$REPLY"); done < <(echo "\${nameof(text)}") $
                 else:
-                    $ IFS="{delimiter}" read -rd '' -a {nameof(result)} < <(printf %s "\${nameof(text)}") $
-            } 
+                    // Only an empty delimiter gets here, which leaves the text whole
+                    $ {nameof(result)}=("\${nameof(text)}") $
+            }
             shellname() == "bash" {
                 if delimiter == "\n":
                     $ while IFS= read -r REPLY || [ -n "\$REPLY" ]; do {nameof(result)}+=("\$REPLY"); done < <(printf %s "\${nameof(text)}") $
@@ -645,7 +649,9 @@ pub fun count_words(text: Text): Int {
 /// ```
 #[allow_absurd_cast]
 pub fun count_chars(text: Text): Int {
-    return trust $ printf "%s" "{text}" | wc -m | tr -d ' ' $ as Int
+    // In UTF-8 every character has one byte that does not continue another one.
+    // `wc -m` would depend on the locale. On macOS and BSD, `wc` puts spaces before the number
+    return trust $ printf "%s" "{text}" | LC_ALL=C tr -d '\\200-\\277' | LC_ALL=C wc -c | tr -d ' ' $ as Int
 }
 
 /// Sorts lines of text in ascending, descending or numerial order.
