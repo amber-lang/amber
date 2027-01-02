@@ -51,16 +51,20 @@ main {
     const path = trust $ mktemp $
     trust $ echo "text" > "{path}" $
 
-    // Not every system fails here when `TMPDIR` is missing, so replace the commands
-    echo("mkfifo fails")
-    trust $ mkfifo() \{ return 1; } $
-    read_all(path)
-    trust $ unset -f mkfifo $
+    const dir = trust $ mktemp -d $
+    const old_path = trust $ echo "\$PATH" $
 
-    echo("mktemp fails")
-    trust $ mktemp() \{ return 1; } $
-    read_all(path)
-    trust $ unset -f mktemp $
+    // Not every system fails here when `TMPDIR` is missing, so replace the commands.
+    // They are files in `PATH`, because `command` ignores shell functions
+    for name in ["mkfifo", "mktemp"] {
+        echo("{name} fails")
+        trust $ mkdir "{dir}/{name}" $
+        trust $ printf '#!/bin/sh\nexit 1\n' > "{dir}/{name}/{name}" $
+        trust $ chmod +x "{dir}/{name}/{name}" $
+        trust $ PATH="{dir}/{name}:{old_path}" $
+        read_all(path)
+    }
 
-    trust $ rm "{path}" $
+    trust $ PATH="{old_path}" $
+    trust $ rm -r "{path}" "{dir}" $
 }
