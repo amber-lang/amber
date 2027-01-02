@@ -1,0 +1,52 @@
+// Output
+// pipeline
+// subshell
+// value
+// other
+// background
+// joined
+
+// These commands do not end the script, so their blocks run without a warning
+$ exit 1 | false $ failed {
+    echo("pipeline")
+}
+
+$ (exit 1) $ failed {
+    echo("subshell")
+}
+
+const output = $ exit 1 $ failed {
+    echo("value")
+}
+
+$ exit_code=1; false $ failed {
+    echo("other")
+}
+
+$ exit 1 & false $ failed {
+    echo("background")
+}
+
+const suffix = "code"
+silent $ exit{suffix} 1 $ failed {
+    echo("joined")
+}
+
+// This is only compiled, because `sudo` may be missing, and because some shells
+// end the script here
+fun not_called() {
+    $ exit --help $ failed {
+        echo("help")
+    }
+    $ exit 1 >/dev/null/missing $ failed {
+        echo("redirection")
+    }
+    sudo $ exit 1 $ failed {
+        echo("sudo")
+    }
+    sudo {
+        $ exit 1 $ failed {
+            echo("sudo block")
+        }
+    }
+}

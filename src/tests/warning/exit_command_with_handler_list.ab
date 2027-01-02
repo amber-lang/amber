@@ -1,0 +1,9 @@
+// Output
+// This block never runs, because the command `exit` ends the script
+// before 1
+
+const code = 1
+echo("before {code}")
+$ exit 0 && echo unreachable $ failed {
+    echo("never")
+}

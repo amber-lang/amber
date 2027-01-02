@@ -279,6 +279,9 @@ pub struct Context {
     /// Determines if the context is in a trust block
     #[context]
     pub is_trust_ctx: bool,
+    /// Determines if the context is in a sudo block
+    #[context]
+    pub is_sudo_ctx: bool,
     /// Determines if the context is in a test block
     pub is_test_ctx: bool,
     /// This is an ordered map of all the public variables in the file
@@ -308,6 +311,7 @@ impl Context {
             is_loop_ctx: false,
             is_main_ctx: false,
             is_trust_ctx: false,
+            is_sudo_ctx: false,
             is_test_ctx: false,
             pub_funs: BTreeMap::new(),
             pub_vars: BTreeMap::new(),
@@ -341,6 +345,7 @@ impl Context {
             is_loop_ctx: false,
             is_main_ctx: false,
             is_trust_ctx: false,
+            is_sudo_ctx: false,
             is_test_ctx: false,
             pub_funs: BTreeMap::new(),
             pub_vars: BTreeMap::new(),

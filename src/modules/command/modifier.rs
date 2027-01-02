@@ -65,8 +65,12 @@ impl CommandModifier {
         let old_trust = meta
             .context
             .set_is_trust_ctx(self.is_trust || meta.context.is_trust_ctx);
+        let old_sudo = meta
+            .context
+            .set_is_sudo_ctx(self.is_sudo || meta.context.is_sudo_ctx);
         let result = context(self, meta);
         meta.context.set_is_trust_ctx(old_trust);
+        meta.context.set_is_sudo_ctx(old_sudo);
         result
     }
 

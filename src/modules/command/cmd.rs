@@ -72,6 +72,32 @@ impl TranslateModule for Command {
 }
 
 impl Command {
+    /// Checks if the command certainly ends the script with `exit`. This is not the case in a
+    /// pipeline, in the background, with `sudo` or with a redirection, which can fail first
+    pub fn ends_script(&self, meta: &ParserMetadata) -> bool {
+        if self.modifier.is_sudo || meta.context.is_sudo_ctx {
+            return false;
+        }
+        // The value of an expression is not known, but it is always a part of a word
+        let code: String = self.parts.iter().map(|part| match part {
+            TextPart::String(text) => text.as_str(),
+            TextPart::Expr(_) => "_",
+        }).collect();
+        let list = code.trim_start().split([';', '\n']).next().unwrap_or_default();
+        let list = list.replace("&&", "\n").replace("||", "\n");
+        if list.contains(['&', '|']) {
+            return false;
+        }
+        let mut words = list.lines().next().unwrap_or_default().split_whitespace();
+        let is_exit = words.next() == Some("exit");
+        // With more than one argument the shell reports an error and goes on. Bash also goes on
+        // after `exit --help`, so there is no warning for an argument with a dash
+        let is_plain = words.next().unwrap_or_default().chars().all(|c| {
+            c.is_ascii_alphanumeric() || "_$?".contains(c)
+        });
+        is_exit && is_plain && words.next().is_none()
+    }
+
     fn translate_command(&self, meta: &mut TranslateMetadata) -> FragmentKind {
         let is_silenced = self.modifier.is_silent || meta.silenced;
         let is_suppress = self.modifier.is_suppress || meta.suppress;
