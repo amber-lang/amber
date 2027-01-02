@@ -24,6 +24,75 @@ mod context_tests {
     }
 
     #[test]
+    fn test_context_is_restored_after_panic() {
+        use crate::utils::{ParserMetadata, TranslateMetadata};
+        use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+
+        // This does not call the panic hook, so nothing is printed
+        let panic = || resume_unwind(Box::new("panic"));
+        let mut meta = ParserMetadata::new(vec![], SourcePath::Stdin, "");
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            meta.with_context_fn(Context::set_is_loop_ctx, true, |meta| {
+                assert!(meta.context.is_loop_ctx);
+                panic()
+            })
+        }));
+        assert_eq!(result.unwrap_err().downcast_ref(), Some(&"panic"));
+        assert!(!meta.context.is_loop_ctx);
+
+        let mut meta = TranslateMetadata::new(meta, &CompilerOptions::default());
+        let mut silenced = true;
+        for by_reference in [false, true] {
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                if by_reference {
+                    meta.with_silenced_ref(&mut silenced, |meta| {
+                        assert!(meta.silenced);
+                        panic()
+                    })
+                } else {
+                    meta.with_silenced(true, |meta| {
+                        assert!(meta.silenced);
+                        panic()
+                    })
+                }
+            }));
+            assert_eq!(result.unwrap_err().downcast_ref(), Some(&"panic"));
+            assert!(!meta.silenced);
+        }
+        assert!(silenced);
+    }
+
+    mod types {
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct Restore(pub u8);
+    }
+
+    #[test]
+    fn test_context_names_do_not_collide() {
+        use types::Restore;
+        #[allow(dead_code)]
+        struct Drop;
+        #[allow(dead_code)]
+        struct Option;
+
+        #[derive(amber_meta::ContextManager, amber_meta::ContextHelper)]
+        struct Example {
+            #[context]
+            short: Restore,
+            #[context]
+            long: types::Restore,
+        }
+
+        let mut example = Example { short: Restore(1), long: Restore(2) };
+        example.with_short(Restore(3), |example| assert_eq!(example.short, Restore(3)));
+        example.with_long_fn(|long, value| std::mem::replace(&mut long.0, value), 4, |example| {
+            assert_eq!(example.long, Restore(4));
+        });
+        assert_eq!(example.set_long(Restore(5)), Restore(2));
+        assert_eq!((example.short, example.long), (Restore(1), Restore(5)));
+    }
+
+    #[test]
     fn test_scope_unit_add_var() {
         let mut scope = ScopeUnit::new();
         let var = VariableDecl::new("x".to_string(), Type::Int);

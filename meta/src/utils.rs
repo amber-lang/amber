@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{Attribute, Field, Ident, Meta, PathSegment, Type};
+use syn::{Attribute, Error, Field, Ident, Meta, Type};
 
 /// Implements multiple functions for a struct implementation block.
 pub fn make_block(name: &Ident, functions: &Vec<TokenStream2>) -> TokenStream2 {
@@ -26,13 +26,42 @@ pub fn is_context(attr: &Attribute) -> bool {
     false
 }
 
-/// Gets the type of a given field.  Note, we use the `PathSegment` not
-/// the contained `Ident`, because that supports generic field types
-/// like `Option<String>`.
-pub fn get_type(field: &Field) -> Option<&PathSegment> {
-    if let Type::Path(path) = &field.ty {
-        path.path.segments.last()
-    } else {
-        None
+/// Gets the type of a given field with its whole path, such as
+/// `Option<String>` or `crate::utils::Scope`.
+pub fn get_type(field: &Field) -> Result<&Type, Error> {
+    match &field.ty {
+        Type::Path(_) => Ok(&field.ty),
+        _ => Err(Error::new_spanned(&field.ty, "`#[context]` supports only named types, such as `bool` or `Option<T>`")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::get_type;
+    use crate::{helper, manager};
+    use quote::ToTokens;
+    use syn::{parse_quote, Data, DeriveInput};
+
+    #[test]
+    fn only_named_types_are_supported() {
+        let input: DeriveInput = parse_quote! {
+            struct Example {
+                named: std::option::Option<bool>,
+                tuple: (bool, bool),
+            }
+        };
+        let Data::Struct(data) = &input.data else { unreachable!() };
+        let types: Vec<_> = data.fields.iter().map(get_type).collect();
+        assert_eq!(types[0].as_ref().unwrap().to_token_stream().to_string(), "std :: option :: Option < bool >");
+        let message = types[1].as_ref().err().unwrap().to_string();
+        assert!(message.contains("supports only named types"), "{message}");
+    }
+
+    #[test]
+    fn unnamed_fields_need_a_named_type_too() {
+        let input: DeriveInput = parse_quote! { struct Example(#[context] (bool, bool)); };
+        for output in [helper::generate(&input), manager::generate(&input)] {
+            assert!(output.to_string().contains("supports only named types"), "{output}");
+        }
     }
 }

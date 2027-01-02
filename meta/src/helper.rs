@@ -2,7 +2,7 @@ use crate::utils;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::visit::Visit;
-use syn::{Data, DeriveInput, Error, Field, Ident, PathSegment};
+use syn::{Data, DeriveInput, Error, Field, Ident, Type};
 
 /// Generate the functions of `ContextHelper` for a struct
 pub fn generate(input: &DeriveInput) -> TokenStream2 {
@@ -32,13 +32,13 @@ impl HelperVisitor {
         }
     }
 
-    fn make_function(name: &Ident, segment: &PathSegment) -> TokenStream2 {
+    fn make_function(name: &Ident, ty: &Type) -> TokenStream2 {
         let concat = format!("set_{name}");
         let concat = Ident::new(&concat, name.span());
         quote! {
             /// Sets the field value and returns the previous value.
-            pub fn #concat(&mut self, mut #name: #segment) -> #segment {
-                use std::mem::swap;
+            pub fn #concat(&mut self, mut #name: #ty) -> #ty {
+                use ::std::mem::swap;
                 swap(&mut self.#name, &mut #name);
                 #name
             }
@@ -53,10 +53,10 @@ impl HelperVisitor {
 impl<'a> Visit<'a> for HelperVisitor {
     fn visit_field(&mut self, field: &'a Field) {
         if field.attrs.iter().any(utils::is_context) {
-            if let Some(name) = &field.ident {
-                if let Some(segment) = utils::get_type(field) {
-                    self.functions.push(Self::make_function(name, segment));
-                }
+            match (utils::get_type(field), &field.ident) {
+                (Ok(ty), Some(name)) => self.functions.push(Self::make_function(name, ty)),
+                (Ok(_), None) => {}
+                (Err(error), _) => self.functions.push(error.into_compile_error()),
             }
         }
     }
@@ -82,7 +82,9 @@ mod tests {
         })
         .to_string();
         assert!(output.contains("fn set_number "), "{output}");
+        assert!(output.contains("swap (& mut self . number , & mut number) ; number"), "{output}");
         // Only the types with a path are supported
+        assert!(output.contains("supports only named types"), "{output}");
         assert!(!output.contains("borrowed"));
         assert!(!output.contains("plain"));
     }
