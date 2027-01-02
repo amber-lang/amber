@@ -137,29 +137,23 @@ impl VarExprFragment {
         }
     }
 
-    pub fn with_index_by_expr<T: Into<Option<Expr>>>(
-        mut self,
-        meta: &mut TranslateMetadata,
-        index: T,
-    ) -> Self {
-        if let Some(index) = index.into() {
-            self.index_pos = format_position(index.position.as_ref());
-            let index = match index.value {
-                Some(ExprType::Range(range)) => {
-                    let (offset, length) = range.get_array_index(meta);
-                    VarIndexValue::Range(offset, length)
-                }
-                Some(ExprType::Neg(neg)) => {
-                    let index = neg.get_array_index(meta);
-                    VarIndexValue::Index(index)
-                }
-                _ => {
-                    let index = index.translate_eval(meta, true);
-                    VarIndexValue::Index(index)
-                }
-            };
-            self.index = Some(Box::new(index));
-        }
+    pub fn with_index_by_expr(mut self, meta: &mut TranslateMetadata, index: Expr) -> Self {
+        self.index_pos = format_position(index.position.as_ref());
+        let index = match index.value {
+            Some(ExprType::Range(range)) => {
+                let (offset, length) = range.get_array_index(meta);
+                VarIndexValue::Range(offset, length)
+            }
+            Some(ExprType::Neg(neg)) => {
+                let index = neg.get_array_index(meta);
+                VarIndexValue::Index(index)
+            }
+            _ => {
+                let index = index.translate_eval(meta, true);
+                VarIndexValue::Index(index)
+            }
+        };
+        self.index = Some(Box::new(index));
         self
     }
 
@@ -197,11 +191,10 @@ impl VarExprFragment {
         get_variable_name(&self.name, self.global_id)
     }
 
-    pub fn get_index_typename(&self) -> String {
-        match self.index.as_deref() {
-            Some(VarIndexValue::Index(_)) => "index".to_string(),
-            Some(VarIndexValue::Range(_, _)) => "range".to_string(),
-            None => "access".to_string(),
+    pub fn get_index_typename(&self) -> &'static str {
+        match self.index {
+            Some(_) => "range",
+            None => "access",
         }
     }
 
@@ -380,13 +373,9 @@ impl VarExprFragment {
         let quote = if self.is_quoted { meta.gen_quote() } else { "" };
         let dollar = meta.gen_dollar();
         if prefix.is_empty() && suffix.is_empty() {
-            match meta.target.shell {
-                ShellType::BashModern | ShellType::BashLegacy => {
-                    return format!("{quote}{dollar}{{!{name}}}{quote}");
-                }
-                ShellType::Zsh => return format!("{quote}{dollar}{{(P){name}}}{quote}"),
-                ShellType::Ksh => (),
-            }
+            // Only Bash 3.2 and zsh get here, because the other shells have namerefs
+            let dereference = if matches!(meta.target.shell, ShellType::Zsh) { "(P)" } else { "!" };
+            return format!("{quote}{dollar}{{{dereference}{name}}}{quote}");
         }
         let id = meta.gen_value_id();
 

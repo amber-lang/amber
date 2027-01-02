@@ -29,20 +29,6 @@ impl ComparisonOperator {
         }
     }
 
-    fn get_opposite_operator(&self) -> ComparisonOperator {
-        match self {
-            ComparisonOperator::Gt => ComparisonOperator::Le,
-            ComparisonOperator::Ge => ComparisonOperator::Lt,
-            ComparisonOperator::Lt => ComparisonOperator::Ge,
-            ComparisonOperator::Le => ComparisonOperator::Gt,
-            ComparisonOperator::Eq => ComparisonOperator::Neq,
-            ComparisonOperator::Neq => ComparisonOperator::Eq,
-            ComparisonOperator::Or => ComparisonOperator::And,
-            ComparisonOperator::And => ComparisonOperator::Or,
-            ComparisonOperator::Not => ComparisonOperator::Eq
-        }
-    }
-
     pub fn to_arith_op(&self) -> ArithOp {
         match self {
             ComparisonOperator::Gt => ArithOp::Gt,
@@ -256,11 +242,11 @@ pub fn translate_array_lexical_comparison(
         create_indexed_variable("left", "i", left_expr_length.clone());
     let (right_helper_stmt, right_helper_expr) =
         create_indexed_variable("right", "i", right_expr_length.clone());
-    // Get the operator and its opposite for the if statement
-    let (op, _) = operator.get_bash_lexical_operators();
-    let (inv_op, ..) = operator
-        .get_opposite_operator()
-        .get_bash_lexical_operators();
+    // Get the strict operator and its opposite for the if statement
+    let (op, inv_op) = match operator {
+        ComparisonOperator::Gt | ComparisonOperator::Ge => (ComparisonOperator::Gt, ComparisonOperator::Lt),
+        _ => (ComparisonOperator::Lt, ComparisonOperator::Gt),
+    };
     let pretty_op = operator.to_string();
     // Get the return value when intersection of both left and right values are equal
     let compared_array_lengths =
@@ -270,60 +256,26 @@ pub fn translate_array_lexical_comparison(
     if kind == Type::Generic {
         return store_comparison_result(meta, fragments!(compared_array_lengths, "\n"));
     }
-    let if_cond = match kind {
-        Type::Num => fragments!(
-            "(( ",
-            translate_float_computation(
-                meta,
-                op.to_arith_op(),
-                Some(left_helper_expr.clone().to_frag()),
-                Some(right_helper_expr.clone().to_frag())
+    let compare_elements = |op: ComparisonOperator| {
+        let left = left_helper_expr.clone().to_frag();
+        let right = right_helper_expr.clone().to_frag();
+        match kind {
+            Type::Num => fragments!(
+                "(( ",
+                translate_float_computation(meta, op.to_arith_op(), Some(left), Some(right)),
+                " != 0 ))"
             ),
-            " != 0 ))"
-        ),
-        Type::Int => ArithmeticFragment::new(
-                left_helper_expr.clone().to_frag(),
-                op.to_arith_op(),
-                right_helper_expr.clone().to_frag(),
-            )
-            .to_frag()
-            .with_condition(true),
-        Type::Text => ConditionFragment::new(
-                left_helper_expr.clone().to_frag(),
-                op,
-                right_helper_expr.clone().to_frag(),
-            )
-            .to_frag()
-            .with_condition(true),
-        _ => unreachable!("Unsupported type {kind} in array lexical comparison"),
+            Type::Int => ArithmeticFragment::new(left, op.to_arith_op(), right)
+                .to_frag()
+                .with_condition(true),
+            Type::Text => ConditionFragment::new(left, op, right)
+                .to_frag()
+                .with_condition(true),
+            _ => unreachable!("Unsupported type {kind} in array lexical comparison"),
+        }
     };
-    let elif_cond = match kind {
-        Type::Num => fragments!(
-            "(( ",
-            translate_float_computation(
-                meta,
-                inv_op.to_arith_op(),
-                Some(left_helper_expr.to_frag()),
-                Some(right_helper_expr.to_frag())
-            ),
-            " != 0 ))"
-        ),
-        Type::Int => ArithmeticFragment::new(
-                left_helper_expr.to_frag(),
-                inv_op.to_arith_op(),
-                right_helper_expr.to_frag(),
-            )
-            .to_frag()
-            .with_condition(true),
-        Type::Text => ConditionFragment::new(
-            left_helper_expr.to_frag(),
-            inv_op,
-            right_helper_expr.to_frag(),
-        )
-        .to_frag()
-        .with_condition(true),
-        _ => unreachable!("Unsupported type {kind} in array lexical comparison"),
-    };
+    let if_cond = compare_elements(op);
+    let elif_cond = compare_elements(inv_op);
     // If statement that compares two values of the arrays
     let if_stmt = BlockFragment::new(
         vec![

@@ -11,20 +11,17 @@ use heraclitus_compiler::prelude::*;
 #[derive(Debug, Clone)]
 pub struct Access {
     pub left: Box<Expr>,
-    pub index: Box<Option<Expr>>,
+    pub index: Box<Expr>,
     pub kind: Type,
 }
 
 impl Typed for Access {
     fn get_type(&self) -> Type {
-        if let Some(index) = self.index.as_ref() {
-            match (&index.value, &self.kind) {
-                (Some(ExprType::Range(_)), _) => self.kind.clone(),
-                (Some(_), Type::Array(item_type)) => *item_type.clone(),
-                _ => self.kind.clone(),
-            }
-        } else {
-            self.kind.clone()
+        match (&self.index.value, &self.kind) {
+            // A range takes a part of the array
+            (Some(ExprType::Range(_)), kind) => kind.clone(),
+            (_, Type::Array(item_type)) => *item_type.clone(),
+            (_, kind) => kind.clone(),
         }
     }
 }
@@ -33,17 +30,13 @@ impl Default for Access {
     fn default() -> Self {
         Access {
             left: Box::new(Expr::new()),
-            index: Box::new(None),
+            index: Box::new(Expr::new()),
             kind: Type::Null,
         }
     }
 }
 
 impl Access {
-    pub fn new() -> Self {
-        Access::default()
-    }
-
     pub fn set_left(&mut self, left: Expr) {
         *self.left = left;
     }
@@ -93,14 +86,12 @@ impl SyntaxModule<ParserMetadata> for Access {
     syntax_name!("Access");
 
     fn new() -> Self {
-        Access::new()
+        Access::default()
     }
 
     fn parse(&mut self, meta: &mut ParserMetadata) -> SyntaxResult {
-        let mut index = Expr::new();
-        syntax(meta, &mut index)?;
+        syntax(meta, &mut *self.index)?;
         token(meta, "]")?;
-        *self.index = Some(index);
         Ok(())
     }
 }
@@ -110,46 +101,38 @@ impl TypeCheckModule for Access {
         self.left.typecheck(meta)?;
         self.kind = self.left.get_type();
 
-        if let Some(ref mut index_expr) = self.index.as_mut() {
-            let pos = self.left.get_position();
-            if !self.kind.is_allowed_in(&Type::array_of(Type::Generic)) {
-                return error_pos!(
-                    meta,
-                    pos,
-                    format!(
-                        "Cannot index a non-array expression of type '{}'",
-                        self.kind
-                    )
-                );
-            }
-
-            index_expr.typecheck(meta)?;
-            validate_index_accessor(meta, index_expr, true, pos)?;
+        let pos = self.left.get_position();
+        if !self.kind.is_allowed_in(&Type::array_of(Type::Generic)) {
+            return error_pos!(
+                meta,
+                pos,
+                format!(
+                    "Cannot index a non-array expression of type '{}'",
+                    self.kind
+                )
+            );
         }
 
+        self.index.typecheck(meta)?;
+        validate_index_accessor(meta, &self.index, true, pos)?;
         Ok(())
     }
 }
 
 impl TranslateModule for Access {
     fn translate(&self, meta: &mut TranslateMetadata) -> FragmentKind {
-        let left_frag = self.left.translate(meta);
-        match left_frag {
-            FragmentKind::VarExpr(mut var) => {
-                var.kind = self.get_type();
-                var.with_index_by_expr(meta, *self.index.clone()).to_frag()
-            }
-            _ => {
+        let mut var = match self.left.translate(meta) {
+            FragmentKind::VarExpr(var) => var,
+            // Only a variable can have an index
+            value => {
                 let id = meta.gen_value_id();
-                let name = format!("access_{id}");
-                let stmt = VarStmtFragment::new(&name, self.left.get_type(), left_frag)
-                    .with_ephemeral(true);
-                meta.stmt_queue.push_back(stmt.clone().to_frag());
-                let mut var = VarExprFragment::from_stmt(&stmt);
-                var.kind = self.get_type();
-                var.with_index_by_expr(meta, *self.index.clone()).to_frag()
+                let stmt = VarStmtFragment::new("access", self.left.get_type(), value)
+                    .with_global_id(id);
+                meta.push_ephemeral_variable(stmt)
             }
-        }
+        };
+        var.kind = self.get_type();
+        var.with_index_by_expr(meta, *self.index.clone()).to_frag()
     }
 }
 
